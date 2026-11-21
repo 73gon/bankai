@@ -52,3 +52,27 @@ def test_episodes_cut_from_one_stream_stay_apart() -> None:
         _row("00004", 72, "00001.m2ts"),  # play all, the same stream
     ]
     assert [row["path"].stem for row in bdmv.choose(rows)] == ["00001", "00002", "00003"]
+
+
+def _disc(name: str, minutes: float, clips: list[str], audio: tuple[str, ...]) -> dict:
+    return _row(name, minutes, *clips) | {"audio": audio}
+
+
+def test_a_menu_loop_and_the_extras_are_no_episodes() -> None:
+    """Oshi no Ko's discs: the menu (one clip 30 times) and two Japanese-only extras shifted every episode."""
+    episode = ("ger", "jpn")
+    rows = [
+        _disc("00001", 26.9, ["00003.m2ts"] * 30, ("jpn",)),         # menu loop
+        _disc("00002", 132, ["00005.m2ts", "00006.m2ts", "00007.m2ts"], episode),  # play all
+        _disc("00003", 82, ["00005.m2ts"], episode),
+        _disc("00004", 24.7, ["00006.m2ts"], episode),
+        _disc("00005", 25.3, ["00007.m2ts"], episode),
+        _disc("00014", 19.3, ["00017.m2ts"], ("jpn", "jpn")),        # extras
+        _disc("00016", 31.9, ["00019.m2ts"], ("jpn", "jpn")),
+    ]
+    assert [row["path"].stem for row in bdmv.choose(rows)] == ["00003", "00004", "00005"]
+
+
+def test_with_no_language_most_common_every_long_playlist_stays() -> None:
+    rows = [_disc("00001", 24, ["00001.m2ts"], ("jpn",)), _disc("00002", 24, ["00002.m2ts"], ("ger",))]
+    assert [row["path"].stem for row in bdmv.choose(rows)] == ["00001", "00002"]

@@ -698,7 +698,9 @@ into category `bankai-seeding`, out of every category bankai tidies, kept in `se
 (qBittorrent's queue -- 10 uploads, 20 torrents -- would leave it queuedUP, not announcing; the pass starts it again
 while it owes) -- and pass
 `private_seeding` (30 min) removes it with its files once done. `force=True` (the qBittorrent tab's delete) removes at
-once. Every place bankai tidies a torrent away would otherwise have left a hit and run.
+once. Every place bankai tidies a torrent away would otherwise have left a hit and run. The release reconciler reads the held
+torrents too (only for its releases, not the unowned-torrent scan): a release asked again of a held torrent -- more
+episodes from the same discs -- sat "queued" for good, its torrent out of the anime category.
 
 **A .torrent wherever a magnet goes** (Nov 2026, `torrent/uploads.py`, `components/torrent-link-field.tsx`): every
 magnet field (the Replace dialog of the anime and Movies & Shows libraries and followed shows, the MAS queue's torrent
@@ -712,7 +714,9 @@ list (`uploads.metadata`) instead of the swarm.
 named by number, menus, NCOP/NCED, `BDMV/PLAYLIST/*.mpls` (AnimeZ's iFPD Oshi no Ko: 2 discs, 201 files, 83 GB); filing
 knew no `.m2ts` and such a torrent failed. Now the playlists are read with `mkvmerge -J`: an episode is a playlist of 15
 minutes or more, the same clips and length once, a "play all" (other playlists within its clips adding up to its length)
-left out, in disc order then by first clip, numbered on across discs; each remuxed losslessly (every track, chapters) into
+left out, and so are a menu's loop (one clip played over and over) and the extras (audio languages other than most of
+the disc's long playlists) -- Oshi no Ko's menu loops, 27 and 45 minutes, were taken for episodes 1 and 6 and moved
+every episode after on (Nov 21 2026) --, in disc order then by first clip, numbered on across discs; each remuxed losslessly (every track, chapters) into
 `.bankai-bdmv-<hash>` beside the download as `Episode NN.mkv`, filed like a batch, the work folder removed after. A film
 is the longest playlist (anime and Movies & Shows films). The discs stay to seed. The magnet preview says a torrent is a
 disc image (`disc_image`): a Replace or missing-episode fill downloads it whole and takes the ticked episode numbers

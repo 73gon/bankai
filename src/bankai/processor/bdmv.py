@@ -9,7 +9,9 @@ a torrent failed with "no video".
 Here each disc's playlists are read with ``mkvmerge -J`` (their length and the
 clips they play); an episode is a playlist of at least ``EPISODE_MIN`` seconds,
 the same clips counted once, a "play all" playlist (whose clips are other
-episode playlists') left out; episodes go in disc order, then by their first
+episode playlists') left out, and so are a menu's loop (one clip played over and
+over) and the extras (their audio not the languages of the disc's episodes);
+episodes go in disc order, then by their first
 clip, numbered on across discs. Each is remuxed by mkvmerge from its playlist --
 lossless, every audio and subtitle track and the chapters kept -- into a work
 folder beside the download, named ``Episode NN.mkv`` so filing numbers them as
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 import shutil
 import subprocess
 from pathlib import Path
@@ -67,12 +70,22 @@ def _identify(playlist: Path) -> dict[str, Any] | None:
         "seconds": int(props.get("playlist_duration") or 0) / 1e9,
         "clips": [Path(str(name)).name for name in props.get("playlist_file") or []],
         "size": int(props.get("playlist_size") or 0),
+        "audio": tuple(
+            str((track.get("properties") or {}).get("language") or "und")
+            for track in data.get("tracks") or [] if track.get("type") == "audio"
+        ),
     }
 
 
 def choose(playlists: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A disc's episode playlists, in play order (see the module's note)."""
-    long = [row for row in playlists if row and EPISODE_MIN <= row["seconds"] <= PLAYLIST_MAX and row["clips"]]
+    long = [
+        row for row in playlists
+        if row and EPISODE_MIN <= row["seconds"] <= PLAYLIST_MAX and row["clips"]
+        # A menu's background: one clip over and over (Oshi no Ko: 00003.m2ts 30 times, 27 and 45
+        # minutes, Japanese audio alone) -- taken for episodes 1 and 6, every episode after moved on.
+        and len(set(row["clips"])) == len(row["clips"])
+    ]
     # The same clips for the same length once (a second playlist for another audio default). Some
     # discs keep every episode in one stream, each playlist a stretch of it: the length tells them apart.
     unique: dict[tuple[frozenset[str], int], dict[str, Any]] = {}
@@ -87,6 +100,13 @@ def choose(playlists: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return len(inside) >= 2 and abs(sum(other["seconds"] for other in inside) - row["seconds"]) <= 0.05 * row["seconds"]
 
     rows = [row for row in rows if not plays_all(row)]
+    # The extras: a disc's episodes share their audio languages (German and Japanese), its
+    # interviews and making-ofs have others (Japanese alone). Kept only when one set is most.
+    counts = Counter(row.get("audio") for row in rows if row.get("audio"))
+    if len(counts) > 1:
+        (main, most), (_other, next_most) = counts.most_common(2)
+        if most > next_most:
+            rows = [row for row in rows if not row.get("audio") or row["audio"] == main]
     return sorted(rows, key=lambda row: (row["clips"][0], row["path"].name))
 
 

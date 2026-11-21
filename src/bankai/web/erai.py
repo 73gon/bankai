@@ -4670,6 +4670,12 @@ async def _reconcile_releases() -> dict[str, int]:
     try:
         await qbit.login()
         torrents = await qbit.list_torrents(category=settings.qbittorrent.category)
+        # Held to seed (torrent.seeding): out of the anime category, but a release asked of it again
+        # -- Oshi no Ko's episodes 10-11 from the discs the first download left seeding -- reads it
+        # here. Only for releases: kept out of ``torrents``, whose unowned ones would be filed.
+        from bankai.torrent import seeding
+
+        held = await qbit.list_torrents(category=seeding.CATEGORY)
     except Exception as exc:
         log.warning("Release reconciliation skipped; qBittorrent unreachable: %s", exc)
         await qbit.aclose()
@@ -4678,7 +4684,8 @@ async def _reconcile_releases() -> dict[str, int]:
     try:
         with _STATE_LOCK:
             state = _load_state()
-            by_hash = {str(item.hash).casefold(): item for item in torrents}
+            by_hash = {str(item.hash).casefold(): item for item in held}
+            by_hash.update({str(item.hash).casefold(): item for item in torrents})
             limit = max(1, settings.anime.max_concurrent_transfers)
             running = _running_transfer_count(state)
             published: dict[str, set[tuple[int, int]]] = {}
