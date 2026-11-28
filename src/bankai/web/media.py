@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -22,7 +21,7 @@ from bankai.logging import get_logger
 log = get_logger(__name__)
 
 _VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts"}
-_GERMAN_TAGS = {"ger", "deu", "de", "german", "deutsch"}
+from bankai.release_names import GERMAN_CODES as _GERMAN_TAGS  # noqa: E402
 _WORKING_MEDIA_MARKERS = (".replace.", ".repack.", ".partial.", ".tmp.")
 
 
@@ -206,18 +205,10 @@ def _browser_playable(path: Path, video_codec: str | None) -> bool:
 
 
 def _is_german(lang: str | None, title: str | None) -> bool:
-    # Language tag is authoritative (exact match).
-    if lang and lang in _GERMAN_TAGS:
-        return True
-    # Title match must be on whole words — a substring check flags English
-    # tracks whose titles merely *contain* the short codes (e.g. "Audio
-    # Description" / "Extended" both contain "de"), which then makes the
-    # "German" button play English audio.
-    if title:
-        tokens = re.findall(r"[a-z]+", title.lower())
-        if any(tok in _GERMAN_TAGS for tok in tokens):
-            return True
-    return False
+    """The German track: its tag exactly, else a whole word of its title (``release_names.is_german``)."""
+    from bankai.release_names import is_german
+
+    return is_german(lang, title)
 
 
 def _to_float(value: object) -> float | None:

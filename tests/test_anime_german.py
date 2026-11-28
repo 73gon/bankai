@@ -49,10 +49,8 @@ def test_the_episodes_a_release_holds() -> None:
     assert german.covered("[X] Show - 01-12 (1080p) 2023", None, 12) == list(range(1, 13))
     assert german.covered("Show S01 1080p", None, 24) == list(range(1, 25))
     assert german.covered("Show 1080p", None, None) is None
-    # The name matcher reads "S01" as episode 1: a season's batch all the same.
-    assert german.covered("[uba] A Couple of Cuckoos - S01 [BD Remux 1080p AVC FLAC]", 1, 24) == list(range(1, 25))
-    assert german.season_pack("[X] Show - S01 (BD 1080p)") and not german.season_pack("[X] Show - S01E03 (1080p)")
-    assert not german.season_pack("[X] Show S2 - 05 [1080p]")
+    # A first season's pack has no episode (the shared matcher; tests/test_anime.py).
+    assert german.covered("[uba] A Couple of Cuckoos - S01 [BD Remux 1080p AVC FLAC]", None, 24) == list(range(1, 25))
 
 
 def test_a_release_replaces_episodes_without_german_and_adds_the_missing() -> None:
@@ -111,12 +109,13 @@ def test_the_review_shows_what_brings_german(known) -> None:
     assert german.review_count() == 3
 
 
-def test_a_blacklisted_anime_is_not_offered(known, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_blacklisted_anime_is_shown_tagged(known, monkeypatch: pytest.MonkeyPatch) -> None:
     from bankai.web import erai
 
     monkeypatch.setattr(erai, "_load_policies", lambda: {"anilist:1": {"mode": "blacklisted"}})
     german._write({"releases": {"a": _release("a", "Frieren S01 GerDub", 1)}})
-    assert german.review()["titles"] == []
+    (card,) = german.review()["titles"]
+    assert card["anilist_id"] == 1 and card["blacklisted"] is True
 
 
 def test_a_link_by_hand_holds_for_names_like_it(known) -> None:

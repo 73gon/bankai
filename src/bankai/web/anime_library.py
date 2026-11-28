@@ -304,7 +304,7 @@ _CODEC_CACHE: dict[str, dict] | None = None
 _CODEC_CACHE_STAMP: tuple[int, int] | None = None
 _HEVC_NAMES = {"hevc", "h265", "x265"}
 _AVC_NAMES = {"h264", "avc", "x264"}
-_GERMAN_AUDIO = {"ger", "deu", "de", "german", "deutsch"}
+from bankai.release_names import names_german  # noqa: E402
 
 
 def _codec_cache_path() -> Path:
@@ -426,10 +426,7 @@ def probe_streams(path: Path) -> dict | None:
 
 def _names_german(names: list[str] | None) -> bool:
     """Whole words only: "Audio Description" is not "de" (see AGENTS.md, 11)."""
-    for name in names or []:
-        if set(re.findall(r"[a-z]+", str(name).casefold())) & _GERMAN_AUDIO:
-            return True
-    return False
+    return any(names_german(str(name)) for name in names or [])
 
 
 def has_german_audio(entry: dict | None) -> bool:

@@ -22,12 +22,13 @@ from typing import Any
 
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
+from bankai.release_names import GERMAN_CODES
 
 log = get_logger(__name__)
 
 TAG = "German Dub"
 # The audio languages that are German, as Jellyfin and the files write them.
-GERMAN = {"ger", "deu", "de", "german"}
+GERMAN = GERMAN_CODES
 # Asked of Jellyfin again after this.
 INTERVAL_SECONDS = 6 * 3600.0
 # Episodes per request: Jellyfin's answer stays a few MB.

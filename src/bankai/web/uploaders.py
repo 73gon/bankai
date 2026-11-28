@@ -57,7 +57,6 @@ _LINK = re.compile(r'href="/([a-z0-9-]+-t(\d+))\.html"')
 _TITLE = re.compile(r'class="cellMainLink">\s*(.*?)\s*</a>', re.S)
 _MAGNET = re.compile(r"magnet:\?xt=urn:btih:[0-9A-Za-z]{32,40}[^\"'<\s]*")
 # MediaInfo as uploaders paste it: "<strong>Audio #2: </strong> German / E-AC-3 / 6 channels / ...".
-_AUDIO = re.compile(r"Audio(?:\s*#\s*\d+)?\s*:\s*(?:</strong>)?\s*(?:<[^>]+>\s*)*([A-Za-z][A-Za-z ()-]{1,40}?)\s*/", re.I)
 _SIZE = re.compile(r'class="widgetSize"[^>]*>\s*(?:<[^>]+>\s*)*([\d.,]+)\s*(KB|MB|GB|TB)', re.I)
 _SEEDERS = re.compile(r'class="seedBlock"[^>]*>.*?<strong>\s*(\d+)', re.S)
 _LEECHERS = re.compile(r'class="leechBlock"[^>]*>.*?<strong>\s*(\d+)', re.S)
@@ -142,33 +141,8 @@ def size_bytes(number: str, unit: str) -> int:
     return int(float(number.replace(",", "")) * _UNITS[unit.upper()])
 
 
-_SECTION = re.compile(r"^\s*(General|Video|Audio|Text|Menu|Image|Chapters?)\b(?:\s*#\s*\d+)?\s*$", re.I | re.M)
-_LANGUAGE_LINE = re.compile(r"^\s*Language\s*:\s*([A-Za-z][A-Za-z ()-]{1,40})\s*$", re.I | re.M)
-
-
-def audio_languages(page: str) -> list[str]:
-    """The audio tracks' languages a description's MediaInfo names, in order: the short form
-    ("Audio #2: German / E-AC-3 / ...", kickass's) and the full one (an "Audio #2" section
-    with a "Language : German" line, as pasted as text on The Pirate Bay)."""
-    found: list[str] = []
-
-    def add(raw: str) -> None:
-        language = re.sub(r"\s*\(.*\)$", "", raw).strip().title()
-        if language and language not in found:
-            found.append(language)
-
-    for match in _AUDIO.finditer(page):
-        add(match.group(1))
-    text = html.unescape(re.sub(r"<br\s*/?>", "\n", page))
-    sections = list(_SECTION.finditer(text))
-    for index, section in enumerate(sections):
-        if section.group(1).casefold() != "audio":
-            continue
-        end = sections[index + 1].start() if index + 1 < len(sections) else len(text)
-        language = _LANGUAGE_LINE.search(text, section.end(), end)
-        if language:
-            add(language.group(1))
-    return found
+# A description's MediaInfo audio languages: the shared reading (``bankai.release_names``).
+from bankai.release_names import audio_languages  # noqa: E402
 
 
 def read_upload(page: str) -> dict[str, Any]:

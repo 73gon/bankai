@@ -277,6 +277,11 @@ function TitleCard({
               <span className='font-heading text-lg font-light'>{name}</span>
               {title.year && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{title.year}</span>}
               {title.format && <StatusTag variant='outline'>{title.format.replace('_', ' ')}</StatusTag>}
+              {title.blacklisted && (
+                <StatusTag variant='destructive' title='Blacklisted: its downloads are refused until it is taken off the blacklist (Anime → Blacklist)'>
+                  Blacklisted
+                </StatusTag>
+              )}
             </div>
             {title.romaji && title.romaji !== name && <span className='text-xs text-muted-foreground'>{title.romaji}</span>}
             <div className='flex flex-wrap items-center gap-1.5'><LibraryState title={title} /></div>
@@ -302,7 +307,8 @@ function TitleCard({
                 key={release.id}
                 release={release}
                 owned={title.owned > 0}
-                onDownload={onDownload}
+                // A blacklisted anime's downloads are refused: shown, tagged, not offered.
+                onDownload={title.blacklisted ? undefined : onDownload}
                 onRemove={(r) => onRemove([r.id])}
                 onRelink={(r) => onRelink([r.id], name)}
               />

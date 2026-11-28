@@ -24,6 +24,7 @@ from selectolax.parser import HTMLParser
 
 from bankai.config import get_settings
 from bankai.logging import get_logger
+from bankai.release_names import SEASON_EPISODE
 
 log = get_logger(__name__)
 
@@ -554,10 +555,17 @@ def _season_entry(table: Any, name: str, season: int | None, year: int | None) -
             entry = lookup(f"{name} Season {season}")
             if entry is not None:
                 return entry
+            # A sequel titled by its number: "Cyberpunk: Edgerunners 2", which AniList links to the first
+            # as OTHER, not SEQUEL -- no walk reaches it (Nov 2026).
+            entry = lookup(f"{name} {season}")
+            if entry is not None:
+                return entry
         entry = lookup(name)
-        # The name alone may be the season itself ("Dr. STONE SCIENCE FUTURE", season 4), never the first.
-        is_sequel = entry is not None and any(
-            kind == "PREQUEL" and form in anilist.SEASON_FORMATS for _other, kind, form in anilist.relations(entry.id)
+        # The name alone may be the season itself ("Dr. STONE SCIENCE FUTURE", season 4), never the first:
+        # a sequel by AniList's links, or by its own name's number ("Cyberpunk: Edgerunners 2", season 2).
+        is_sequel = entry is not None and (
+            any(kind == "PREQUEL" and form in anilist.SEASON_FORMATS for _other, kind, form in anilist.relations(entry.id))
+            or re.search(rf"(?<!\d){season}\s*$", name.strip()) is not None
         )
         return entry if is_sequel else None
     return lookup(name)
@@ -597,9 +605,14 @@ def anilist_match(title: str, *, table: Any, mappings: dict[str, Any]) -> dict |
     # A batch's name too ("2nd Season - 01 ~ 13"): read by the cleaner alone it lost its season,
     # and Re:Zero's second season was taken for the first and replaced it (Nov 2026).
     parsed = erai._erai_identity_name(title)
-    if parsed and (pack := erai._ERAI_SEASON_PACK.match(erai._erai_value(title))) and int(pack["season"]) != 1:
+    pack = erai._ERAI_SEASON_PACK.match(erai._erai_value(title)) if parsed else None
+    if pack and int(pack["season"]) != 1:
         # "Kusuriya no Hitorigoto - S02": the pack's name without its season is the first season.
         parsed = None
+    elif pack:
+        # "A Couple of Cuckoos - S01 [BD Remux]": the first season's batch, no episode -- "S01" was read
+        # as episode 1, and the German review took a 24-episode pack for one episode (Nov 2026).
+        parsed = (parsed[0], None)
     if parsed:
         name, number = parsed
     else:
@@ -652,7 +665,11 @@ def anilist_match(title: str, *, table: Any, mappings: dict[str, Any]) -> dict |
         # A special's number is the show's count of specials, not the entry's.
         number = 1 if number is not None and anilist.episode_count(entry.id) == 1 else None
     elif entry is not None and number is not None and not chosen:
-        entry, number = anilist.settle_in(entry, *_counted_from_start(entry, number))
+        # "S04E29" counts within its season: past the entry's end it moves on into the season's next
+        # part (Dr. STONE SCIENCE FUTURE's Cour 3), not back to the show's first episode -- that is for
+        # a bare number ("Black Clover Season 2 - 176").
+        counted = (number,) if SEASON_EPISODE.search(title) else _counted_from_start(entry, number)
+        entry, number = anilist.settle_in(entry, *counted)
     if entry is None:
         return None
     return {
@@ -781,14 +798,16 @@ async def anilist_matches(titles: list[str]) -> list[dict | None]:
         if match is not None:
             continue
         for name, season, _episode, _year in release_readings(title):
-            if season and season > 1:
-                for lookup, key in ((table.primary, anilist.normalise), (table.exact, anilist.normalise),
-                                    (table.loose, anilist.loose), (table.compact, anilist.compact)):
-                    if hits := lookup.get(key(name)):
+            # A later season is walked to by its sequels; several entries of one name ("DAN DA DAN":
+            # its three seasons) are told apart by them.
+            for lookup, key in ((table.primary, anilist.normalise), (table.exact, anilist.normalise),
+                                (table.loose, anilist.loose), (table.compact, anilist.compact)):
+                if hits := lookup.get(key(name)):
+                    if (season and season > 1) or len(hits) > 1:
                         chain |= {aid for aid in hits if not anilist.media(aid).get("relations")}
-                        break
+                    break
     if not chain:
-        return found
+        return await _matches_of_new_shows(titles, found, mappings)
     try:
         async with asyncio.timeout(20):
             for _ in range(6):
@@ -800,10 +819,41 @@ async def anilist_matches(titles: list[str]) -> list[dict | None]:
     except Exception as exc:  # noqa: BLE001 -- the names stay as the offline pass left them
         log.info("AniList season chains not fetched: %s", exc)
     table = await anilist.index()
-    return [
-        match or anilist_match(title, table=table, mappings=mappings)
-        for title, match in zip(titles, found)
-    ]
+    found = [match or anilist_match(title, table=table, mappings=mappings) for title, match in zip(titles, found)]
+    return await _matches_of_new_shows(titles, found, mappings)
+
+
+async def _matches_of_new_shows(titles: list[str], found: list[dict | None], mappings: dict[str, Any]) -> list[dict | None]:
+    """Names still unmatched that the title index does not know at all, looked up on AniList itself (a
+    show newer than the offline database), and matched again once it knows them."""
+    from bankai.metadata import anilist
+
+    table = await anilist.index()
+    if table is None:
+        return found
+    unknown: list[str] = []
+    for title, match in zip(titles, found):
+        readings = release_readings(title)
+        if match is not None or not readings:
+            continue
+        name = readings[0][0]
+        if not any(lookup.get(key(name)) for lookup, key in (
+            (table.primary, anilist.normalise), (table.exact, anilist.normalise),
+            (table.loose, anilist.loose), (table.compact, anilist.compact),
+        )):
+            unknown.append(name)
+    if not unknown:
+        return found
+    try:
+        async with asyncio.timeout(30):
+            learned = await anilist.look_up_names(list(dict.fromkeys(unknown)))
+    except Exception as exc:  # noqa: BLE001 -- the names stay unmatched
+        log.info("AniList lookup of new shows failed: %s", exc)
+        return found
+    if not learned:
+        return found
+    table = await anilist.index()
+    return [match or anilist_match(title, table=table, mappings=mappings) for title, match in zip(titles, found)]
 
 
 async def _enrich_anilist(entries: list[NyaaEntry]) -> list[NyaaEntry]:

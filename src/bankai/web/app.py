@@ -2060,8 +2060,7 @@ def create_app() -> Any:
             magnet_uri=magnet,
             info_hash=info_hash,
             kind="movie" if anilist.kind(aid) == "MOVIE" else "show",
-            # A season's batch numbers each file by its name; the matcher read "S01" as episode 1.
-            episode=None if anime_german.season_pack(row["title"]) else row.get("episode"),
+            episode=row.get("episode"),
             publish=True,
         )
         await asyncio.to_thread(anime_german.mark_queued, ident, result.get("id"))

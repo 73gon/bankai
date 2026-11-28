@@ -44,7 +44,8 @@ _ANIME_EPISODE = re.compile(
     flags=re.I,
 )
 # "S01E46": the E follows a digit, so the pattern above never sees it.
-_SEASON_EPISODE = re.compile(r"(?<![A-Za-z0-9])S(?P<season>\d{1,2})[._ -]?E(?P<episode>\d{1,4})(?:v\d+)?(?!\d)", flags=re.I)
+from bankai.release_names import GERMAN_CODES, names_german  # noqa: E402
+from bankai.release_names import SEASON_EPISODE as _SEASON_EPISODE  # noqa: E402
 # "01 (Part One)", "01 (Part Two)": one episode in two files (Re:Zero's double-length first, in Erai's batch).
 _PART = re.compile(r"(?<![A-Za-z])(?:Part|Pt\.?)\s*(?P<part>one|two|three|four|[1-4]|iv|i{1,3})(?![A-Za-z0-9])", flags=re.I)
 _PART_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "i": 1, "ii": 2, "iii": 3, "iv": 4}
@@ -654,8 +655,7 @@ def _german_sidecar(video: Path) -> bool:
         if sidecar.suffix.casefold() not in _SIDE_CAR_EXTS:
             continue
         qualifier = sidecar.name[len(video.stem) :]
-        words = set(re.findall(r"[a-z]+", qualifier.casefold()))
-        if words & {"de", "deu", "ger", "german", "deutsch"}:
+        if names_german(qualifier):
             return True
     return False
 
@@ -699,7 +699,7 @@ def _has_german_subtitles(source: Path) -> bool:
         streams = json.loads(result.stdout or "{}").get("streams", [])
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"ffprobe returned invalid subtitle metadata for {source.name}") from exc
-    german = {"de", "deu", "ger", "german", "deutsch"}
+    german = GERMAN_CODES
     for stream in streams:
         if stream.get("codec_type") != "subtitle":
             continue

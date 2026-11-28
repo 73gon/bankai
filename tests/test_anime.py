@@ -534,3 +534,95 @@ def test_a_choice_for_the_bare_name_is_not_taken_for_a_release_naming_its_season
 
     assert anime.anilist_match(plain, table=shows, mappings=mappings)["anilist_id"] == 2
     assert anime.anilist_match(final, table=shows, mappings=mappings)["anilist_id"] == 5
+
+
+# -- Names in the plain "Show SxxEyy" shape the big groups use (ToonsHub, VARYG, Ironclad): Nov 2026 ------
+
+
+def test_a_first_season_pack_has_no_episode(frieren) -> None:
+    """"Show - S01 [BD]" was read as the season's episode 1: a 24-episode pack offered as one episode."""
+    match = anime.anilist_match("[uba] Sousou no Frieren - S01 [BD Remux 1080p AVC FLAC] [Dual Audio]", table=frieren, mappings={})
+    assert match["anilist_id"] == 154587 and match["episode"] is None
+
+
+@pytest.fixture()
+def dr_stone(anilist_data):
+    """Dr. STONE's seasons as AniList links them: a special between the second and third, and seasons
+    split into parts, two of them both called "Season 4"."""
+    rows = [
+        (1, "Dr. STONE", "TV", 24, (), ()),
+        (2, "Dr. STONE: STONE WARS", "TV", 11, (), ()),
+        (3, "Dr. STONE: Ryuusui", "SPECIAL", 1, (), ()),
+        (4, "Dr. STONE: NEW WORLD", "TV", 11, (), ()),
+        (5, "Dr. STONE: NEW WORLD Part 2", "TV", 11, (), ()),
+        (6, "Dr. STONE SCIENCE FUTURE", "TV", 12, ("Dr. Stone Season 4",), ()),
+        (7, "Dr. STONE SCIENCE FUTURE Part 2", "TV", 12, (), ()),
+        (8, "Dr. STONE SCIENCE FUTURE Cour 3", "TV", 12, ("Dr. Stone Season 4",), ()),
+    ]
+    for at, (aid, title, form, episodes, synonyms, _) in enumerate(rows):
+        relations = []
+        if at:
+            relations.append((rows[at - 1][0], "PREQUEL", rows[at - 1][2]))
+        if at + 1 < len(rows):
+            relations.append((rows[at + 1][0], "SEQUEL", rows[at + 1][2]))
+        anilist_data.add(aid, title, format=form, episodes=episodes, synonyms=synonyms, relations=relations,
+                         start=f"{2019 + at}-01-01")
+    return anilist_data.index()
+
+
+def test_a_season_number_walks_past_a_special_and_into_the_season_s_parts(dr_stone) -> None:
+    """"Dr STONE S04E29": the fourth season past the special between the second and third, its episode 29
+    the third part's 5th -- it counts within its season, not from the show's first episode."""
+    match = anime.anilist_match("[ToonsHub] Dr STONE S04E29 1080p CR WEB-DL MULTi AAC2.0 H.264 (Multi-Audio, Multi-Subs)",
+                                table=dr_stone, mappings={})
+    assert (match["anilist_id"], match["episode"]) == (8, 5)
+
+
+def test_a_name_several_seasons_answer_to_is_the_first(anilist_data) -> None:
+    """"DAN DA DAN" is a title of all three seasons: one show's seasons, one after the other."""
+    for aid, after in ((10, 11), (11, 12), (12, None)):
+        relations = [(after, "SEQUEL")] if after else []
+        if aid > 10:
+            relations.append((aid - 1, "PREQUEL"))
+        anilist_data.add(aid, f"Dandadan {aid - 9}", english="DAN DA DAN", relations=relations, start=f"{2014 + aid}-01-01")
+    match = anime.anilist_match("[ToonsHub] DAN DA DAN S01E03 1080p CR WEB-DL AAC2.0 H.264 (Multi-Audio, Multi-Subs)",
+                                table=anilist_data.index(), mappings={})
+    assert (match["anilist_id"], match["episode"]) == (10, 3)
+
+
+def test_a_later_season_named_by_its_number(anilist_data) -> None:
+    """"Cyberpunk Edgerunners S02 (Cyberpunk: Edgerunners 2, ...)": the name says it is the second season,
+    whether or not AniList links it to the first yet."""
+    anilist_data.add(20, "Cyberpunk: Edgerunners", episodes=10)
+    anilist_data.add(21, "Cyberpunk: Edgerunners 2", episodes=10, start="2026-01-01")
+    match = anime.anilist_match("[VARYG] Cyberpunk Edgerunners S02 1080p NF WEB-DL MULTi DDP5.1 H (Cyberpunk: Edgerunners 2, Multi-Subs)",
+                                table=anilist_data.index(), mappings={})
+    assert (match["anilist_id"], match["episode"]) == (21, None)
+    # Without the hint in brackets too: "Season 2" is the entry titled "... 2".
+    plain = anime.anilist_match("[Feibanyama] Cyberpunk Edgerunners S02E01 [NF WebRip 1080p H265 EAC3 Multi-Audio]",
+                                table=anilist_data.index(), mappings={})
+    assert (plain["anilist_id"], plain["episode"]) == (21, 1)
+
+
+def test_a_show_the_index_does_not_know_is_looked_up_once(anilist_data, monkeypatch) -> None:
+    """TANK CHAIR, newer than the offline database: asked of AniList's search, kept a week."""
+    from bankai.metadata import anilist
+
+    asked: list[str] = []
+
+    async def search(query, limit=20):
+        asked.append(query)
+        return [{"anilist_id": 30, "english": "TANK CHAIR", "romaji": "Tank Chair"},
+                {"anilist_id": 31, "english": "Tank Chair Special", "romaji": None}]
+
+    async def ensure(ids, **_kwargs):
+        anilist_data.add(30, "Tank Chair", english="TANK CHAIR")
+
+    anilist_data.add(1, "Something Else")
+    anilist_data.index()
+    monkeypatch.setattr(anilist, "search", search)
+    monkeypatch.setattr(anilist, "ensure", ensure)
+    matches = asyncio.run(anime.anilist_matches(["[ToonsHub] TANK CHAIR S01E01 1080p AMZN WEB-DL MULTi DDP5.1 H.264"]))
+    assert (matches[0]["anilist_id"], matches[0]["episode"]) == (30, 1)
+    assert asyncio.run(anilist.look_up_names(["TANK CHAIR"])) == {"TANK CHAIR": 30}
+    assert asked == ["TANK CHAIR"]  # the second time from what was kept

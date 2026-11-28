@@ -748,6 +748,28 @@ alike: one torrent from two indexers at two rounded sizes, one without its info 
 "Wrong anime?" / Link (`/link`, names like it follow, `links`). Nothing downloads on its own. First pass: 1,191 German
 releases looked at, 135 anime (107 not in the library, 26 without German), 47 unmatched.
 
+German dubs, continued (Nov 28 2026): a blacklisted anime is shown with a Blacklisted tag, not left out, and
+offered no Download (its downloads are refused). Each pass matches again every release still waiting (`discover`), not
+only those found again -- a source read back past its older pages lists them no more -- so a better matcher reaches them.
+
+**Release names: one set of rules** (`src/bankai/release_names.py`, Nov 28 2026). What a name, a description or a
+track tag says is read there and nowhere else: `SEASON_EPISODE` (was written three times: processor/anime,
+torrent/worker, web/anime), `GERMAN_CODES` / `is_german` / `names_german` (five copies: media, anime_library,
+anime_dubs, processor/anime twice), `german_audio_named` (from the pipeline, which re-exports it; "GerDub" now counts),
+`mentions_german`, `audio_languages` (MediaInfo, from uploaders) and `german_in_description` (from anime_german). Which
+anime a release is stays `web.anime.release_readings` / `anilist_match` -- the one matcher every page and pass uses.
+Polish rules there, never a copy in a page. The matcher, Nov 28: a first season's pack ("Show - S01 [BD]") has no
+episode (it was episode 1); `SxxEyy` counts within its season, past an entry's end into the season's next part
+(Dr. STONE S04E29 = SCIENCE FUTURE Cour 3 ep 5), a bare number still from the show's start; `anilist._next_season`
+steps through a special or film between two seasons (Dr. STONE's Ryusui); several entries of one name that are one
+show's seasons in order resolve to the first (`_settle_ambiguity`: DAN DA DAN) -- unrelated ones stay ambiguous; a
+reading whose own name ends in the season number is that season, and "Name N" is tried for season N (Cyberpunk:
+Edgerunners 2, linked OTHER on AniList); their sequel links are fetched for ambiguous names too; names the offline
+index does not know at all are looked up on AniList's search (`anilist.look_up_names`, an exact title only, once a
+week a name, `anime_metadata/anilist_name_lookups.json`: TANK CHAIR, Devils' Crest). Still unmatched by design:
+S00 specials no special entry answers for, JoJo's TV-style part numbers, two entries titled alike (Cat's♥Eye 1983/2025)
+-- Link them by hand.
+
 **Dialogs take 80% of the window** (Nov 28 2026, the user's word; `index.css`): every `dialog-content` at least 80vw x
 80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
 the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it

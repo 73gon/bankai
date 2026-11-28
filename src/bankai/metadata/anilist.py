@@ -304,6 +304,61 @@ async def ensure(anilist_ids: set[int] | list[int], *, max_batches: int = 6, ref
         return fetched
 
 
+# Names the title index did not know, as AniList's search answered them: {compact name: [id or None, when]}.
+NAME_LOOKUP_KEEP = 7 * 86400
+
+
+def _lookups_store() -> Path:
+    return bgjobs.jobs_root().parent / "anime_metadata" / "anilist_name_lookups.json"
+
+
+async def look_up_names(names: list[str], *, limit: int = 8) -> dict[str, int]:
+    """Names the offline title index does not know, asked of AniList's own search: a show newer than the
+    anime-offline-database ("TANK CHAIR", "Devils Crest" -- every release of them unmatched, Nov 2026).
+    Taken only where a result's title is the name itself (letters and digits), and its entry fetched so
+    the index knows it from then on. Each name asked once a week, ``limit`` new ones a call."""
+    try:
+        kept = json.loads(_lookups_store().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    kept = kept if isinstance(kept, dict) else {}
+    now = time.time()
+    found: dict[str, int] = {}
+    asked = 0
+    for name in names:
+        key = compact(name)
+        if not key:
+            continue
+        hit = kept.get(key)
+        if isinstance(hit, list) and len(hit) == 2 and now - float(hit[1] or 0) < NAME_LOOKUP_KEEP:
+            if hit[0]:
+                found[name] = int(hit[0])
+            continue
+        if asked >= limit:
+            continue
+        asked += 1
+        try:
+            results = await search(name, 5)
+        except Exception as exc:  # noqa: BLE001 -- asked again next time
+            log.info("AniList search for %r failed: %s", name, exc)
+            continue
+        same = [row["anilist_id"] for row in results
+                if any(compact(title or "") == key for title in (row.get("english"), row.get("romaji")))]
+        aid = same[0] if len(set(same)) == 1 else None
+        kept[key] = [aid, now]
+        if aid:
+            found[name] = aid
+    if asked:
+        path = _lookups_store()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(kept, separators=(",", ":")), encoding="utf-8")
+        os.replace(temp, path)
+    if found:
+        await ensure(sorted(set(found.values())), refresh=False, max_batches=1)
+    return found
+
+
 async def search(query: str, limit: int = 20) -> list[dict]:
     """AniList's own search, for picking an entry by hand."""
     query = query.strip()
@@ -652,6 +707,9 @@ def resolve_in(found: _Index, value: str) -> Resolution:
         seasonal = _resolve_season(found, names[0].rsplit(":", 1)[0])
     if seasonal.anime is not None or not ambiguous:
         return seasonal
+    picked = _settle_ambiguity(found, ambiguous)
+    if picked is not None:
+        return Resolution(found.anime[picked], "chain")
     return Resolution(
         candidates=sorted(ambiguous),
         error="AniList match is ambiguous: " + ", ".join(found.anime[a].name for a in sorted(ambiguous)[:4]),
@@ -659,8 +717,16 @@ def resolve_in(found: _Index, value: str) -> Resolution:
 
 
 def _next_season(anilist_id: int) -> int | None:
-    """The entry that continues a show's seasons after this one: its TV-like sequel."""
+    """The entry that continues a show's seasons after this one: its TV-like sequel -- through a special
+    or film between two seasons, whose own sequel the next season is (Dr. STONE: STONE WARS, then the
+    special "Ryusui", then NEW WORLD; "Dr STONE S04E29" found no fourth season, Nov 2026)."""
     sequels = [other for other, kind_, form in relations(anilist_id) if kind_ == "SEQUEL" and form in SEASON_FORMATS]
+    if not sequels:
+        sequels = [
+            after
+            for other, kind_, form in relations(anilist_id) if kind_ == "SEQUEL" and form not in SEASON_FORMATS
+            for after, kind_after, form_after in relations(other) if kind_after == "SEQUEL" and form_after in SEASON_FORMATS
+        ]
     return min(sequels, key=lambda other: (year(other) or 9999, other)) if sequels else None
 
 
@@ -757,6 +823,21 @@ async def resolve(value: str) -> Resolution:
             chain |= more
         result = resolve_in(await index(), value)
     return result
+
+
+def _settle_ambiguity(found: _Index, candidates: set[int]) -> int | None:
+    """One of several entries a name finds, where they are all one show's seasons and parts, one after
+    the other ("DAN DA DAN": its three seasons; "Dr. STONE Season 4": SCIENCE FUTURE and its Cour 3): its
+    first, from which an episode past its end settles into the right part (``settle_in``). Unrelated
+    entries stay ambiguous: two titles apart by punctuation alone are no choice to guess."""
+    first = min(candidates, key=lambda aid: (year(aid) or 9999, aid))
+    reached, current = {first}, first
+    for _ in range(12):
+        current = _next_season(current)
+        if current is None:
+            break
+        reached.add(current)
+    return first if candidates <= reached and (kind(first) or found.anime[first].format) in SEASON_FORMATS else None
 
 
 def settle_in(entry: Anime, episode: int) -> tuple[Anime, int]:

@@ -53,7 +53,7 @@ CATEGORY = "bankai-dub"
 _CAT_MOVIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050]
 _CAT_TV = [5000, 5010, 5020, 5030, 5040, 5045, 5050, 5060, 5070]
 
-_EPISODE_TAG_RE = re.compile(r"\bS\d{1,2}\s*E\d{1,3}\b", re.IGNORECASE)
+from bankai.release_names import SEASON_EPISODE as _EPISODE_TAG_RE  # noqa: E402
 
 
 def _strip_episode_tag(text: str) -> str:

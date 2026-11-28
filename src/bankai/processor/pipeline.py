@@ -1050,26 +1050,9 @@ async def _german_title(payload: dict[str, Any]) -> str | None:
     return None
 
 
-_GERMAN_AUDIO_WORDS = {"german", "deutsch", "ger"}
-# Words that make "German" mean subtitles only: "German.Subbed", "GerSub", "German Subs".
-_SUBTITLE_ONLY_WORDS = {"subbed", "gersub", "gersubbed", "subs", "sub", "subtitles", "untertitel", "omu"}
-
-
-def german_audio_named(title: str) -> bool:
-    """Whether a release's name says it carries German audio, not German subtitles alone.
-
-    "Title.2019.German.DL.1080p.BluRay.x264" (German and the original), "Title 2019 German AC3",
-    "Title.German.Dubbed": yes; "Title.2019.German.Subbed" or "...GerSub...": no -- unless it says
-    DL or Dubbed as well. The file's own audio tracks are checked after the download.
-    """
-    words = re.findall(r"[a-z]+", title.casefold())
-    if not _GERMAN_AUDIO_WORDS & set(words):
-        return False
-    if _SUBTITLE_ONLY_WORDS & set(words):
-        # "WEB-DL" is the source, not German DL: "... AMZN WEB-DL ... German Sub" carries no German audio.
-        said = {word for at, word in enumerate(words) if not (word == "dl" and at and words[at - 1] == "web")}
-        return bool({"dl", "dubbed", "dual"} & said)
-    return True
+# German audio in a release's name: the one check (``bankai.release_names``), here where the pipeline,
+# the reviews and their tests have always found it.
+from bankai.release_names import german_audio_named  # noqa: E402,F401
 
 
 async def _copy_into_mkv(source: Path, out: Path) -> None:

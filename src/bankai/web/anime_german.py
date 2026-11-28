@@ -66,59 +66,10 @@ MIN_SEEDERS = 1
 SOURCE_LABEL = {"nekobt": "nekobt", "animez": "AnimeZ", "prowlarr": "Prowlarr", "nyaa": "nyaa"}
 
 
-# ---- telling German audio --------------------------------------------------------------------------
+# ---- telling German audio: the shared rules (``bankai.release_names``) --------------------------------
 
-_GERDUB = re.compile(r"\bger(?:man)?[\s._-]?dub(?:bed)?\b", re.I)
-# A name that mentions German at all: worth reading its description when the name does not say audio.
-_MENTIONS_GERMAN = re.compile(r"\b(?:ger(?:man)?|deu(?:tsch)?)\b|gersub|gerdub", re.I)
-# Where a description names audio languages, and where that part ends (the subtitles named after it).
-_AUDIO_WORD = re.compile(r"\b(?:audio|tonspur(?:en)?|sprachen?|languages|dub(?:bing)?)\b", re.I)
-# MediaInfo's own lines ("Language     : German"): their section says what they are (``audio_languages``).
-_MEDIAINFO_LINE = re.compile(r"^\s*(?:language|sprache)\s+:", re.I)
-# "German subtitles", "German subs", "Deutsch UT": German named as the subtitles, not the audio.
-_AS_SUBTITLES = re.compile(r"\W{0,3}(?:sub(?:s|titles?|bed)?|untertitel|ut)\b", re.I)
-_SUBTITLE_WORD = re.compile(r"\b(?:sub(?:s|titles?)?|untertitel|ut)\b", re.I)
-_GERMAN_WORD = re.compile(r"\b(?:german|deutsch|ger|deu)\b", re.I)
-_GERMAN_DUB_WORDS = re.compile(
-    r"\b(?:german|deutsch(?:e|er)?)[\s._-]*(?:dub(?:bed)?|synchro(?:nisation|nfassung)?|tonspur|audio|fassung)\b"
-    r"|\bdual[\s._-]*audio\b[^\n]{0,40}\b(?:german|deutsch)\b",
-    re.I,
-)
-
-
-def named_german(title: str) -> bool:
-    """A release whose name says German audio: "German Dub", "GerDub", "German DL", "Deutsch" -- never
-    "German Subbed" or "GerSub" alone."""
-    from bankai.processor.pipeline import german_audio_named
-
-    return german_audio_named(title) or bool(_GERDUB.search(title))
-
-
-def german_in_description(text: str) -> bool:
-    """Whether a description says the release has German audio: a MediaInfo audio track in German, a
-    "German Dub" / "German audio" phrase, or a line naming audio languages with German among them
-    before it names the subtitles ("Audio: Japanese, German | Subtitles: English" -- not "Audio:
-    Japanese | Subtitles: German")."""
-    from bankai.web import uploaders
-
-    if not text:
-        return False
-    if "German" in uploaders.audio_languages(text):
-        return True
-    if _GERMAN_DUB_WORDS.search(text):
-        return True
-    for line in text.splitlines():
-        if _MEDIAINFO_LINE.match(line):
-            continue
-        for found in _AUDIO_WORD.finditer(line):
-            rest = line[found.end():]
-            stop = _SUBTITLE_WORD.search(rest)
-            end = stop.start() if stop else len(rest)
-            for german in _GERMAN_WORD.finditer(rest, 0, end):
-                # Read on past the cut: "German subtitles" names the subtitles.
-                if not _AS_SUBTITLES.match(rest, german.end()):
-                    return True
-    return False
+from bankai.release_names import german_audio_named as named_german  # noqa: E402
+from bankai.release_names import german_in_description, mentions_german  # noqa: E402,F401
 
 
 # ---- the store --------------------------------------------------------------------------------------
@@ -329,7 +280,7 @@ async def _nyaa(found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) 
             log.warning("nyaa search %r failed: %r", query, exc)
             continue
         for entry in page.items:
-            if not _MENTIONS_GERMAN.search(entry.title):
+            if not mentions_german(entry.title):
                 continue
             row = _row(
                 "nyaa", title=entry.title, size_bytes=entry.size_bytes, seeders=entry.seeders, leechers=entry.leechers,
@@ -409,6 +360,16 @@ async def discover() -> dict[str, int]:
         described = await _read_descriptions(data, found, unsure)
         progress.update(step="Matching names to AniList")
         rows = list(found.values())
+        # Every release still waiting is matched again, not only those found again: a source read back
+        # past its older pages lists them no more, and the matcher may know them now (TANK CHAIR, new
+        # on AniList; Dr. STONE's fourth season, walked past a special: Nov 2026).
+        found_ids = {row["id"] for row in rows}
+        rows += [
+            {key: row.get(key) for key in ("id", "title", "seeders", "leechers", "size_bytes", "info_url",
+                                            "torrent_url", "magnet_uri", "source", "german_by")}
+            for row in data["releases"].values()
+            if row.get("status") == "review" and not row.get("linked") and row["id"] not in found_ids
+        ]
         matches = await anime.anilist_matches([row["title"] for row in rows]) if rows else []
     finally:
         progress.clear()
@@ -418,14 +379,15 @@ async def discover() -> dict[str, int]:
         linked = data["links"].get(name_key(row["title"]))
         anilist_id = int(linked) if linked else (match or {}).get("anilist_id")
         episode = (match or {}).get("episode") if not linked or (match or {}).get("anilist_id") == anilist_id else None
-        if season_pack(row["title"]):
-            episode = None
         # A release Prowlarr found whose name is no anime is the Movies & Shows review's.
         if row["source"] == "prowlarr" and anilist_id is None:
             continue
         kept = data["releases"].get(row["id"])
         if kept is not None:
             kept.update({key: row[key] for key in ("seeders", "leechers", "size_bytes", "info_url", "torrent_url", "magnet_uri")})
+            if not kept.get("linked"):
+                # Matched again: a better reading (the shared matcher's) reaches releases found before it.
+                kept.update(anilist_id=anilist_id, episode=episode)
             if row.get("german_by") == "listed" or not kept.get("german_by"):
                 kept["german_by"] = row.get("german_by")
             kept["seen_at"] = now
@@ -445,7 +407,8 @@ async def discover() -> dict[str, int]:
         for ident, row in data["releases"].items():
             old = fresh["releases"].get(ident)
             # A decision made meanwhile (downloaded, removed, linked) is kept.
-            keep = {key: old[key] for key in ("status", "job_id", "anilist_id", "episode", "linked") if key in old} if old else {}
+            fields = ("status", "job_id", "anilist_id", "episode", "linked") if old and old.get("linked") else ("status", "job_id")
+            keep = {key: old[key] for key in fields if key in old} if old else {}
             fresh["releases"][ident] = {**row, **keep}
         _write(fresh)
     try:
@@ -477,23 +440,13 @@ def library_german(anilist_ids: list[int]) -> dict[int, dict[int, dict[str, Any]
     return out
 
 
-_SEASON_ONLY = re.compile(r"\bS(?:eason\s*)?\d{1,2}\b", re.I)
-_EPISODE_MARK = re.compile(r"\bS\d{1,2}\s*E\d|\s-\s\d{1,4}(?:v\d)?(?:\s|$|[\[(])|\b(?:ep|episode)\s*\d", re.I)
-
-
-def season_pack(title: str) -> bool:
-    """A name that gives a season and no episode: a batch ("Show - S01 [BD 1080p]"), which the name
-    matcher reads as the season's episode 1."""
-    return bool(_SEASON_ONLY.search(title)) and not _EPISODE_MARK.search(title)
-
-
 _RANGE = re.compile(r"(?<![\d.])0*(\d{1,4})\s*(?:-|~|to)\s*0*(\d{1,4})(?![\d.]|p\b)", re.I)
 
 
 def covered(title: str, episode: int | None, count: int | None) -> list[int] | None:
     """The entry's episodes a release holds: its one episode, a batch's range ("01-12", "01 ~ 13"),
     else every episode the entry has; None when the entry's count is not known."""
-    if episode is not None and not season_pack(title):
+    if episode is not None:
         return [int(episode)]
     for match in _RANGE.finditer(re.sub(r"\b(?:19|20)\d\d\b", " ", title)):
         first, last = int(match.group(1)), int(match.group(2))
@@ -555,8 +508,6 @@ def review() -> dict[str, Any]:
             unmatched.append(release)
             continue
         aid = int(aid)
-        if f"anilist:{aid}" in blacklisted:
-            continue
         have = held.get(aid, {})
         count = anilist.episode_count(aid)
         plan = _plan(row, have, count)
@@ -586,6 +537,9 @@ def review() -> dict[str, Any]:
                 "owned_german": german,
                 "owned_unread": sum(1 for facts in have.values() if facts["german"] is None),
                 "state": "missing" if not have else "german" if german == len(have) else "no_german",
+                # Shown all the same, tagged: a German dub may be the reason to want it after all. Its
+                # downloads stay refused while it is blacklisted (anime-download).
+                "blacklisted": f"anilist:{aid}" in blacklisted,
                 "releases": [],
             }
         card["releases"].append(release)

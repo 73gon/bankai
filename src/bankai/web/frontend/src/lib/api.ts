@@ -495,6 +495,8 @@ export interface AnimeGermanTitle {
   owned_unread: number;
   /** Not in the library, in it without German (or some), or in German whole. */
   state: 'missing' | 'no_german' | 'german';
+  /** Blacklisted: shown, tagged; its downloads are refused while it stays so. */
+  blacklisted: boolean;
   found_at: number;
   releases: AnimeGermanRelease[];
 }
