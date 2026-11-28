@@ -6878,6 +6878,45 @@ def create_app() -> Any:
             "animez": avistaz.configured("animez"),
         }
 
+    async def _anime_targets(paths: list[str], missing: list[dict], files: list[dict]) -> dict:
+        """What the Replace dialog lets a torrent file be picked for: every episode of the ticked
+        episodes' seasons (on disk or not), and each file's automatic pick among them (``target``)."""
+        from bankai.web import anime_files
+
+        aids = {int(pair[0]) for raw in paths for pair in await asyncio.to_thread(anime_files.of, raw)}
+        aids |= {int(row["anilist_id"]) for row in missing if str(row.get("anilist_id") or "").isdigit()}
+        if not aids:
+            return {}
+        listing = await _anime_library_payload()
+        key = next((show["key"] for show in listing.get("shows") or [] if aids & set(show.get("anilist_ids") or [])), None)
+        if key is None:
+            return {}
+        detail = await _anime_library_payload(show=key)
+        episodes = [row for show in detail.get("shows") or [] for row in show.get("episodes") or []]
+        ticked_names = {Path(raw).name for raw in paths}
+        seasons = {row.get("season_number") for row in episodes if row.get("path") and Path(row["path"]).name in ticked_names}
+        seasons |= {int(row["season_number"]) for row in missing if str(row.get("season_number") or "").isdigit()}
+        targets = [
+            {
+                "key": f"{row['anilist_id']}:{row['anilist_episode']}",
+                "anilist_id": row["anilist_id"],
+                "anilist_episode": row["anilist_episode"],
+                "label": f"S{int(row['season_number']):02d}E{int(row['episode']):02d}",
+                "title": row.get("episode_title"),
+                "file": Path(row["path"]).name if row.get("path") and not row.get("missing") else None,
+                "german": bool(row.get("german_dub")),
+            }
+            for row in episodes
+            if row.get("season_number") in seasons and row.get("anilist_id") and row.get("anilist_episode")
+            and row.get("season_number") is not None and row.get("episode") is not None and not row.get("tba")
+        ]
+        by_file = {target["file"]: target["key"] for target in targets if target["file"]}
+        by_label = {target["label"]: target["key"] for target in targets}
+        for row in files:
+            if row.get("replaces"):
+                row["target"] = by_label.get(row["replaces"]) if row.get("fills") else by_file.get(row["replaces"])
+        return {"targets": targets}
+
     @app.post("/api/magnet/preview")
     async def magnet_preview(req: dict) -> dict:
         """What a magnet link is before it replaces anything: name, size, files from the swarm (nothing is
@@ -6891,7 +6930,10 @@ def create_app() -> Any:
         paths = [str(path) for path in req.get("paths") or [] if path]
         try:
             missing = [row for row in req.get("missing") or [] if isinstance(row, dict)]
-            return await preview_mod.preview(str(req.get("magnet") or ""), paths, scope, missing)
+            result = await preview_mod.preview(str(req.get("magnet") or ""), paths, scope, missing)
+            if scope == "anime" and not result.get("pending"):
+                result.update(await _anime_targets(paths, missing, result.get("files") or []))
+            return result
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except Exception as exc:  # qBittorrent unreachable or refusing: said, not a 500
@@ -6902,11 +6944,12 @@ def create_app() -> Any:
         """Replace the ticked episodes of the anime library with a magnet link's torrent."""
         paths = [str(path) for path in req.get("paths") or [] if path]
         missing = [row for row in req.get("missing") or [] if isinstance(row, dict)]
-        if not paths and not missing:
+        if not paths and not missing and not req.get("assignments"):
             raise HTTPException(status_code=422, detail="tick the episodes to replace or download")
         try:
             return await erai_mod.replace_from_magnet(
                 paths, str(req.get("magnet") or ""), lose_german=bool(req.get("lose_german")), missing=missing,
+                assignments=[row for row in req.get("assignments") or [] if isinstance(row, dict)] or None,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

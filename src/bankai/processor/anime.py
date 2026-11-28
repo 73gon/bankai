@@ -373,6 +373,7 @@ async def _organize_show(
     episode_map: dict[int, tuple[int, int]] | None = None,
     skip_owned: bool = False,
     owned_left: list[Path] | None = None,
+    file_map: dict[str, tuple[int, int]] | None = None,
 ) -> list[tuple[Path, int, int]]:
     """Stage each video where the layout puts its episode, and say so in the file index.
 
@@ -406,6 +407,15 @@ async def _organize_show(
     if episode_map is not None and episode_override is None:
         episode_map = _map_by_own_numbers(episode_map, sources, marked)
     for source in sources:
+        if file_map:
+            # Each file as it was picked in the Replace dialog, whatever its name says.
+            picked = picked_episode(source, file_map)
+            if picked is None:
+                if leftover is not None:
+                    leftover.append((source, "not picked in the Replace dialog"))
+                continue
+            placed.append((source, *picked))
+            continue
         pair = marked[source] if episode_override is None else None
         if pair is not None and pair[0] != main:
             reason = "a special (season 0)" if pair[0] == 0 else f"season {pair[0]}, beside season {main}"
@@ -567,6 +577,46 @@ async def _leave_out_owned(
     if indexes and len(left) < len(videos):
         await qbit.file_priority(torrent_hash, indexes, 0)
     return sorted(names), len(videos)
+
+
+def picked_episode(source: Path, file_map: dict[str, tuple[int, int]]) -> tuple[int, int] | None:
+    """The episode a downloaded file was picked for, by its path in the torrent: the key's parts end
+    the file's path (with or without the torrent's own folder before them)."""
+    parts = source.parts
+    for key, pair in file_map.items():
+        wanted = PurePosixPath(key).parts
+        if wanted and parts[-len(wanted):] == wanted:
+            return pair
+    return None
+
+
+async def _keep_only(qbit: QBittorrentClient, torrent_hash: str, keys: list[str]) -> None:
+    """Of a torrent's files, those picked (and their subtitles) are downloaded; the rest get priority 0."""
+    files: list[dict[str, Any]] = []
+    for _ in range(_FILE_LIST_TRIES):
+        try:
+            files = await qbit.files(torrent_hash)
+        except Exception as exc:  # noqa: BLE001 -- asked again
+            log.debug("[anime] no file list for %s yet: %s", torrent_hash[:8], exc)
+        if files:
+            break
+        await asyncio.sleep(3)
+    wanted = [PurePosixPath(key).parts for key in keys]
+
+    def picked(name: str) -> bool:
+        parts = PurePosixPath(name).parts
+        return any(want and parts[-len(want):] == want for want in wanted)
+
+    kept = {str(row["name"]) for row in files if picked(str(row.get("name") or ""))}
+    stems = {str(PurePosixPath(name).with_suffix("")) for name in kept}
+    left = [
+        int(row["index"]) for row in files
+        if "index" in row and str(row.get("name")) not in kept
+        and not (Path(str(row.get("name"))).suffix.casefold() in _SIDE_CAR_EXTS
+                 and any(str(row.get("name")).startswith(stem + ".") for stem in stems))
+    ]
+    if left and kept:
+        await qbit.file_priority(torrent_hash, left, 0)
 
 
 def _left_out_paths(files: list[dict[str, Any]], status: TorrentStatus) -> set[Path]:
@@ -876,6 +926,7 @@ async def download_anime(
     publish: bool = False,
     german_sub_url: str | None = None,
     episode_map: dict[int, tuple[int, int]] | None = None,
+    file_map: dict[str, tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
     if media_kind not in {"show", "movie"}:
         raise ValueError("anime kind must be show or movie")
@@ -922,15 +973,18 @@ async def download_anime(
         if background_id:
             torrent_actions.set_active_torrent(background_id, torrent_hash)
         # Episodes the library has are not downloaded again; a replacement takes them on purpose.
-        skip_owned = media_kind == "show" and not replace_existing and episode_map is None
-        ticked = frozenset(episode_map) if media_kind == "show" and episode_map is not None else None
+        skip_owned = media_kind == "show" and not replace_existing and episode_map is None and not file_map
+        ticked = frozenset(episode_map) if media_kind == "show" and episode_map is not None and not file_map else None
         # The same episodes by the entry's own numbers, for a torrent numbered that way (_map_by_own_numbers).
         ticked_own = (
             frozenset(episode for _aid, episode in episode_map.values())
             if ticked is not None and episode_map and len({aid for aid, _episode in episode_map.values()}) == 1
             else None
         )
-        if skip_owned or ticked is not None:
+        if file_map:
+            # Picked by hand in the Replace dialog: those files of the torrent, nothing else.
+            await _keep_only(qbit, torrent_hash, list(file_map))
+        elif skip_owned or ticked is not None:
             left_out, videos = await _leave_out_owned(
                 qbit, torrent_hash, anilist_id=int(anilist_id), episode_override=episode_override, ticked=ticked,
                 ticked_own=ticked_own,
@@ -1016,7 +1070,7 @@ async def download_anime(
                     raise RuntimeError("the Blu-ray discs hold no playlist long enough to be an episode")
             else:
                 sources = find_video_files(root)
-            if not disc_work and (skip_owned or ticked is not None):
+            if not disc_work and (skip_owned or ticked is not None or file_map):
                 try:
                     skipped = _left_out_paths(await qbit.files(torrent_hash), status)
                 except Exception as exc:
@@ -1035,6 +1089,7 @@ async def download_anime(
                 german_sub_url=german_sub_url,
                 leftover=leftover,
                 episode_map=episode_map,
+                file_map=file_map,
                 skip_owned=skip_owned,
                 owned_left=owned_left,
             )

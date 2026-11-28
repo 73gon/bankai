@@ -136,6 +136,64 @@ def test_one_batch_replaces_the_episode_on_disk_and_fills_the_missing_ones(tmp_p
     assert result["episodes"] == [2, 3] and result["files_to_replace"] == 0
 
 
+def test_a_matching_adjusted_by_hand_takes_each_file_as_its_picked_episode(tmp_path, monkeypatch):
+    """The Replace dialog's picks: these files of the torrent and no others, each as the episode picked for
+    it (Re:ZERO S02E14 as Season 2 Part 2's first); the library files of those episodes are replaced."""
+    on_disk = tmp_path / "ReZero - S02E14.mkv"
+    on_disk.write_bytes(b"x")
+    saved: dict = {}
+
+    class Qbit:
+        async def login(self):
+            pass
+
+        async def add(self, **kwargs):
+            pass
+
+        async def aclose(self):
+            pass
+
+    async def index():
+        return None
+
+    async def anime(aid):
+        return SimpleNamespace(id=aid, name="Re:ZERO", episodes=12)
+
+    monkeypatch.setattr(anime_files, "of", lambda path: [(119661, 1)] if Path(path) == on_disk else [])
+    monkeypatch.setattr(anime_files, "library_episodes", lambda aids: ({119661: {1: [on_disk]}}, {}))
+    monkeypatch.setattr(erai, "_has_german", lambda path: False)
+    monkeypatch.setattr(erai.anilist, "index", index)
+    monkeypatch.setattr(erai.anilist, "anime", anime)
+    monkeypatch.setattr(erai, "_load_state", lambda: {"releases": {}, "canonical": {}})
+    monkeypatch.setattr(erai, "_save_state", lambda state: saved.update(state))
+    monkeypatch.setattr("bankai.torrent.qbittorrent.QBittorrentClient", Qbit)
+    picks = [
+        {"file": "Re.ZERO.S02/Re.ZERO.S02E14.mkv", "anilist_id": 119661, "anilist_episode": 1},
+        {"file": "Re.ZERO.S02/Re.ZERO.S02E15.mkv", "anilist_id": 119661, "anilist_episode": 2},  # not on disk: filled
+    ]
+
+    result = asyncio.run(erai.replace_from_magnet([], MAGNET, assignments=picks))
+
+    assert result["files_to_replace"] == 1 and result["episodes_to_fill"] == 1
+    args = saved["releases"]["a" * 40]["args"]
+    assert "--episode-map" not in args
+    assert [args[i + 1] for i, arg in enumerate(args) if arg == "--file-map"] == [
+        "Re.ZERO.S02/Re.ZERO.S02E14.mkv=119661:1", "Re.ZERO.S02/Re.ZERO.S02E15.mkv=119661:2",
+    ]
+    # One episode picked for two files is refused.
+    with pytest.raises(ValueError, match="twice|two files"):
+        asyncio.run(erai.replace_from_magnet([], MAGNET, assignments=[picks[0], {**picks[1], "anilist_episode": 1}]))
+
+
+def test_a_picked_file_is_found_by_its_path_in_the_torrent():
+    from bankai.processor.anime import picked_episode
+
+    picks = {"Re.ZERO.S02/Re.ZERO.S02E14.mkv": (119661, 1), "Loose.mkv": (5, 3)}
+    assert picked_episode(Path("/mnt/g/qbit/Re.ZERO.S02/Re.ZERO.S02E14.mkv"), picks) == (119661, 1)
+    assert picked_episode(Path("/mnt/g/qbit/Loose.mkv"), picks) == (5, 3)
+    assert picked_episode(Path("/mnt/g/qbit/Re.ZERO.S02/Re.ZERO.S02E16.mkv"), picks) is None
+
+
 def test_the_preview_shows_which_torrent_files_fill_missing_episodes():
     from bankai.web import magnet_preview
 

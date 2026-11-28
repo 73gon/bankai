@@ -3320,7 +3320,8 @@ def magnet_parts(magnet: str) -> tuple[str, str]:
 
 
 async def replace_from_magnet(
-    paths: list[str], magnet: str, *, lose_german: bool = False, missing: list[dict[str, Any]] | None = None
+    paths: list[str], magnet: str, *, lose_german: bool = False, missing: list[dict[str, Any]] | None = None,
+    assignments: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Replace library episodes picked by hand with a magnet link's torrent (Replace with magnet link).
 
@@ -3334,9 +3335,30 @@ async def replace_from_magnet(
     ``missing``: ticked episodes the library has no file of ({anilist_id, anilist_episode,
     season_number, episode}), filled from the same torrent: one episode on disk and ten not, one
     batch for all eleven instead of a replace and a download (Nov 2026).
+
+    ``assignments``: the matching adjusted by hand in the Replace dialog -- {file (its path in the
+    torrent), anilist_id, anilist_episode}, one a file. Those files and no others are taken
+    (``--file-map``), each as the episode picked for it; the library files of those episodes are
+    what is replaced, the episodes with none are filled. ``paths`` and ``missing`` are not read then.
     """
     from bankai.torrent.matcher import parse_se
     from bankai.torrent.qbittorrent import QBittorrentClient
+
+    picks: list[tuple[str, int, int]] = []
+    if assignments:
+        seen: set[tuple[int, int]] = set()
+        for row in assignments:
+            try:
+                pick = (str(row["file"]), int(row["anilist_id"]), int(row["anilist_episode"]))
+            except (KeyError, TypeError, ValueError):
+                raise ValueError("an assignment says no file, AniList entry or episode") from None
+            if not pick[0] or (pick[1], pick[2]) in seen:
+                raise ValueError("two files are picked for one episode")
+            seen.add((pick[1], pick[2]))
+            picks.append(pick)
+        held, _listed = await asyncio.to_thread(anime_files.library_episodes, {aid for _file, aid, _number in picks})
+        paths = [str(path) for _file, aid, number in picks for path in held.get(aid, {}).get(number, [])]
+        missing = []
 
     info_hash, name = magnet_parts(magnet)
     mapping: dict[int, tuple[int, int]] = {}
@@ -3369,9 +3391,13 @@ async def replace_from_magnet(
             raise ValueError("a ticked episode with no file says no AniList entry or episode") from None
         seasons.add(season)
         mapping.setdefault(episode, (aid, number))
+    if picks:
+        # Picked by hand: each file its episode, whatever season the library numbers it in.
+        mapping = {index: (aid, number) for index, (_file, aid, number) in enumerate(picks, start=1)}
+        from_files = len(paths)
     if not mapping:
         raise ValueError("tick the episodes to replace or download")
-    if len(seasons) != 1:
+    if len(seasons) > 1 and not picks:
         raise ValueError("pick episodes of one season at a time: a season pack is one torrent")
     german = sum(1 for row in files if _has_german(Path(row["path"])))
     if german and not lose_german:
@@ -3390,8 +3416,12 @@ async def replace_from_magnet(
     )
     args = _without_german_check(_entry_args(entry, anime, first))
     args.append("--replace-existing")
-    for number, (aid, episode) in sorted(mapping.items()):
-        args.extend(["--episode-map", f"{number}={aid}:{episode}"])
+    if picks:
+        for file, aid, episode in picks:
+            args.extend(["--file-map", f"{file}={aid}:{episode}"])
+    else:
+        for number, (aid, episode) in sorted(mapping.items()):
+            args.extend(["--episode-map", f"{number}={aid}:{episode}"])
     settings = get_settings()
     qbit = QBittorrentClient()
     try:
@@ -3409,7 +3439,10 @@ async def replace_from_magnet(
     def record() -> None:
         with _STATE_LOCK:
             state = _load_state()
-            span = f"S{next(iter(seasons)):02d}E{first:02d}" + (f"-E{last:02d}" if last != first else "")
+            span = (
+                f"{len(mapping)} episode{'s' if len(mapping) != 1 else ''} picked by hand" if picks or not seasons
+                else f"S{next(iter(seasons)):02d}E{first:02d}" + (f"-E{last:02d}" if last != first else "")
+            )
             state["releases"][info_hash] = {
                 "status": "queued",
                 "title": name,

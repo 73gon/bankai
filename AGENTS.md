@@ -778,6 +778,16 @@ its preview map by the library file's own SxxE<N>, so Re:ZERO S02's 25 files rep
 torrent file, library file, size) with the rest folded under "N other files left out" by reason, and the magnet
 field's drop area hides once a magnet is in it.
 
+**The Replace dialog's matching is adjustable** (anime, Nov 29 2026): every video file of the torrent is a row with a
+tick box (taken or not) and an episode picker -- every episode of the ticked episodes' seasons, on disk or not, its title,
+"has German" -- preset to the automatic match; files not ticked are preset to the episode their name says, not taken.
+The preview gives the choices (`targets`, `files[].target`, from `_anime_targets` in app.py over the library listing). On
+Replace the picks go as `assignments` ({file: its path in the torrent, anilist_id, anilist_episode}) to
+`erai.replace_from_magnet`, which replaces the library files of those episodes and fills the rest, and hands the job
+`--file-map PATH=AID:EP` instead of `--episode-map`: only those files are downloaded (`_keep_only`, the rest priority 0)
+and each is filed as picked (`processor.anime.picked_episode`, by the path's last parts), whatever its name says. One
+episode picked twice is refused. Movies & Shows keeps the read-only table.
+
 **Dialogs take 80% of the window** (Nov 28 2026, the user's word; `index.css`): every `dialog-content` at least 80vw x
 80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
 the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it

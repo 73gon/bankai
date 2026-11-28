@@ -1585,6 +1585,28 @@ export interface MagnetMissingEpisode {
   episode: number;
 }
 
+/** An episode a torrent file can be picked for in the Replace dialog (anime). */
+export interface MagnetTarget {
+  /** "AID:EP". */
+  key: string;
+  anilist_id: number;
+  anilist_episode: number;
+  /** "S02E14", as the library numbers it. */
+  label: string;
+  title: string | null;
+  /** Its library file's name; null when not on disk. */
+  file: string | null;
+  german: boolean;
+}
+
+/** A torrent file picked for an episode in the Replace dialog. */
+export interface MagnetAssignment {
+  /** Its path in the torrent. */
+  file: string;
+  anilist_id: number;
+  anilist_episode: number;
+}
+
 export interface MagnetPreview {
   info_hash: string;
   name: string;
@@ -1592,7 +1614,9 @@ export interface MagnetPreview {
   size?: number;
   private?: boolean;
   trackers?: number;
-  files?: Array<{ path: string; name: string; size: number; episode?: number | string | null; replaces: string | null; fills?: boolean; why?: string }>;
+  files?: Array<{ path: string; name: string; size: number; episode?: number | string | null; replaces: string | null; fills?: boolean; why?: string; target?: string | null }>;
+  /** Anime: every episode of the ticked episodes' seasons, for the matching to be adjusted by hand. */
+  targets?: MagnetTarget[];
   ticked?: number;
   covered?: number;
   /** Of the files it takes, those filling a ticked missing episode. */
@@ -2743,9 +2767,9 @@ export const api = {
   /** `missing`: ticked anime episodes with no file, filled from the torrent. */
   magnetPreview: (magnet: string, paths: string[], scope: 'anime' | 'show' | 'movie', missing: MagnetMissingEpisode[] = []) =>
     request<MagnetPreview>('/api/magnet/preview', { method: 'POST', body: JSON.stringify({ magnet, paths, scope, missing }) }),
-  animeReplaceMagnet: (paths: string[], magnet: string, loseGerman = false, missing: MagnetMissingEpisode[] = []) =>
+  animeReplaceMagnet: (paths: string[], magnet: string, loseGerman = false, missing: MagnetMissingEpisode[] = [], assignments?: MagnetAssignment[]) =>
     request<{ ok: boolean; queued: string; anilist_title: string; episodes: number[]; files_to_replace: number; episodes_to_fill: number }>('/api/anime/replace-magnet', {
-      method: 'POST', body: JSON.stringify({ paths, magnet, lose_german: loseGerman, missing }),
+      method: 'POST', body: JSON.stringify({ paths, magnet, lose_german: loseGerman, missing, assignments }),
     }),
   /** Replace ticked Movies & Shows files (episodes, or a film's file) with a magnet link's torrent. */
   /** Uploaders followed for German audio their release names do not say (web/uploaders.py). */

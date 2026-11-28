@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Magnet } from 'lucide-react';
 import { StatusTag } from '@/components/status-tag';
-import { api, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
+import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview, type MagnetTarget } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
-import { Button } from '@zonsh/ui';
+import { Button, Checkbox, NativeSelect, NativeSelectOption } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { TorrentLinkField } from '@/components/torrent-link-field';
@@ -30,7 +30,8 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
   /** "episode", "file": what is ticked, for the wording. */
   what: string;
   onClose: () => void;
-  onSubmit: (magnet: string, force: boolean) => Promise<{ ok: boolean; confirm?: string }>;
+  /** ``assignments``: the matching as adjusted in the dialog (anime): each picked file and its episode. */
+  onSubmit: (magnet: string, force: boolean, assignments?: MagnetAssignment[]) => Promise<{ ok: boolean; confirm?: string }>;
 }) {
   const [magnet, setMagnet] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,36 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
 
   const valid = /^magnet:\?.*xt=urn:btih:/i.test(magnet.trim());
   const preview = useMagnetPreview(open && valid && scope ? magnet.trim() : '', paths ?? [], scope ?? 'anime', missing);
+  // The matching, adjustable (anime): each video file of the torrent, taken or not, and the episode it is.
+  const data = preview.state === 'ready' ? preview.data : null;
+  const targets = useMemo(() => data?.targets ?? [], [data]);
+  const adjustable = scope === 'anime' && targets.length > 0;
+  const [picks, setPicks] = useState<Record<string, Pick>>({});
+  useEffect(() => {
+    if (!data || !adjustable) {
+      setPicks({});
+      return;
+    }
+    // The automatic matches taken; the other videos preset to the episode their name says, not taken.
+    const byLabel = new Map(targets.map((target) => [target.label, target.key]));
+    const next: Record<string, Pick> = {};
+    for (const file of data.files ?? []) {
+      if (file.why === 'not a video') continue;
+      next[file.path] = { on: Boolean(file.target), target: file.target ?? byLabel.get(codeOf(file.name) ?? '') ?? '' };
+    }
+    setPicks(next);
+  }, [data, adjustable, targets]);
+  const assignments = useMemo<MagnetAssignment[]>(() => Object.entries(picks)
+    .filter(([, pick]) => pick.on && pick.target)
+    .map(([file, pick]) => {
+      const [aid, episode] = pick.target.split(':').map(Number);
+      return { file, anilist_id: aid, anilist_episode: episode };
+    }), [picks]);
+  const twice = useMemo(() => {
+    const seen = new Map<string, number>();
+    assignments.forEach((row) => seen.set(`${row.anilist_id}:${row.anilist_episode}`, (seen.get(`${row.anilist_id}:${row.anilist_episode}`) ?? 0) + 1));
+    return new Set([...seen.entries()].filter(([, n]) => n > 1).map(([key]) => key));
+  }, [assignments]);
   const filling = missing.length;
   const heading = count && filling
     ? `Replace ${count} ${what}${count === 1 ? '' : 's'} and download ${filling} with a magnet link or .torrent`
@@ -53,7 +84,7 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
   async function submit() {
     setBusy(true);
     try {
-      const result = await onSubmit(magnet.trim(), confirm !== null);
+      const result = await onSubmit(magnet.trim(), confirm !== null, adjustable ? assignments : undefined);
       if (result.ok) onClose();
       else if (result.confirm) setConfirm(result.confirm);
     } finally {
@@ -81,12 +112,22 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
             disabled={busy}
           />
           {magnet.trim() && !valid && <p className='text-xs text-warning'>That is not a magnet link (magnet:?xt=urn:btih:…).</p>}
-          {preview.state !== 'idle' && <PreviewPanel preview={preview} />}
+          {preview.state !== 'idle' && (
+            <PreviewPanel
+              preview={preview}
+              adjustable={adjustable}
+              targets={targets}
+              picks={picks}
+              twice={twice}
+              onPick={(file, pick) => setPicks((current) => ({ ...current, [file]: { ...current[file], ...pick } }))}
+            />
+          )}
           {confirm && <p className='text-sm text-warning'>{confirm}</p>}
         </DialogBody>
         <DialogFooter>
           <Button variant='ghost' onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant={confirm ? 'destructive' : 'primary'} onClick={() => void submit()} disabled={!valid || busy}>
+          <Button variant={confirm ? 'destructive' : 'primary'} onClick={() => void submit()}
+            disabled={!valid || busy || (adjustable && (assignments.length === 0 || twice.size > 0))}>
             <Magnet data-icon='inline-start' /> {confirm ? 'Replace anyway' : count ? 'Replace' : 'Download'}
           </Button>
         </DialogFooter>
@@ -134,7 +175,22 @@ function useMagnetPreview(magnet: string, paths: string[], scope: 'anime' | 'sho
   return result;
 }
 
-function PreviewPanel({ preview }: { preview: PreviewState }) {
+type Pick = { on: boolean; target: string };
+
+/** "S02E14" in a file's name. */
+function codeOf(name: string): string | null {
+  const found = /S(\d{1,2})E(\d{1,4})/i.exec(name);
+  return found ? `S${found[1].padStart(2, '0')}E${found[2].padStart(2, '0')}` : null;
+}
+
+function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, twice = new Set(), onPick }: {
+  preview: PreviewState;
+  adjustable?: boolean;
+  targets?: MagnetTarget[];
+  picks?: Record<string, Pick>;
+  twice?: Set<string>;
+  onPick?: (file: string, pick: Partial<Pick>) => void;
+}) {
   if (preview.state === 'asking') {
     return (
       <p className='flex items-center gap-2 text-sm text-muted-foreground'>
@@ -169,6 +225,10 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           episode shifts the numbers: the episode check marks such files as wrong episodes.
         </p>
       )}
+      {adjustable && !data.disc_image ? (
+        <AdjustTable files={files.filter((file) => file.why !== 'not a video')} targets={targets} picks={picks} twice={twice} onPick={onPick!} />
+      ) : (
+        <>
       {!data.disc_image && (
         <div className='flex flex-wrap items-center gap-1.5 text-xs'>
           {replacing.length ? (
@@ -220,7 +280,9 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           </table>
         </div>
       )}
-      <LeftOut files={files.filter((file) => !file.replaces)} />
+        </>
+      )}
+      <LeftOut files={files.filter((file) => (adjustable ? file.why === 'not a video' : !file.replaces))} />
     </div>
   );
 }
@@ -255,5 +317,94 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
         ))}
       </ul>
     </details>
+  );
+}
+
+/** The matching, adjustable: every video of the torrent, taken or not, and the episode it is -- preset to the
+ *  automatic match, every episode of the ticked season to pick from (on disk or not). */
+function AdjustTable({ files, targets, picks, twice, onPick }: {
+  files: Array<{ path: string; name: string; size: number }>;
+  targets: MagnetTarget[];
+  picks: Record<string, Pick>;
+  twice: Set<string>;
+  onPick: (file: string, pick: Partial<Pick>) => void;
+}) {
+  const byKey = useMemo(() => new Map(targets.map((target) => [target.key, target])), [targets]);
+  const taken = files.filter((file) => picks[file.path]?.on && picks[file.path]?.target);
+  const replaces = taken.filter((file) => byKey.get(picks[file.path].target)?.file).length;
+  const adds = taken.length - replaces;
+  const german = taken.filter((file) => byKey.get(picks[file.path].target)?.german).length;
+  return (
+    <>
+      <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+        {replaces > 0 && <StatusTag variant='success'>Replaces {replaces}</StatusTag>}
+        {adds > 0 && <StatusTag variant='info'>Adds {adds}</StatusTag>}
+        {german > 0 && <StatusTag variant='warning' title='Those episodes have German audio now'>{german} with German replaced</StatusTag>}
+        {twice.size > 0 && <StatusTag variant='destructive'>An episode is picked twice</StatusTag>}
+        <span className='text-muted-foreground'>
+          {taken.length} of {files.length} file{files.length === 1 ? '' : 's'} taken — tick a file to take it, pick the episode it is.
+        </span>
+      </div>
+      <div className='min-h-40 flex-1 overflow-y-auto rounded-item border border-border/60'>
+        <table className='w-full table-fixed text-xs'>
+          <colgroup>
+            <col className='w-9' />
+            <col className='w-72' />
+            <col />
+            <col className='w-6' />
+            <col />
+            <col className='w-20' />
+          </colgroup>
+          <thead className='sticky top-0 z-10 bg-[var(--card)] text-left text-muted-foreground'>
+            <tr className='border-b border-border/60'>
+              <th />
+              <th className='px-2 py-1.5 font-medium'>Episode</th>
+              <th className='px-2 py-1.5 font-medium'>In the torrent</th>
+              <th />
+              <th className='px-2 py-1.5 font-medium'>In the library</th>
+              <th className='px-2 py-1.5 text-right font-medium'>Size</th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.map((file) => {
+              const pick = picks[file.path] ?? { on: false, target: '' };
+              const target = byKey.get(pick.target);
+              const clash = pick.on && twice.has(pick.target);
+              return (
+                <tr key={file.path} className={'border-b border-border/40 last:border-0 hover:bg-control-hover ' + (pick.on ? '' : 'opacity-60')}>
+                  <td className='px-2 py-1'>
+                    <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
+                  </td>
+                  <td className='px-2 py-1'>
+                    <NativeSelect
+                      size='sm'
+                      value={pick.target}
+                      onChange={(event) => onPick(file.path, { target: event.target.value, on: event.target.value ? true : pick.on })}
+                      aria-label={'Episode of ' + file.name}
+                      className={clash ? 'text-destructive' : undefined}
+                    >
+                      <NativeSelectOption value=''>Pick an episode…</NativeSelectOption>
+                      {targets.map((option) => (
+                        <NativeSelectOption key={option.key} value={option.key}>
+                          {option.label}{option.title ? ` · ${option.title}` : ''}{option.file ? '' : ' (not on disk)'}{option.german ? ' · has German' : ''}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </td>
+                  <td className='truncate px-2 py-1 font-mono text-foreground' title={file.path}>{file.name}</td>
+                  <td className='text-center text-muted-foreground'>→</td>
+                  <td className='truncate px-2 py-1' title={target?.file ?? ''}>
+                    {!pick.on || !target ? <span className='text-muted-foreground'>left out</span>
+                      : target.file ? <span className='text-foreground'>{target.file}{target.german && <span className='text-warning'> (has German)</span>}</span>
+                        : <span className='text-info'>new: {target.label}</span>}
+                  </td>
+                  <td className='px-2 py-1 text-right font-mono tabular-nums text-muted-foreground'>{formatBytes(file.size)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

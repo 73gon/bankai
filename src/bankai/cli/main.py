@@ -2489,6 +2489,9 @@ def anime_download(
     german_sub_url: str | None = typer.Option(
         None, "--german-sub-url", help="German subtitles Erai-raws uploaded beside the release"
     ),
+    file_map: list[str] = typer.Option(
+        [], "--file-map", help="PATH=AID:EP: this file of the torrent is AniList AID episode EP; the rest stays out"
+    ),
 ) -> None:
     """Download a selected Nyaa release and organize it without syncing."""
     from bankai.processor.anime import download_anime
@@ -2510,7 +2513,12 @@ def anime_download(
     # blacklisted entry is downloaded; taken off the blacklist, it can be again.
     from bankai.web.erai import _policy_anilist_ids
 
-    wanted = {anilist_id} | {int(re.split(r"[=:]", item)[1]) for item in episode_map}
+    # "<file in the torrent>=AID:EP": the path may hold "=" or ":" itself, the pick never.
+    picked = {
+        path: (int(aid), int(number))
+        for path, aid, number in ((item.rsplit("=", 1)[0], *item.rsplit("=", 1)[1].split(":")) for item in file_map)
+    }
+    wanted = {anilist_id} | {int(re.split(r"[=:]", item)[1]) for item in episode_map} | {aid for aid, _ in picked.values()}
     blocked = sorted(_policy_anilist_ids() & {aid for aid in wanted if aid})
     if blocked:
         reason = "Series blacklisted: AniList " + ", ".join(map(str, blocked))
@@ -2542,6 +2550,7 @@ def anime_download(
                     int(raw): (int(aid), int(number))
                     for raw, aid, number in (re.split(r"[=:]", item) for item in episode_map)
                 } or None,
+                file_map=picked or None,
             )
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"

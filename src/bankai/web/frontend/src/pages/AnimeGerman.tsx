@@ -206,11 +206,11 @@ export default function AnimeGerman() {
         missing={replacing?.missing ?? []}
         scope='anime'
         onClose={() => setReplacing(null)}
-        onSubmit={async (magnet, force) => {
+        onSubmit={async (magnet, force, assignments) => {
           const target = replacing;
           if (!target) return { ok: false };
           try {
-            const result = await api.animeReplaceMagnet(target.paths, magnet, force, target.missing);
+            const result = await api.animeReplaceMagnet(target.paths, magnet, force, target.missing, assignments);
             const replaced = result.episodes.length - result.episodes_to_fill;
             const parts = [
               replaced > 0 && `${replaced} episode${replaced === 1 ? '' : 's'} to be replaced`,

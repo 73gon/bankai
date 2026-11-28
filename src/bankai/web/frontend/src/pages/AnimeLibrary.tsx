@@ -1752,9 +1752,9 @@ export default function AnimeLibrary() {
         missing={magnetFor?.missing ?? []}
         scope='anime'
         onClose={() => setMagnetFor(null)}
-        onSubmit={async (magnet, force) => {
+        onSubmit={async (magnet, force, assignments) => {
           try {
-            const result = await api.animeReplaceMagnet(magnetFor?.paths ?? [], magnet, force, magnetFor?.missing ?? []);
+            const result = await api.animeReplaceMagnet(magnetFor?.paths ?? [], magnet, force, magnetFor?.missing ?? [], assignments);
             const replaced = result.episodes.length - result.episodes_to_fill;
             const parts = [
               replaced > 0 && `${replaced} episode${replaced === 1 ? '' : 's'} to be replaced`,
