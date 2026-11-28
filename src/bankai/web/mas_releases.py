@@ -64,6 +64,10 @@ def _read() -> dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     raw.setdefault("releases", {})
     raw.setdefault("matches", {})
+    if not isinstance(raw.get("discarded_names"), list):
+        # Names removed: one release however an indexer lists it (``plain_name``).
+        raw["discarded_names"] = sorted({plain_name(row.get("title") or "") for row in raw["releases"].values()
+                                         if row.get("status") == "discarded"})
     raw["releases"] = _fold(raw["releases"])
     return raw
 
@@ -119,6 +123,13 @@ def _fold(releases: dict[str, Any]) -> dict[str, Any]:
         row["id"] = ident
         folded[ident] = row
     return folded
+
+
+def plain_name(title: str) -> str:
+    """A release's name as its letters and digits. Two indexers list one torrent at two sizes (rounded),
+    one without its info hash -- Piaffe at 1,012,924,416 bytes on The Pirate Bay and 1,012,950,630 on
+    1337x -- so a removed release came back as the other's copy (Nov 2026): removing goes by this."""
+    return " ".join(re.findall(r"[a-z0-9]+", title.casefold()))
 
 
 def name_key(kind: str, title: str, year: int | None) -> str:
@@ -399,6 +410,7 @@ async def discover() -> dict[str, int]:
     anime = set(await asyncio.to_thread(lambda: {ident for ident, row in seen.items() if _is_anime(row["title"])}))
     with _LOCK:
         data = _read()
+    removed = set(data["discarded_names"])
     now = time.time()
     added = matched = 0
     for ident, row in seen.items():
@@ -432,7 +444,8 @@ async def discover() -> dict[str, int]:
             # A film the library has in German already is no news.
             if row["kind"] == "movie" and held.get("german"):
                 continue
-        data["releases"][ident] = {**row, "key": key, "held": held, "status": "review", "found_at": now, "seen_at": now}
+        status = "discarded" if plain_name(row["title"]) in removed else "review"
+        data["releases"][ident] = {**row, "key": key, "held": held, "status": status, "found_at": now, "seen_at": now}
         added += 1
     # Shows matched before their seasons (or whether they are anime) were kept: asked once.
     for key, match in data["matches"].items():
@@ -467,9 +480,10 @@ def review() -> dict[str, Any]:
         index = {}
     cards: dict[str, dict[str, Any]] = {}
     unmatched: list[dict[str, Any]] = []
+    removed = set(data["discarded_names"])
     for ident, row in data["releases"].items():
-        # Downloaded ones are the queue's now.
-        if row.get("status") != "review" or not sharp(row["title"]):
+        # Downloaded ones are the queue's now; a removed one's copies stay removed.
+        if row.get("status") != "review" or not sharp(row["title"]) or plain_name(row["title"]) in removed:
             continue
         match = data["matches"].get(row.get("key") or "")
         if _for_anime(row, match):
@@ -504,10 +518,12 @@ def review() -> dict[str, Any]:
 
 def review_count() -> int:
     data = load()
+    removed = set(data["discarded_names"])
     return sum(
         1
         for row in data["releases"].values()
-        if row.get("status") == "review" and sharp(row["title"]) and not _for_anime(row, data["matches"].get(row.get("key") or ""))
+        if row.get("status") == "review" and sharp(row["title"]) and plain_name(row["title"]) not in removed
+        and not _for_anime(row, data["matches"].get(row.get("key") or ""))
     )
 
 
@@ -524,8 +540,25 @@ def _set(ids: list[str], **changes: Any) -> int:
 
 
 def discard(ids: list[str]) -> int:
-    """Removed from the review: never offered again (the pass keeps it, as discarded)."""
-    return _set(ids, status="discarded")
+    """Removed from the review: never offered again (the pass keeps it, as discarded) -- nor its copies
+    from other indexers, whatever size they give it (its name is kept)."""
+    with _LOCK:
+        data = _read()
+        names = set(data["discarded_names"])
+        done = 0
+        for ident in ids:
+            row = data["releases"].get(ident)
+            if row is None:
+                continue
+            row["status"] = "discarded"
+            names.add(plain_name(row["title"]))
+            done += 1
+        for row in data["releases"].values():
+            if row.get("status") == "review" and plain_name(row["title"]) in names:
+                row["status"] = "discarded"
+        data["discarded_names"] = sorted(names)
+        _write(data)
+    return done
 
 
 def link(ids: list[str], kind: str, match: dict[str, Any]) -> int:

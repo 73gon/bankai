@@ -137,7 +137,16 @@ def _read() -> dict[str, Any]:
     for key in ("releases", "cursors", "descriptions", "links"):
         if not isinstance(raw.get(key), dict):
             raw[key] = {}
+    if not isinstance(raw.get("discarded_names"), list):
+        raw["discarded_names"] = []
     return raw
+
+
+def plain_name(title: str) -> str:
+    """A release's name as its letters and digits: one release however an indexer spells or sizes it.
+    Two indexers list one torrent at two sizes (rounded), one without its info hash: removing one left
+    the other in the review, and it "came back" (Movies & Shows, Nov 2026)."""
+    return " ".join(re.findall(r"[a-z0-9]+", title.casefold()))
 
 
 def _write(data: dict[str, Any]) -> None:
@@ -423,8 +432,10 @@ async def discover() -> dict[str, int]:
             continue
         if anilist_id is not None:
             matched += 1
+        removed = plain_name(row["title"]) in set(data["discarded_names"])
         data["releases"][row["id"]] = {
-            **row, "anilist_id": anilist_id, "episode": episode, "status": "review", "found_at": now, "seen_at": now,
+            **row, "anilist_id": anilist_id, "episode": episode, "status": "discarded" if removed else "review",
+            "found_at": now, "seen_at": now,
         }
         added += 1
     with _LOCK:
@@ -514,7 +525,11 @@ def review() -> dict[str, Any]:
     from bankai.web import erai
 
     data = load()
-    waiting = [row for row in data["releases"].values() if row.get("status") in {"review", "queued"}]
+    gone = set(data["discarded_names"])
+    waiting = [
+        row for row in data["releases"].values()
+        if row.get("status") in {"review", "queued"} and not (row["status"] == "review" and plain_name(row["title"]) in gone)
+    ]
     aids = sorted({int(row["anilist_id"]) for row in waiting if row.get("anilist_id")})
     try:
         held = library_german(aids)
@@ -523,6 +538,12 @@ def review() -> dict[str, Any]:
     blacklisted = {key for key, policy in erai._load_policies().items() if policy.get("mode") == "blacklisted"}
     cards: dict[int, dict[str, Any]] = {}
     unmatched: list[dict[str, Any]] = []
+    # The episodes each anime's queued releases bring.
+    coming: dict[int, set[int]] = {}
+    for row in waiting:
+        if row["status"] == "queued" and row.get("anilist_id"):
+            aid = int(row["anilist_id"])
+            coming.setdefault(aid, set()).update(covered(row["title"], row.get("episode"), anilist.episode_count(aid)) or [])
     for row in waiting:
         release = {key: row.get(key) for key in (
             "id", "source", "title", "size_bytes", "seeders", "leechers", "published", "resolution", "info_url",
@@ -539,8 +560,15 @@ def review() -> dict[str, Any]:
         have = held.get(aid, {})
         count = anilist.episode_count(aid)
         plan = _plan(row, have, count)
-        # Nothing it brings: every episode it holds is in the library in German already.
-        if row.get("status") == "review" and not plan["replaces"] and plan["adds"] == []:
+        if row.get("status") == "review" and coming.get(aid):
+            # Episodes a release queued already brings are no reason to take this one too: once one
+            # Frieren batch is downloading, the other Frieren releases bring nothing it does not.
+            plan["replaces"] = [number for number in plan["replaces"] if number not in coming[aid]]
+            if plan["adds"] is not None:
+                plan["adds"] = [number for number in plan["adds"] if number not in coming[aid]]
+        # Nothing it brings: every episode it holds is in the library in German already (or on its
+        # way). A queued one too, once done: its episodes are the library's in German now.
+        if not plan["replaces"] and plan["adds"] == []:
             continue
         release.update(plan)
         card = cards.get(aid)
@@ -594,8 +622,24 @@ def _set(ids: list[str], **changes: Any) -> int:
 
 
 def discard(ids: list[str]) -> int:
-    """Removed from the review: never offered again (the pass keeps it, as discarded)."""
-    return _set(ids, status="discarded")
+    """Removed from the review: never offered again, by any source or under any size (its name is kept)."""
+    with _LOCK:
+        data = _read()
+        names = set(data["discarded_names"])
+        done = 0
+        for ident in ids:
+            row = data["releases"].get(ident)
+            if row is None:
+                continue
+            row["status"] = "discarded"
+            names.add(plain_name(row["title"]))
+            done += 1
+        for row in data["releases"].values():
+            if row.get("status") == "review" and plain_name(row["title"]) in names:
+                row["status"] = "discarded"
+        data["discarded_names"] = sorted(names)
+        _write(data)
+    return done
 
 
 def link(ids: list[str], anilist_id: int) -> int:

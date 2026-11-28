@@ -1940,12 +1940,14 @@ def create_app() -> Any:
         from bankai.torrent import uploads
         from bankai.web import avistaz
 
-        magnet = str(row.get("magnet_uri") or "")
-        if magnet.casefold().startswith("magnet:"):
-            found = re.search(r"btih:([0-9a-fA-F]{40})", magnet)
+        # Whichever field holds which: Uindex gives its magnet as the download link, and Prowlarr's
+        # download link as the magnet (Lycoris Recoil, Nov 2026).
+        links = [str(row.get(key) or "") for key in ("magnet_uri", "torrent_url")]
+        for magnet in links:
+            found = re.search(r"btih:([0-9a-fA-F]{40})", magnet) if magnet.casefold().startswith("magnet:") else None
             if found:
                 return magnet, found.group(1).casefold()
-        url = str(row.get("torrent_url") or "")
+        url = next((link for link in links if link.casefold().startswith(("http://", "https://"))), "")
         if not url:
             raise HTTPException(status_code=422, detail="the release has neither a magnet nor a .torrent link")
         try:
@@ -1985,6 +1987,39 @@ def create_app() -> Any:
             if row.get("missing") and row.get("anilist_id") == anilist_id and row.get("anilist_episode") in wanted
             and row.get("season_number") is not None and row.get("episode") is not None
         ]
+
+    @app.post("/api/anime/german/{ident}/plan")
+    async def anime_german_plan(ident: str) -> dict:
+        """What Replace would do with a German release, for the Replace dialog to show and confirm: its
+        magnet, the library files without German it replaces, the episodes not on disk it fills."""
+        from bankai.metadata import anilist
+        from bankai.web import anime_german
+
+        row = await asyncio.to_thread(anime_german.release, ident)
+        if row is None:
+            raise HTTPException(status_code=404, detail="that release is no longer in the review")
+        if not row.get("anilist_id"):
+            raise HTTPException(status_code=422, detail="link the release to its anime first")
+        aid = int(row["anilist_id"])
+        held = (await asyncio.to_thread(anime_german.library_german, [aid])).get(aid, {})
+        plan = anime_german._plan(row, held, anilist.episode_count(aid))
+        magnet, _info_hash = await _german_magnet(row)
+        return {
+            "magnet": magnet,
+            "paths": [path for number in plan["replaces"] for path in held[number]["paths"]],
+            "missing": await _german_fills(aid, plan["adds"] or []) if plan["replaces"] else [],
+        }
+
+    @app.post("/api/anime/german/{ident}/queued")
+    async def anime_german_queued(ident: str) -> dict:
+        """The Replace dialog queued the release: it waits as queued, and the others of its anime stop
+        counting its episodes."""
+        from bankai.web import anime_german
+
+        if await asyncio.to_thread(anime_german.release, ident) is None:
+            raise HTTPException(status_code=404, detail="that release is no longer in the review")
+        await asyncio.to_thread(anime_german.mark_queued, ident, None)
+        return {"ok": True}
 
     @app.post("/api/anime/german/{ident}/download")
     async def anime_german_download(ident: str) -> dict:

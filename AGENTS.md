@@ -738,7 +738,13 @@ inventory, `library_german`) -- with the releases that bring German: each says w
 without German) and add; one bringing nothing is left out, blacklisted entries too. Download (`POST
 /api/anime/german/{id}/download`): episodes on disk without German -> `erai.replace_from_magnet` with the ones not on disk
 filled from the same torrent (`missing`, numbered as the library shows them); else `anime_missing.enqueue_download`,
-`publish`. AnimeZ and indexer links are fetched and kept as uploaded `.torrent`s (`_german_magnet`). Remove (`/discard`),
+`publish`. Replace (a release whose episodes are on disk without German) opens the library's Replace dialog first,
+filled in (`POST .../{id}/plan`: magnet, files, missing episodes; `MagnetReplaceDialog` `initialMagnet`), and marks
+the release queued once confirmed (`.../queued`); a queued release's episodes no longer count for the anime's other
+releases, so one Frieren batch queued takes the others off the review. AnimeZ and indexer links are fetched and kept as
+uploaded `.torrent`s (`_german_magnet`; Uindex swaps Prowlarr's magnet and download-link fields, so either is read as
+what it is). Removing goes by the release's name (`plain_name`, `discarded_names`), in this review and Movies & Shows'
+alike: one torrent from two indexers at two rounded sizes, one without its info hash, came back as the other's copy. Remove (`/discard`),
 "Wrong anime?" / Link (`/link`, names like it follow, `links`). Nothing downloads on its own. First pass: 1,191 German
 releases looked at, 135 anime (107 not in the library, 26 without German), 47 unmatched.
 

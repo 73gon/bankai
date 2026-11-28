@@ -15,8 +15,10 @@ import { TorrentLinkField } from '@/components/torrent-link-field';
  */
 export type MagnetMissing = MagnetMissingEpisode;
 
-export function MagnetReplaceDialog({ open, count, what, paths, missing = [], scope, onClose, onSubmit }: {
+export function MagnetReplaceDialog({ open, count, what, paths, missing = [], scope, initialMagnet, onClose, onSubmit }: {
   open: boolean;
+  /** A magnet to start with (a release picked elsewhere: Anime -> German dubs), its preview shown at once. */
+  initialMagnet?: string;
   /** The ticked files. */
   count: number;
   /** Ticked anime episodes with no file: downloaded from the same torrent. */
@@ -35,10 +37,10 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
   const [confirm, setConfirm] = useState<string | null>(null);
   useEffect(() => {
     if (open) {
-      setMagnet('');
+      setMagnet(initialMagnet ?? '');
       setConfirm(null);
     }
-  }, [open]);
+  }, [open, initialMagnet]);
 
   const valid = /^magnet:\?.*xt=urn:btih:/i.test(magnet.trim());
   const preview = useMagnetPreview(open && valid && scope ? magnet.trim() : '', paths ?? [], scope ?? 'anime', missing);

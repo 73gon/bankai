@@ -2933,6 +2933,9 @@ export const api = {
     request<{ found: number; added: number; matched: number; descriptions: number }>('/api/anime/german/refresh', { method: 'POST' }),
   animeGermanDownload: (id: string) =>
     request<{ id?: string; status?: string; replaces?: number; fills?: number }>(`/api/anime/german/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+  animeGermanPlan: (id: string) =>
+    request<{ magnet: string; paths: string[]; missing: MagnetMissingEpisode[] }>(`/api/anime/german/${encodeURIComponent(id)}/plan`, { method: 'POST' }),
+  animeGermanQueued: (id: string) => request<{ ok: boolean }>(`/api/anime/german/${encodeURIComponent(id)}/queued`, { method: 'POST' }),
   animeGermanDiscard: (ids: string[]) =>
     request<{ discarded: number }>('/api/anime/german/discard', { method: 'POST', body: JSON.stringify({ ids }) }),
   animeGermanLink: (ids: string[], anilistId: number) =>

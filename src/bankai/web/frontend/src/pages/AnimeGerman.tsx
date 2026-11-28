@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AudioLines, Download, ExternalLink, Link2, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { api, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
+import { api, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
+import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { Button, Card, Empty, EmptyDescription, EmptyMedia, EmptyTitle, Spinner, Tabs, TabsList, TabsTab } from '@zonsh/ui';
@@ -30,6 +31,8 @@ export default function AnimeGerman() {
   const [linking, setLinking] = useState<{ ids: string[]; query: string } | null>(null);
   // Hidden at once on Download or Remove, before the server has answered.
   const [gone, setGone] = useState<Set<string>>(new Set());
+  // A release being replaced: the Replace dialog shows what each of its files replaces, then queues it.
+  const [replacing, setReplacing] = useState<{ release: AnimeGermanRelease; magnet: string; paths: string[]; missing: MagnetMissingEpisode[] } | null>(null);
 
   async function load() {
     try {
@@ -58,13 +61,18 @@ export default function AnimeGerman() {
   }
 
   function download(release: AnimeGermanRelease) {
+    if ((release.replaces?.length ?? 0) > 0) {
+      // Files the library has go: first the Replace dialog, with what each of the torrent's files replaces.
+      void inBackground(api.animeGermanPlan(release.id), {
+        loading: 'Reading ' + release.title + '…',
+        success: 'Check what it replaces, then Replace',
+      }).then((plan) => setReplacing({ release, ...plan }), () => undefined);
+      return;
+    }
     hide([release.id]);
-    const replacing = (release.replaces?.length ?? 0) > 0;
     void inBackground(api.animeGermanDownload(release.id), {
       loading: 'Queuing ' + release.title + '…',
-      success: (result) => replacing
-        ? `Queued: ${result.replaces ?? release.replaces!.length} episode${(result.replaces ?? 0) === 1 ? '' : 's'} without German replaced${result.fills ? `, ${result.fills} added` : ''} once downloaded`
-        : 'Queued: it goes into the anime library once downloaded',
+      success: 'Queued: it goes into the anime library once downloaded',
     }).then(() => load(), () => unhide([release.id]));
   }
 
@@ -174,6 +182,38 @@ export default function AnimeGerman() {
           )}
         </>
       )}
+
+      <MagnetReplaceDialog
+        open={replacing !== null}
+        initialMagnet={replacing?.magnet}
+        count={replacing?.paths.length ?? 0}
+        what='episode'
+        paths={replacing?.paths ?? []}
+        missing={replacing?.missing ?? []}
+        scope='anime'
+        onClose={() => setReplacing(null)}
+        onSubmit={async (magnet, force) => {
+          const target = replacing;
+          if (!target) return { ok: false };
+          try {
+            const result = await api.animeReplaceMagnet(target.paths, magnet, force, target.missing);
+            const replaced = result.episodes.length - result.episodes_to_fill;
+            const parts = [
+              replaced > 0 && `${replaced} episode${replaced === 1 ? '' : 's'} to be replaced`,
+              result.episodes_to_fill > 0 && `${result.episodes_to_fill} to be downloaded`,
+            ].filter(Boolean).join(', ');
+            toast.success(`${result.anilist_title}: ${parts}`);
+            hide([target.release.id]);
+            await api.animeGermanQueued(target.release.id).catch(() => undefined);
+            void load();
+            return { ok: true };
+          } catch (error: any) {
+            if (!force && /confirm/i.test(error.message)) return { ok: false, confirm: error.message };
+            toast.error(error.message);
+            return { ok: false };
+          }
+        }}
+      />
 
       <AniListPickDialog
         query={linking?.query ?? null}

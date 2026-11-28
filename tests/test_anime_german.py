@@ -170,3 +170,23 @@ def test_the_pass_keeps_german_releases_and_reads_descriptions(known, monkeypatc
     # Read once: the next pass asks no description again.
     monkeypatch.setattr(german, "_description", lambda row: pytest.fail("read twice"))
     assert asyncio.run(german.discover())["descriptions"] == 0
+
+
+def test_a_removed_release_stays_removed_however_listed(known) -> None:
+    german._write({"releases": {
+        "a": _release("a", "Frieren S01 GerDub 1080p", 1),
+        "b": {**_release("b", "Frieren.S01.GerDub.1080p", 1), "size_bytes": 2},  # another indexer's copy
+    }})
+    assert german.discard(["a"]) == 1
+    assert german.review()["titles"] == []
+    assert german.load()["releases"]["b"]["status"] == "discarded"
+
+
+def test_a_queued_release_covers_its_episodes_for_the_others(known) -> None:
+    """Half Dubbed's batch queued: its single episodes bring nothing it does not."""
+    german._write({"releases": {
+        "batch": _release("batch", "Half Dubbed S01 German Dub", 3, status="queued"),
+        "single": _release("single", "Half Dubbed - 09 GerDub", 3, episode=9),
+    }})
+    cards = german.review()["titles"]
+    assert [release["id"] for card in cards for release in card["releases"]] == ["batch"]

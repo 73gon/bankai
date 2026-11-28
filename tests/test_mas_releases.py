@@ -194,3 +194,19 @@ def test_anime_is_animation_from_japan():
     assert mas_releases.anime_show({"genres": [{"id": 16}], "original_language": "ja", "origin_country": ["JP"]})
     assert not mas_releases.anime_show({"genres": [{"id": 16}], "original_language": "en", "origin_country": ["US"]})
     assert not mas_releases.anime_show({"genres": [{"id": 18}], "original_language": "ja", "origin_country": ["JP"]})
+
+
+def test_a_removed_release_stays_removed_from_another_indexer(monkeypatch) -> None:
+    """Piaffe: The Pirate Bay's copy removed, 1337x's (another size, no info hash) stayed in the review."""
+    from bankai.web import mas_releases
+
+    rows = {
+        "tpb": {"id": "tpb", "title": "Piaffe 2022 1080p German WEB-DL HEVC x265 5.1 BONE", "size_bytes": 1012924416,
+                "status": "review", "kind": "movie", "key": "movie|piaffe|2022"},
+        "x": {"id": "x", "title": "Piaffe 2022 1080p German WEB-DL HEVC x265 5.1 BONE", "size_bytes": 1012950630,
+              "status": "review", "kind": "movie", "key": "movie|piaffe|2022"},
+    }
+    mas_releases._write({"releases": rows, "matches": {}})
+    assert mas_releases.discard(["tpb"]) == 1
+    assert {row["status"] for row in mas_releases.load()["releases"].values()} == {"discarded"}
+    assert mas_releases.review_count() == 0
