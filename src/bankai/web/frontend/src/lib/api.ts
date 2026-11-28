@@ -455,6 +455,55 @@ export interface MasReview {
   unmatched: Array<MasReviewRelease & { kind: 'movie' | 'show'; guess: { title: string; year: number | null; season: number | null } }>;
 }
 
+/** One German-dubbed anime release the anime pass found (web/anime_german.py). */
+export interface AnimeGermanRelease {
+  id: string;
+  source: 'nekobt' | 'animez' | 'prowlarr' | 'nyaa';
+  source_label: string;
+  title: string;
+  size_bytes: number;
+  seeders: number;
+  leechers: number;
+  published: string | null;
+  resolution: string | null;
+  info_url: string | null;
+  status: 'review' | 'queued';
+  found_at: number;
+  /** How German audio was told: the source lists it, the name says it, or the description does. */
+  german_by: 'listed' | 'name' | 'description' | null;
+  episode: number | null;
+  indexer?: string | null;
+  /** First and last episode it holds; null when not known. */
+  episodes?: [number, number] | null;
+  /** Episodes on disk without German it would replace, ones not on disk it would add (null: not known). */
+  replaces?: number[];
+  adds?: number[] | null;
+  german_already?: number[];
+}
+
+/** An AniList entry with German releases found of it, and what the library has of it. */
+export interface AnimeGermanTitle {
+  anilist_id: number;
+  name: string | null;
+  romaji: string | null;
+  cover: string | null;
+  format: string | null;
+  year: number | null;
+  episodes: number | null;
+  owned: number;
+  owned_german: number;
+  owned_unread: number;
+  /** Not in the library, in it without German (or some), or in German whole. */
+  state: 'missing' | 'no_german' | 'german';
+  found_at: number;
+  releases: AnimeGermanRelease[];
+}
+
+export interface AnimeGermanReview {
+  titles: AnimeGermanTitle[];
+  unmatched: AnimeGermanRelease[];
+}
+
 export interface DiscoverItem {
   name: string;
   kind: string;
@@ -2879,6 +2928,15 @@ export const api = {
   },
   /** Match a library folder to a TMDB title by hand; ``tmdb_id: null`` goes back to the automatic match. */
   /** Movies & Shows review: German-dubbed releases the pass found (web/mas_releases.py). */
+  animeGerman: () => request<AnimeGermanReview>('/api/anime/german'),
+  animeGermanRefresh: () =>
+    request<{ found: number; added: number; matched: number; descriptions: number }>('/api/anime/german/refresh', { method: 'POST' }),
+  animeGermanDownload: (id: string) =>
+    request<{ id?: string; status?: string; replaces?: number; fills?: number }>(`/api/anime/german/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+  animeGermanDiscard: (ids: string[]) =>
+    request<{ discarded: number }>('/api/anime/german/discard', { method: 'POST', body: JSON.stringify({ ids }) }),
+  animeGermanLink: (ids: string[], anilistId: number) =>
+    request<{ linked: number }>('/api/anime/german/link', { method: 'POST', body: JSON.stringify({ ids, anilist_id: anilistId }) }),
   masReview: () => request<MasReview>('/api/mas/review'),
   masReviewRefresh: () => request<{ found: number; added: number; matched: number }>('/api/mas/review/refresh', { method: 'POST' }),
   masReviewDownload: (id: string) => request<{ id?: string; status?: string }>(`/api/mas/review/${encodeURIComponent(id)}/download`, { method: 'POST' }),

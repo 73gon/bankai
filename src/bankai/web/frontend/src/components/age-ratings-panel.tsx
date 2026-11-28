@@ -283,7 +283,7 @@ export function AgeRatingsPanel() {
         </TableBody>
       </Table>
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
-        <DialogContent>
+        <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Write {confirm?.length ?? 0} age rating{confirm?.length === 1 ? '' : 's'}?</DialogTitle>
             <DialogDescription>

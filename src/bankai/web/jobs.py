@@ -530,6 +530,8 @@ _GENRE_SYNC_SECONDS = 3600.0
 _MAS_FOLLOW_SECONDS = 600.0
 # German-dubbed films and shows on the indexers (see mas_releases), kept for review.
 _MAS_REVIEW_SECONDS = 1800.0
+# German-dubbed anime the library lacks (web.anime_german): every source read, for review.
+_ANIME_GERMAN_SECONDS = 1800.0
 
 
 # The scheduler's periodic passes as the dashboard shows them: what each does,
@@ -561,6 +563,7 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "genre_sync": ("Write curated genres to Jellyfin", _GENRE_SYNC_SECONDS),
     "mas_follow": ("Download followed shows", _MAS_FOLLOW_SECONDS),
     "mas_review": ("Look for German-dubbed films and shows", _MAS_REVIEW_SECONDS),
+    "anime_german": ("Look for German-dubbed anime", _ANIME_GERMAN_SECONDS),
     "private_seeding": ("Remove private torrents once seeded", _PRIVATE_SEEDING_SECONDS),
     "review_audio": ("Read large files' audio for review", _REVIEW_AUDIO_SECONDS),
     "uploaders": ("Read followed uploaders' releases for German audio", _UPLOADERS_SECONDS),
@@ -745,6 +748,11 @@ def _pass_summary(name: str, result: object) -> str | None:
         )
     if name == "mas_review":
         return f"{_plural(number('added'), 'new release')} for review, {number('found')} German releases looked at"
+    if name == "anime_german":
+        return (
+            f"{_plural(number('added'), 'new release')} for review, {number('found')} German anime releases looked at, "
+            f"{_plural(number('descriptions'), 'description')} read"
+        )
     if name == "missing_check":
         return (
             f"{_plural(number('checked'), 'entry', 'entries')} checked, "
@@ -855,6 +863,10 @@ def _pass_progress(name: str) -> dict | None:
         from bankai.web import mas_releases
 
         return dict(mas_releases.progress) or None
+    if name == "anime_german":
+        from bankai.web import anime_german
+
+        return dict(anime_german.progress) or None
     if name == "mas_follow":
         from bankai.web import mas_follow
 
@@ -1190,6 +1202,9 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     next_mas_review = time.monotonic() + 240.0
     mas_review_task: asyncio.Future | None = None
     _pass_due("mas_review", next_mas_review)
+    next_anime_german = time.monotonic() + 300.0
+    anime_german_task: asyncio.Future | None = None
+    _pass_due("anime_german", next_anime_german)
     next_uploaders = time.monotonic() + 150.0
     uploaders_task: asyncio.Future | None = None
     _pass_due("uploaders", next_uploaders)
@@ -1341,6 +1356,15 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
 
             mas_review_task = asyncio.ensure_future(mas_releases.discover())
             _pass_task("mas_review", mas_review_task)
+        if _due("anime_german", next_anime_german) and (anime_german_task is None or anime_german_task.done()):
+            next_anime_german = time.monotonic() + interval("anime_german")
+            _pass_due("anime_german", next_anime_german)
+            if anime_german_task is not None and anime_german_task.exception() is not None:
+                log.warning("German dub pass failed: %r", anime_german_task.exception())
+            from bankai.web import anime_german
+
+            anime_german_task = asyncio.ensure_future(anime_german.discover())
+            _pass_task("anime_german", anime_german_task)
         if _due("job_archive", next_archive_pass):
             next_archive_pass = time.monotonic() + interval("job_archive")
             _pass_due("job_archive", next_archive_pass)

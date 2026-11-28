@@ -253,7 +253,7 @@ export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; labe
       </CardContent>
 
       <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-        <DialogContent>
+        <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Make Dolby and DTS audio AAC in every library?</DialogTitle>
             <DialogDescription>

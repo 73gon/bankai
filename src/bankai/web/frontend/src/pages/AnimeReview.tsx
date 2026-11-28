@@ -672,7 +672,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
       </Dialog>
 
       <Dialog open={purgeTarget !== null} onOpenChange={(open) => { if (!open) setPurgeTarget(null); }}>
-        <DialogContent>
+        <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Discard {purgeTarget?.title} and delete its files?</DialogTitle>
             <DialogDescription>

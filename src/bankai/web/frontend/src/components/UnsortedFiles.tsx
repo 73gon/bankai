@@ -418,7 +418,7 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
       </Dialog>
 
       <Dialog open={discarding !== null} onOpenChange={(open) => { if (!open && !busy) setDiscarding(null); }}>
-        <DialogContent>
+        <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Delete {discarding?.files.length} file{discarding?.files.length === 1 ? '' : 's'}?</DialogTitle>
             <DialogDescription>They are removed from disk and do not go into the library.</DialogDescription>

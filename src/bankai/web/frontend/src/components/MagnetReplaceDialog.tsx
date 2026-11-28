@@ -147,7 +147,7 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
   const replacing = files.filter((file) => file.replaces);
   const erai = data.known?.erai;
   return (
-    <div className='flex flex-col gap-2 rounded-control surface-container p-3 text-sm'>
+    <div className='flex min-h-0 flex-1 flex-col gap-2 rounded-control surface-container p-3 text-sm'>
       <p className='break-all font-medium text-foreground'>{data.name}</p>
       <p className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
         <span>{formatBytes(data.size ?? 0)}</span>
@@ -176,7 +176,8 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           : 'None of its files is one of the ticked episodes: nothing would be taken.'}
         {(data.uncovered?.length ?? 0) > 0 && replacing.length > 0 && <span className='text-warning'> · not in it: {data.uncovered!.join(', ')}</span>}
       </p>}
-      <ul className='flex max-h-56 flex-col gap-0.5 overflow-y-auto text-xs'>
+      {/* Fills the dialog (80% of the window): ten rows of a 28-episode pack scrolled in a box. */}
+      <ul className='flex min-h-56 flex-1 flex-col gap-0.5 overflow-y-auto text-xs'>
         {files.map((file) => (
           <li key={file.path} className='flex items-baseline gap-2'>
             <span className={'min-w-0 flex-1 truncate font-mono ' + (file.replaces ? 'text-foreground' : 'text-muted-foreground')} title={file.path}>{file.name}</span>

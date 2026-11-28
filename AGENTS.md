@@ -722,6 +722,31 @@ is the longest playlist (anime and Movies & Shows films). The discs stay to seed
 disc image (`disc_image`): a Replace or missing-episode fill downloads it whole and takes the ticked episode numbers
 from the playlists' numbering (`remux_episodes(only=…)`); the dialog says so instead of "nothing would be taken".
 
+**German dubs** (Nov 28 2026, `web/anime_german.py`, page `/a/german`, sidebar Anime -> German dubs, count
+`anime_german`): the Movies & Shows review's anime side (`mas_releases` leaves anime out). Pass `anime_german` (30 min;
+"Look now") reads releases with German audio from nekobt (its `audio_lang=de` filter: the newest page and four more back a
+pass until its first, `cursors`; and its "German"/"Deutsch" searches), AnimeZ (the same, when its login may use the API --
+an account below "member" rank is refused: "Only member rank and above can use API"), Prowlarr (German names only, no
+descriptions there) and nyaa (German searches). German is told three ways (`german_by`): the source lists it, the name
+says it (`named_german`: `german_audio_named` plus "GerDub"), or the description does (`german_in_description`: a
+MediaInfo audio track, "German Dub", an "Audio: Japanese, German" line read up to where the subtitles are named -- "Audio:
+Japanese | Subtitles: German" and "German subtitles" are no audio); a release whose name mentions German without saying
+audio has its description read, 30 a pass, the answer kept (`descriptions`). Names are matched by `anime.anilist_matches`;
+a name giving a season and no episode is a batch (`season_pack`: the matcher reads "Show - S01 [BD]" as episode 1). The
+review (`review`): a card per AniList entry -- not in the library, or in it with N of its episodes in German (the track
+inventory, `library_german`) -- with the releases that bring German: each says which episodes it would replace (on disk
+without German) and add; one bringing nothing is left out, blacklisted entries too. Download (`POST
+/api/anime/german/{id}/download`): episodes on disk without German -> `erai.replace_from_magnet` with the ones not on disk
+filled from the same torrent (`missing`, numbered as the library shows them); else `anime_missing.enqueue_download`,
+`publish`. AnimeZ and indexer links are fetched and kept as uploaded `.torrent`s (`_german_magnet`). Remove (`/discard`),
+"Wrong anime?" / Link (`/link`, names like it follow, `links`). Nothing downloads on its own. First pass: 1,191 German
+releases looked at, 135 anime (107 not in the library, 26 without German), 47 unmatched.
+
+**Dialogs take 80% of the window** (Nov 28 2026, the user's word; `index.css`): every `dialog-content` at least 80vw x
+80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
+the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it
+(`MagnetReplaceDialog`'s file list: `flex-1`, not `max-h-56`).
+
 ## 15b. Library upkeep: Tracks and Shrink
 
 | Piece | Where | What |

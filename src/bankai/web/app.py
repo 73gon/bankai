@@ -1894,6 +1894,144 @@ def create_app() -> Any:
         await asyncio.to_thread(mas_releases.mark_queued, ident, job.get("id"))
         return job
 
+    # -- Anime German dubs: releases with German audio the anime library lacks (web/anime_german.py) -----
+
+    @app.get("/api/anime/german")
+    async def anime_german_review() -> dict:
+        """The German-dubbed anime releases waiting for a word: a card per AniList entry, and the unmatched ones."""
+        from bankai.web import anime_german
+
+        return await asyncio.to_thread(anime_german.review)
+
+    @app.post("/api/anime/german/refresh")
+    async def anime_german_refresh() -> dict:
+        """Look for German-dubbed anime now, not at the pass's next turn."""
+        from bankai.web import anime_german
+
+        return await anime_german.discover()
+
+    @app.post("/api/anime/german/discard")
+    async def anime_german_discard(req: dict) -> dict:
+        """Remove releases from the review; they are not offered again."""
+        from bankai.web import anime_german
+
+        ids = [str(ident) for ident in req.get("ids") or [] if ident]
+        if not ids:
+            raise HTTPException(status_code=422, detail="ids are required")
+        return {"discarded": await asyncio.to_thread(anime_german.discard, ids)}
+
+    @app.post("/api/anime/german/link")
+    async def anime_german_link(req: dict) -> dict:
+        """These releases are this AniList entry (``{ids, anilist_id}``); names like theirs follow."""
+        from bankai.metadata import anilist
+        from bankai.web import anime_german
+
+        ids = [str(ident) for ident in req.get("ids") or [] if ident]
+        if not ids or not str(req.get("anilist_id") or "").isdigit():
+            raise HTTPException(status_code=422, detail="ids and anilist_id are required")
+        if await anilist.anime(int(req["anilist_id"])) is None:
+            raise HTTPException(status_code=422, detail="AniList has no such anime")
+        return {"linked": await asyncio.to_thread(anime_german.link, ids, int(req["anilist_id"]))}
+
+    async def _german_magnet(row: dict) -> tuple[str, str]:
+        """A review release's magnet and info hash. AnimeZ gives a .torrent alone (fetched with the
+        login's token) and an indexer a link: either is kept as an uploaded .torrent, whose plain
+        magnet qBittorrent is handed the file for."""
+        from bankai.torrent import uploads
+        from bankai.web import avistaz
+
+        magnet = str(row.get("magnet_uri") or "")
+        if magnet.casefold().startswith("magnet:"):
+            found = re.search(r"btih:([0-9a-fA-F]{40})", magnet)
+            if found:
+                return magnet, found.group(1).casefold()
+        url = str(row.get("torrent_url") or "")
+        if not url:
+            raise HTTPException(status_code=422, detail="the release has neither a magnet nor a .torrent link")
+        try:
+            if row.get("source") == "animez":
+                data = await avistaz.fetch_torrent(url)
+            else:
+                from bankai.processor.direct import _link
+
+                magnet_found, data, info_hash = await _link(None, url)
+                if magnet_found and info_hash:
+                    return magnet_found, info_hash.casefold()
+            if not data:
+                raise RuntimeError("no torrent came back")
+            kept = await asyncio.to_thread(uploads.save, data)
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001 -- said to the user as it is
+            raise HTTPException(status_code=502, detail=f"the release's torrent could not be fetched: {exc}") from exc
+        return kept["magnet"], kept["info_hash"]
+
+    async def _german_fills(anilist_id: int, episodes: list[int]) -> list[dict]:
+        """The entry's episodes not on disk, as the library numbers them (season and episode), for a
+        Replace that fills them from the same torrent; none when the entry is in no show."""
+        if not episodes:
+            return []
+        listing = await _anime_library_payload()
+        key = next((show["key"] for show in listing.get("shows") or [] if anilist_id in (show.get("anilist_ids") or [])), None)
+        if key is None:
+            return []
+        detail = await _anime_library_payload(show=key)
+        wanted = set(episodes)
+        return [
+            {"anilist_id": anilist_id, "anilist_episode": row["anilist_episode"],
+             "season_number": row["season_number"], "episode": row["episode"]}
+            for show in detail.get("shows") or []
+            for row in show.get("episodes") or []
+            if row.get("missing") and row.get("anilist_id") == anilist_id and row.get("anilist_episode") in wanted
+            and row.get("season_number") is not None and row.get("episode") is not None
+        ]
+
+    @app.post("/api/anime/german/{ident}/download")
+    async def anime_german_download(ident: str) -> dict:
+        """Download a German release: a Replace of the entry's episodes on disk without German (filling
+        the ones not on disk from the same torrent), else a plain download of the anime."""
+        from bankai.metadata import anilist
+        from bankai.web import anime_german
+
+        row = await asyncio.to_thread(anime_german.release, ident)
+        if row is None:
+            raise HTTPException(status_code=404, detail="that release is no longer in the review")
+        if not row.get("anilist_id"):
+            raise HTTPException(status_code=422, detail="link the release to its anime first")
+        aid = int(row["anilist_id"])
+        entry = await anilist.anime(aid)
+        if entry is None:
+            raise HTTPException(status_code=422, detail="AniList has no such anime")
+        held = (await asyncio.to_thread(anime_german.library_german, [aid])).get(aid, {})
+        plan = anime_german._plan(row, held, anilist.episode_count(aid))
+        magnet, info_hash = await _german_magnet(row)
+        if plan["replaces"]:
+            paths = [path for number in plan["replaces"] for path in held[number]["paths"]]
+            fills = await _german_fills(aid, plan["adds"] or [])
+            try:
+                result = await erai_mod.replace_from_magnet(paths, magnet, missing=fills)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            await asyncio.to_thread(anime_german.mark_queued, ident, None)
+            return {**result, "replaces": len(plan["replaces"]), "fills": len(fills)}
+        nyaa = row.get("source") == "nyaa"
+        result = await _enqueue_anime_download(
+            entry,
+            title=row["title"],
+            torrent_url=str(row.get("torrent_url") or "") if nyaa else "",
+            detail_url=str(row.get("info_url") or "") if nyaa else "",
+            magnet_uri=magnet,
+            info_hash=info_hash,
+            kind="movie" if anilist.kind(aid) == "MOVIE" else "show",
+            # A season's batch numbers each file by its name; the matcher read "S01" as episode 1.
+            episode=None if anime_german.season_pack(row["title"]) else row.get("episode"),
+            publish=True,
+        )
+        await asyncio.to_thread(anime_german.mark_queued, ident, result.get("id"))
+        return result
+
     # Shows followed in English (web/mas_follow.py): every aired episode, German where a release has it.
     follow_tasks: set[asyncio.Task] = set()
 
@@ -4625,6 +4763,10 @@ def create_app() -> Any:
             from bankai.web import mas_releases
 
             counts["mas_review"] = await asyncio.to_thread(mas_releases.review_count)
+        with suppress(Exception):
+            from bankai.web import anime_german
+
+            counts["anime_german"] = await asyncio.to_thread(anime_german.review_count)
         return {"counts": counts}
 
     # -- Erai-raws ---------------------------------------------------------

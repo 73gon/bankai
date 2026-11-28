@@ -263,7 +263,7 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
       </p>
 
       <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-        <DialogContent>
+        <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Clean up the {name.toLowerCase()} library?</DialogTitle>
             <DialogDescription>

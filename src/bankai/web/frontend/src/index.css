@@ -117,3 +117,12 @@
     }
   }
 }
+
+/* Dialogs take at least 80% of the window, both ways (the user's word, Nov 2026): a dialog that lists
+   things -- a torrent's files, releases, episodes -- had a third of a large screen and scrolled in a
+   box of ten rows. Alert dialogs (another slot), the small size and dialogs marked `data-confirm` --
+   a question and its buttons -- keep their own size; larger ones (the relation graphs) keep theirs. */
+[data-slot='dialog-content']:not([data-size='sm']):not([data-confirm]) {
+  min-width: min(80vw, 100%);
+  min-height: min(80dvh, 100%);
+}

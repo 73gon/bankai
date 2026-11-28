@@ -1,0 +1,172 @@
+"""German-dubbed anime for review: what counts as German audio, what a release would bring, the pass."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from bankai.web import anime_german as german
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Frieren S01 GerDub 1080p", True),
+        ("Show (German Dub) [1080p]", True),
+        ("One Piece German DL 1080p", True),
+        ("[Group] Show - 05 [GerSub]", False),
+        ("Show S01 German Subbed", False),
+    ],
+)
+def test_a_name_says_german_audio(title: str, expected: bool) -> None:
+    assert german.named_german(title) is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Audio: Japanese, German\nSubtitles: English", True),
+        ("Audio #2: German / AAC / 2 ch", True),                  # MediaInfo, short form
+        ("Audio\nFormat : AAC\nLanguage : German", True),          # MediaInfo, full form
+        ("Sprachen: Deutsch, Japanisch\nUntertitel: Deutsch", True),
+        ("Dual-Audio (Japanese + German)", True),
+        ("German Dub, Japanese audio", True),
+        ("Audio: Japanese | Subtitles: German", False),            # German subtitles alone
+        ("Languages: Japanese audio, German subtitles", False),
+        ("Text #1\nLanguage                                 : German", False),  # a subtitle track
+        ("Audio: Deutsch UT", False),
+        ("German Subs only", False),
+        ("", False),
+    ],
+)
+def test_a_description_says_german_audio(text: str, expected: bool) -> None:
+    assert german.german_in_description(text) is expected
+
+
+def test_the_episodes_a_release_holds() -> None:
+    assert german.covered("[X] Show - 05 (1080p)", 5, 12) == [5]
+    assert german.covered("[X] Show - 01-12 (1080p) 2023", None, 12) == list(range(1, 13))
+    assert german.covered("Show S01 1080p", None, 24) == list(range(1, 25))
+    assert german.covered("Show 1080p", None, None) is None
+    # The name matcher reads "S01" as episode 1: a season's batch all the same.
+    assert german.covered("[uba] A Couple of Cuckoos - S01 [BD Remux 1080p AVC FLAC]", 1, 24) == list(range(1, 25))
+    assert german.season_pack("[X] Show - S01 (BD 1080p)") and not german.season_pack("[X] Show - S01E03 (1080p)")
+    assert not german.season_pack("[X] Show S2 - 05 [1080p]")
+
+
+def test_a_release_replaces_episodes_without_german_and_adds_the_missing() -> None:
+    have = {
+        1: {"paths": ["/a/1.mkv"], "german": False},
+        2: {"paths": ["/a/2.mkv"], "german": True},
+        3: {"paths": ["/a/3.mkv"], "german": None},  # tracks not read yet: left alone
+    }
+    plan = german._plan({"title": "Show S01 GerDub", "episode": None}, have, 5)
+    assert plan == {"episodes": [1, 5], "replaces": [1], "adds": [4, 5], "german_already": [2]}
+
+
+@pytest.fixture()
+def known(monkeypatch: pytest.MonkeyPatch):
+    from bankai.metadata import anilist
+    from bankai.web import erai
+
+    facts = {1: ("Frieren", 28, "TV"), 2: ("Owned Dubbed", 12, "TV"), 3: ("Half Dubbed", 12, "TV")}
+    monkeypatch.setattr(anilist, "episode_count", lambda aid: facts[int(aid)][1])
+    monkeypatch.setattr(anilist, "name", lambda aid: facts[int(aid)][0])
+    monkeypatch.setattr(anilist, "media", lambda aid: {})
+    monkeypatch.setattr(anilist, "cover", lambda aid: None)
+    monkeypatch.setattr(anilist, "kind", lambda aid: facts[int(aid)][2])
+    monkeypatch.setattr(anilist, "year", lambda aid: 2023)
+    monkeypatch.setattr(erai, "_load_policies", lambda: {})
+    library = {
+        2: {n: {"paths": [f"/b/{n}.mkv"], "german": True} for n in range(1, 13)},
+        3: {n: {"paths": [f"/c/{n}.mkv"], "german": n <= 6} for n in range(1, 13)},
+    }
+    monkeypatch.setattr(german, "library_german", lambda aids: {aid: library.get(aid, {}) for aid in aids})
+    return library
+
+
+def _release(ident: str, title: str, aid: int | None, episode: int | None = None, status: str = "review") -> dict:
+    return {
+        "id": ident, "source": "nekobt", "title": title, "size_bytes": 1, "seeders": 5, "leechers": 0,
+        "anilist_id": aid, "episode": episode, "status": status, "found_at": 1.0, "german_by": "listed",
+    }
+
+
+def test_the_review_shows_what_brings_german(known) -> None:
+    german._write({"releases": {
+        "a": _release("a", "Frieren S01 GerDub", 1),                    # not in the library
+        "b": _release("b", "Owned Dubbed S01 German Dub", 2),           # every episode German already
+        "c": _release("c", "Half Dubbed S01 German Dub", 3),            # six without German
+        "d": _release("d", "Who Knows German Dub", None),               # unmatched
+        "e": _release("e", "Frieren S01 German DL", 1, status="discarded"),
+    }})
+    out = german.review()
+    cards = {card["anilist_id"]: card for card in out["titles"]}
+    assert set(cards) == {1, 3}
+    assert cards[1]["state"] == "missing" and cards[1]["releases"][0]["adds"] == list(range(1, 29))
+    assert cards[3]["state"] == "no_german" and cards[3]["owned_german"] == 6
+    assert cards[3]["releases"][0]["replaces"] == list(range(7, 13))
+    assert [release["id"] for release in out["unmatched"]] == ["d"]
+    assert german.review_count() == 3
+
+
+def test_a_blacklisted_anime_is_not_offered(known, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bankai.web import erai
+
+    monkeypatch.setattr(erai, "_load_policies", lambda: {"anilist:1": {"mode": "blacklisted"}})
+    german._write({"releases": {"a": _release("a", "Frieren S01 GerDub", 1)}})
+    assert german.review()["titles"] == []
+
+
+def test_a_link_by_hand_holds_for_names_like_it(known) -> None:
+    german._write({"releases": {
+        "a": _release("a", "[X] Mystery Show - 01 [GerDub]", None),
+        "b": _release("b", "[Y] Mystery Show - 02 [GerDub]", None),
+    }})
+    assert german.link(["a"], 1) == 1
+    releases = german.load()["releases"]
+    assert releases["a"]["anilist_id"] == 1 and releases["b"]["anilist_id"] == 1
+    assert german.load()["links"][german.name_key("[X] Mystery Show - 01 [GerDub]")] == 1
+
+
+def test_the_pass_keeps_german_releases_and_reads_descriptions(known, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bankai.web import anime
+
+    async def nekobt(data, found, unsure):
+        german._keep(found, german._row("nekobt", title="Frieren S01 1080p", size_bytes=9, seeders=4,
+                                        info_hash="a" * 40, audio_langs=["ja", "de"], german_by="listed"))
+        unsure.append(german._row("nyaa", title="[G] Owned Dubbed - 03 [GerSub]", size_bytes=8, seeders=3,
+                                  info_url="https://nyaa.si/view/1", german_by=None))
+        unsure.append(german._row("nyaa", title="[G] Half Dubbed - 09 [GerSub]", size_bytes=7, seeders=3,
+                                  info_url="https://nyaa.si/view/2", german_by=None))
+
+    async def nothing(*_args):
+        return None
+
+    descriptions = {"https://nyaa.si/view/1": "Audio: Japanese\nSubtitles: German",
+                    "https://nyaa.si/view/2": "Audio: Japanese, German"}
+
+    async def description(row):
+        return descriptions[row["info_url"]]
+
+    async def matches(titles):
+        ids = {"Frieren": 1, "Owned": 2, "Half": 3}
+        return [{"anilist_id": next(v for k, v in ids.items() if k in title), "episode": None} for title in titles]
+
+    monkeypatch.setattr(german, "_nekobt", nekobt)
+    monkeypatch.setattr(german, "_animez", nothing)
+    monkeypatch.setattr(german, "_prowlarr", nothing)
+    monkeypatch.setattr(german, "_nyaa", nothing)
+    monkeypatch.setattr(german, "_description", description)
+    monkeypatch.setattr(anime, "anilist_matches", matches)
+
+    result = asyncio.run(german.discover())
+    assert result["found"] == 2 and result["descriptions"] == 2
+    releases = german.load()["releases"]
+    assert {row["title"]: row["german_by"] for row in releases.values()} == {
+        "Frieren S01 1080p": "listed", "[G] Half Dubbed - 09 [GerSub]": "description",
+    }
+    # Read once: the next pass asks no description again.
+    monkeypatch.setattr(german, "_description", lambda row: pytest.fail("read twice"))
+    assert asyncio.run(german.discover())["descriptions"] == 0

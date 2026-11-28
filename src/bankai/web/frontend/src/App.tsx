@@ -1,6 +1,6 @@
 import { Activity, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet } from 'lucide-react';
+import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@zonsh/ui';
 import { api, pagePaths, recall, type UpdateStatus, type VpnStatus } from '@/lib/api';
@@ -29,6 +29,7 @@ import Genres from '@/pages/Genres';
 import MangaLibrary from '@/pages/MangaLibrary';
 import MangaReview from '@/pages/MangaReview';
 import MasReview from '@/pages/MasReview';
+import AnimeGerman from '@/pages/AnimeGerman';
 import MangaSearch from '@/pages/MangaSearch';
 import MangaSettings from '@/pages/MangaSettings';
 
@@ -50,6 +51,7 @@ const ANIME_NAV = [
   { to: '/a/queue', label: 'Queue', icon: ListVideo, count: 'anime_queue' },
   { to: '/a/library', label: 'Library', icon: HardDrive },
   { to: '/a/review', label: 'Review', icon: ShieldAlert, count: 'anime_review' },
+  { to: '/a/german', label: 'German dubs', icon: AudioLines, count: 'anime_german' },
   { to: '/a/blacklist', label: 'Blacklist', icon: Ban, count: 'anime_blacklist' },
   { to: '/a/settings', label: 'Settings', icon: SettingsIcon },
 ];
@@ -341,6 +343,7 @@ const PAGES: Record<string, ReactNode> = {
   '/mas/queue': <Library />,
   '/mas/library': <MasLibrary />,
   '/mas/review': <MasReview />,
+  '/a/german': <AnimeGerman />,
   '/mas/settings': <Settings scope='mas' />,
   '/a/search': <Anime />,
   '/a/queue': <AnimeQueue />,
