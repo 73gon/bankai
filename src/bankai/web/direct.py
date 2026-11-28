@@ -355,20 +355,22 @@ def placements(
     title: str,
     year: int | None,
     season: int | None = None,
+    folder: str | None = None,
 ) -> tuple[list[tuple[Path, Path]], list[tuple[Path, str]]]:
     """Where each downloaded video goes, and the ones that go nowhere with why.
 
     A movie is its largest file (``sources`` holds just that one). A show's file
     goes by the season and episode its name says; a file naming only an episode
-    ("E05") takes the release's season.
+    ("E05") takes the release's season. ``folder``: the title's folder in the root,
+    when the caller knows it (a rename: web/mas_rename); else the one there, or new.
     """
     output = get_settings().output
     title = title.strip()
-    folder = folder_name(root, title, year)
+    folder = folder or folder_name(root, title, year)
     if kind == "movie":
-        fields = {"title": sanitise(title), "year": year or "unknown"}
         try:
-            stem = sanitise(output.filename_template.format(**fields))
+            # No year known: the title alone, not "Avatar (unknown)".
+            stem = sanitise(output.filename_template.format(title=sanitise(title), year=year)) if year else sanitise(title)
         except (KeyError, IndexError, ValueError):
             stem = sanitise(f"{title} ({year})" if year else title)
         stem = _VIDEO_EXT.sub("", stem)

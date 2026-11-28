@@ -157,7 +157,25 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
     }), {
       loading: 'Matching ' + (row.folders[0] ?? row.title) + '…',
       success: item ? `${row.folders[0] ?? row.title} is ${item.name}${item.year ? ' (' + item.year + ')' : ''}` : 'Back to the automatic match',
-    }).then(onMatched, () => undefined);
+    }).then((result) => {
+      // The folder and files take the title's name, as a download of it would get.
+      const renamed = result.renamed;
+      if (renamed && renamed.moved > 0) {
+        toast.success(`Renamed on disk: ${renamed.folders.join(', ')} (${renamed.files} file${renamed.files === 1 ? '' : 's'})`, {
+          description: [...renamed.skipped, ...renamed.left].slice(0, 3).join(' · ') || undefined,
+          action: {
+            label: 'Undo',
+            onClick: () => void inBackground(api.masLibraryRenameUndo(), {
+              loading: 'Putting the names back…',
+              success: (back) => `${back.undone} rename${back.undone === 1 ? '' : 's'} put back`,
+            }).then(onMatched, () => undefined),
+          },
+        });
+      } else if (renamed && (renamed.skipped.length || renamed.left.length)) {
+        toast.warning('Not renamed on disk', { description: [...renamed.skipped, ...renamed.left].slice(0, 3).join(' · ') });
+      }
+      onMatched();
+    }, () => undefined);
   }
 
   return (
@@ -167,7 +185,8 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
         <DialogBody className='flex flex-col gap-3'>
           <p className='text-xs text-muted-foreground'>
             Pick the TMDB {kind === 'show' ? 'series' : 'film'} this folder is. It gets that cover and,
-            for a series, that episode list. The files stay where they are.
+            for a series, that episode list, and its folder and files take that title&apos;s name on disk, as a
+            download of it would (the toast can put them back).
           </p>
           <form className='flex gap-2' onSubmit={(event) => { event.preventDefault(); void search(query); }}>
             <InputGroup className='flex-1'>

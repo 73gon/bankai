@@ -7059,12 +7059,55 @@ def create_app() -> Any:
         if req.tmdb_id is not None:
             item = {"tmdb_id": req.tmdb_id, "english_title": req.name, "year": req.year,
                     "poster_url": req.poster_url, "status": req.status}
+        # The title's folders, before the match regroups them.
+        value = (await snaps["mas_library"].get()).value
+        card = next((row for row in value.get("shows" if req.kind == "show" else "movies") or [] if row.get("key") == req.key), None)
         try:
             await asyncio.to_thread(mas.set_match, req.key, req.kind, item)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        renamed: dict = {}
+        if item is not None and card is not None and req.name:
+            renamed = await _mas_rename_to_match(req.kind, card, req.name, req.year, item)
         snaps["mas_library"].invalidate()
-        return {"ok": True}
+        return {"ok": True, **renamed}
+
+    async def _mas_rename_to_match(kind: str, card: dict, title: str, year: int | None, item: dict) -> dict:
+        """The matched title's folders and files take its name, as a download of it would (web/mas_rename.py);
+        the match follows the folder to its new name."""
+        from bankai.web import mas_library as mas
+        from bankai.web import mas_rename
+
+        settings = get_settings()
+        roots = [Path(root) for root in (settings.web.server_movie_dirs if kind == "movie" else settings.web.server_show_dirs)]
+        folders = set(card.get("folders") or [card.get("key")])
+        walked = await asyncio.to_thread(mas._walk, roots)
+        sources = [Path(row["path"]) for row in walked if row.get("series") in folders]
+        if not sources:
+            return {"renamed": {"moved": 0, "files": 0, "skipped": [], "left": ["no files of it on disk"], "folders": []}}
+        try:
+            result = await asyncio.to_thread(mas_rename.apply, kind, sources, roots, title, year)
+        except ValueError as exc:
+            return {"renamed": {"moved": 0, "files": 0, "skipped": [str(exc)], "left": [], "folders": []}}
+        for folder in result["folders"]:
+            await asyncio.to_thread(mas.set_match, folder, kind, item)
+        return {"renamed": result}
+
+    @app.post("/api/mas/library/rename/undo")
+    async def mas_library_rename_undo(req: dict) -> dict:
+        """Put back the last rename a match made (or the one named, ``journal``), last rename first."""
+        from bankai.web import mas_rename
+
+        runs = await asyncio.to_thread(mas_rename.journals)
+        wanted = str(req.get("journal") or "")
+        run = next((path for path in runs if path.name == Path(wanted).name), None) if wanted else (runs[-1] if runs else None)
+        if run is None:
+            raise HTTPException(status_code=404, detail="no rename to put back")
+        settings = get_settings()
+        roots = [Path(root) for root in [*settings.web.server_movie_dirs, *settings.web.server_show_dirs]]
+        result = await asyncio.to_thread(mas_rename.undo, run, roots)
+        snaps["mas_library"].invalidate()
+        return result
 
     async def _mas_card(kind: str, key: str) -> dict:
         """A Movies & Shows library card by its key, with its files; a 404 when there is none."""

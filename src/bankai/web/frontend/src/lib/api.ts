@@ -506,6 +506,20 @@ export interface AnimeGermanReview {
   unmatched: AnimeGermanRelease[];
 }
 
+/** What matching a Movies & Shows title did on disk: its folders and files renamed to the title's name. */
+export interface MasRenameResult {
+  /** Renames done (folders and files, their subtitles too). */
+  moved: number;
+  /** Videos at a new path. */
+  files: number;
+  /** Not renamed: the new name taken, or the title busy (encode, tracks). */
+  skipped: string[];
+  /** Left as they are: extras, files whose names say no episode. */
+  left: string[];
+  /** The title's folder name(s) now. */
+  folders: string[];
+}
+
 export interface DiscoverItem {
   name: string;
   kind: string;
@@ -2956,7 +2970,9 @@ export const api = {
   masLibraryDelete: (kind: 'movie' | 'show', key: string) =>
     request<{ deleted: string[]; size: number }>('/api/mas/library/delete', { method: 'POST', body: JSON.stringify({ kind, key }) }),
   masLibraryMatch: (body: { kind: 'movie' | 'show'; key: string; tmdb_id: number | null; name?: string; year?: number | null; poster_url?: string | null }) =>
-    request<{ ok: boolean }>('/api/mas/library/match', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    request<{ ok: boolean; renamed?: MasRenameResult }>('/api/mas/library/match', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  /** Put back the last rename a match made. */
+  masLibraryRenameUndo: () => request<{ undone: number; skipped: string[] }>('/api/mas/library/rename/undo', { method: 'POST', body: '{}' }),
   serverContents: (rescan = false) =>
     request<{ movies: ServerTitle[]; shows: ServerTitle[]; anime: ServerTitle[]; manga?: ServerTitle[] }>(`/api/server/contents${rescan ? '?rescan=true' : ''}`),
   libraryMoves: () => request<{ moves: LibraryMove[] }>('/api/library/moves'),

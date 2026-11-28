@@ -869,6 +869,19 @@ digits compared, most seeders): before, such jobs failed in their first second h
 links: the base64 of one held "vOe" and a 429 showed as "Stream extraction failed". Search rows keep their links server-side (`direct.found`): Prowlarr's
 download links carry its API key.
 
+**A match renames** (Nov 28 2026, `web/mas_rename.py`): matching a Movies & Shows title by hand (`POST
+/api/mas/library/match`) used to change only what bankai showed; the folder and files kept their names (Jellyfin reads
+the folder; new downloads looked for the show's folder by name). Now every folder of the title, in each root, takes the
+name a download would get (the title's proper `Title (Year)`, or another folder of the title already there, which it
+joins), and every video its download name (`direct.placements`, given the folder: a film's main file `Title
+(Year).ext`, an episode `Season NN/Show - SxxEyy.ext` -- or beside the others in a flat show folder), subtitles, NFO
+and thumbnail with it (`anime_layout._companions`). A folder is renamed whole (extras, artwork come along) when its
+new name is free -- on NTFS a change of case alone goes through a name of its own --, else its videos move in one by
+one. Never over a file; a title the library worker is rewriting is refused. Journaled (`mas_rename_moves/*.jsonl`);
+the toast's Undo (`POST /api/mas/library/rename/undo`) puts the last run back. The match moves to the new folder
+name; encodes and the track inventory follow; Jellyfin is told. Undoing a match renames nothing. A film without a
+year is `Title.ext` now, downloads too (was "Title (unknown)").
+
 ## 15e2. Review (German-dubbed films and shows)
 
 Page `/mas/review` (sidebar Movies & Shows -> Review, count `mas_review`), `web/mas_releases.py`, pass `mas_review`
