@@ -44,23 +44,44 @@ def test_a_description_says_german_audio(text: str, expected: bool) -> None:
     assert german.german_in_description(text) is expected
 
 
-def test_the_episodes_a_release_holds() -> None:
-    assert german.covered("[X] Show - 05 (1080p)", 5, 12) == [5]
-    assert german.covered("[X] Show - 01-12 (1080p) 2023", None, 12) == list(range(1, 13))
-    assert german.covered("Show S01 1080p", None, 24) == list(range(1, 25))
-    assert german.covered("Show 1080p", None, None) is None
+@pytest.fixture()
+def counts(monkeypatch: pytest.MonkeyPatch):
+    """Episode counts by AniList entry; Re:Zero's second season as AniList has it: two entries."""
+    from bankai.metadata import anilist
+
+    known_counts = {1: 12, 2: 24, 3: 5, 108632: 13, 119661: 12}
+    monkeypatch.setattr(anilist, "episode_count", lambda aid: known_counts.get(int(aid)))
+    monkeypatch.setattr(german, "season_parts", lambda aid: [108632, 119661] if int(aid) == 108632 else [int(aid)])
+    return known_counts
+
+
+def test_the_episodes_a_release_holds(counts) -> None:
+    assert german.covered("[X] Show - 05 (1080p)", 1, 5) == [(1, 5)]
+    assert german.covered("[X] Show - 01-12 (1080p) 2023", 1, None) == [(1, n) for n in range(1, 13)]
+    assert german.covered("Show S01 1080p", 2, None) == [(2, n) for n in range(1, 25)]
+    assert german.covered("Show 1080p", 99, None) is None
     # A first season's pack has no episode (the shared matcher; tests/test_anime.py).
-    assert german.covered("[uba] A Couple of Cuckoos - S01 [BD Remux 1080p AVC FLAC]", None, 24) == list(range(1, 25))
+    assert german.covered("[uba] A Couple of Cuckoos - S01 [BD Remux 1080p AVC FLAC]", 2, None) == [(2, n) for n in range(1, 25)]
 
 
-def test_a_release_replaces_episodes_without_german_and_adds_the_missing() -> None:
-    have = {
+def test_a_season_pack_runs_on_through_the_season_s_parts(counts) -> None:
+    """Re:ZERO S02: 25 episodes over AniList's "Season 2" (13) and "Season 2 Part 2" (12)."""
+    season = german.covered("Re.ZERO.Starting.Life.in.Another.World.S02.MULTi.1080p.CR.WEB.x264-TenmaLand", 108632, None)
+    assert season == [(108632, n) for n in range(1, 14)] + [(119661, n) for n in range(1, 13)]
+    # A range of it picks from the whole run; a name naming the part keeps to its entry.
+    assert german.covered("[X] Re Zero S2 - 14 ~ 25 [1080p]", 108632, None) == [(119661, n) for n in range(1, 13)]
+    assert german.covered("[X] Re Zero Season 2 Part 1 [BD 1080p]", 108632, None) == [(108632, n) for n in range(1, 14)]
+
+
+def test_a_release_replaces_episodes_without_german_and_adds_the_missing(counts) -> None:
+    held = {3: {
         1: {"paths": ["/a/1.mkv"], "german": False},
         2: {"paths": ["/a/2.mkv"], "german": True},
         3: {"paths": ["/a/3.mkv"], "german": None},  # tracks not read yet: left alone
-    }
-    plan = german._plan({"title": "Show S01 GerDub", "episode": None}, have, 5)
-    assert plan == {"episodes": [1, 5], "replaces": [1], "adds": [4, 5], "german_already": [2]}
+    }}
+    plan = german._plan({"title": "Show S01 GerDub", "episode": None}, held, 3)
+    assert plan == {"episodes": [1, 5], "replaces": [(3, 1)], "adds": [(3, 4), (3, 5)], "german_already": [(3, 2)],
+                    "batch": True}
 
 
 @pytest.fixture()
@@ -102,9 +123,9 @@ def test_the_review_shows_what_brings_german(known) -> None:
     out = german.review()
     cards = {card["anilist_id"]: card for card in out["titles"]}
     assert set(cards) == {1, 3}
-    assert cards[1]["state"] == "missing" and cards[1]["releases"][0]["adds"] == list(range(1, 29))
+    assert cards[1]["state"] == "missing" and cards[1]["releases"][0]["adds"] == [(1, n) for n in range(1, 29)]
     assert cards[3]["state"] == "no_german" and cards[3]["owned_german"] == 6
-    assert cards[3]["releases"][0]["replaces"] == list(range(7, 13))
+    assert cards[3]["releases"][0]["replaces"] == [(3, n) for n in range(7, 13)]
     assert [release["id"] for release in out["unmatched"]] == ["d"]
     assert german.review_count() == 3
 

@@ -10,6 +10,8 @@ import { formatSize } from '@/components/library/library-page';
 import { Button, Card, Empty, EmptyDescription, EmptyMedia, EmptyTitle, Spinner, Tabs, TabsList, TabsTab } from '@zonsh/ui';
 
 type Show = 'all' | 'missing' | 'no_german';
+// Releases of all kinds, batches (a season's pack, a range) alone, or single episodes alone.
+type Size = 'all' | 'batch' | 'single';
 
 const GERMAN_BY: Record<string, string> = {
   listed: 'the source lists German audio',
@@ -26,6 +28,7 @@ const GERMAN_BY: Record<string, string> = {
 export default function AnimeGerman() {
   const [review, setReview] = useState<Review | null>(null);
   const [show, setShow] = useState<Show>('all');
+  const [size, setSize] = useState<Size>('all');
   const [looking, setLooking] = useState(false);
   // Releases being linked to another AniList entry, and the name searched first.
   const [linking, setLinking] = useState<{ ids: string[]; query: string } | null>(null);
@@ -102,9 +105,13 @@ export default function AnimeGerman() {
   const titles = useMemo(
     () => (review?.titles ?? [])
       .filter((title) => show === 'all' || title.state === show)
-      .map((title) => ({ ...title, releases: title.releases.filter((release) => !gone.has(release.id)) }))
+      .map((title) => ({
+        ...title,
+        releases: title.releases.filter((release) => !gone.has(release.id)
+          && (size === 'all' || (size === 'batch') === Boolean(release.batch))),
+      }))
       .filter((title) => title.releases.length > 0),
-    [review, show, gone],
+    [review, show, size, gone],
   );
   const unmatched = useMemo(() => (review?.unmatched ?? []).filter((release) => !gone.has(release.id)), [review, gone]);
   const counts = useMemo(() => {
@@ -124,12 +131,19 @@ export default function AnimeGerman() {
             is downloaded into the library.
           </p>
         </div>
-        <div className='flex items-center gap-2'>
+        <div className='flex flex-wrap items-center gap-2'>
           <Tabs value={show} onValueChange={(value) => setShow(value as Show)}>
             <TabsList>
               <TabsTab value='all'>All <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.all}</span></TabsTab>
               <TabsTab value='missing'>Not in library <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.missing}</span></TabsTab>
               <TabsTab value='no_german'>Without German <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.no_german}</span></TabsTab>
+            </TabsList>
+          </Tabs>
+          <Tabs value={size} onValueChange={(value) => setSize(value as Size)}>
+            <TabsList>
+              <TabsTab value='all'>Any size</TabsTab>
+              <TabsTab value='batch'>Batches</TabsTab>
+              <TabsTab value='single'>Single episodes</TabsTab>
             </TabsList>
           </Tabs>
           <Button variant='secondary' onClick={() => void lookNow()} disabled={looking}>

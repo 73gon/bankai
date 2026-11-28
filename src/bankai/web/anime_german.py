@@ -440,35 +440,93 @@ def library_german(anilist_ids: list[int]) -> dict[int, dict[int, dict[str, Any]
     return out
 
 
-_RANGE = re.compile(r"(?<![\d.])0*(\d{1,4})\s*(?:-|~|to)\s*0*(\d{1,4})(?![\d.]|p\b)", re.I)
+# "01-12", "01 ~ 13", "E02-E04" -- not "S2 - 14" (a season, then an episode).
+_RANGE = re.compile(r"(?<![\d.sS])0*(\d{1,4})\s*(?:-|~|to)\s*E?0*(\d{1,4})(?![\d.]|p\b)", re.I)
+# A name that names a part of a season ("Part 2", "Cour 2"): its batch is that part alone.
+_NAMES_PART = re.compile(r"\b(?:part|cour)\s*\d|\b(?:2nd|second|3rd|third)\s+(?:part|cour)\b", re.I)
+
+Pair = tuple[int, int]  # (AniList entry, its episode)
 
 
-def covered(title: str, episode: int | None, count: int | None) -> list[int] | None:
-    """The entry's episodes a release holds: its one episode, a batch's range ("01-12", "01 ~ 13"),
-    else every episode the entry has; None when the entry's count is not known."""
+def season_parts(anilist_id: int) -> list[int]:
+    """An entry and the later parts of its season that follow it (AniList's "Season 2" and "Season 2
+    Part 2"): one season to the library and to a release numbering it on, S02E01-E25 (Re:Zero)."""
+    from bankai.metadata import anilist
+
+    table = anilist.cached_index()
+    parts, current = [int(anilist_id)], int(anilist_id)
+    for _ in range(8):
+        after = anilist._next_season(current)
+        if after is None or table is None or after not in table.anime or not anilist._is_later_part(table, after):
+            break
+        parts.append(after)
+        current = after
+    return parts
+
+
+def covered(title: str, anilist_id: int, episode: int | None) -> list[Pair] | None:
+    """The episodes a release holds, as (entry, episode): its one episode; else a batch -- of the whole
+    season, the entry and its later parts numbered on ("Re:ZERO S02", 25 episodes over two entries),
+    unless its name names a part -- or its range of that ("01-12", "01 ~ 13"). None when the entry's
+    episode count is not known."""
+    from bankai.metadata import anilist
+
     if episode is not None:
-        return [int(episode)]
+        return [(int(anilist_id), int(episode))]
+    parts = [int(anilist_id)] if _NAMES_PART.search(title) else season_parts(anilist_id)
+    sequence: list[Pair] = []
+    for part in parts:
+        count = anilist.episode_count(part)
+        if not count:
+            if part == int(anilist_id):
+                return None
+            break
+        sequence += [(part, number) for number in range(1, count + 1)]
     for match in _RANGE.finditer(re.sub(r"\b(?:19|20)\d\d\b", " ", title)):
         first, last = int(match.group(1)), int(match.group(2))
-        if 1 <= first <= last and (count is None or last <= count + 1) and last - first < 2000:
-            return list(range(first, last + 1))
-    return list(range(1, count + 1)) if count else None
+        if 1 <= first <= last <= len(sequence) + 1 and last - first < 2000:
+            return sequence[first - 1 : last]
+    return sequence
 
 
-def _plan(row: dict[str, Any], have: dict[int, dict[str, Any]], count: int | None) -> dict[str, Any]:
-    """What a release would do: the episodes it would replace (on disk without German), the ones it
-    would add (not on disk), and the ones the library has in German already."""
-    episodes = covered(row["title"], row.get("episode"), count)
+def is_batch(title: str, episode: int | None) -> bool:
+    """More than one episode: a season's pack or a range ("01-12"), not a single episode."""
+    return episode is None
+
+
+def _plan(row: dict[str, Any], held: dict[int, dict[int, dict[str, Any]]], anilist_id: int) -> dict[str, Any]:
+    """What a release would do: the episodes (entry, episode) it would replace -- on disk without
+    German --, the ones it would add -- not on disk --, and the ones the library has in German."""
+    episodes = covered(row["title"], anilist_id, row.get("episode"))
     if episodes is None:
         # A batch of an entry whose count AniList does not give: everything it may hold.
-        replaces = sorted(number for number, facts in have.items() if facts["german"] is False)
-        return {"episodes": None, "replaces": replaces, "adds": None, "german_already": []}
+        have = held.get(anilist_id, {})
+        replaces = [(anilist_id, number) for number, facts in sorted(have.items()) if facts["german"] is False]
+        return {"episodes": None, "replaces": replaces, "adds": None, "german_already": [], "batch": True}
+
+    def facts(pair: Pair) -> dict[str, Any] | None:
+        return held.get(pair[0], {}).get(pair[1])
+
     return {
-        "episodes": [episodes[0], episodes[-1]] if episodes else None,
-        "replaces": [number for number in episodes if number in have and have[number]["german"] is False],
-        "adds": [number for number in episodes if number not in have],
-        "german_already": [number for number in episodes if number in have and have[number]["german"]],
+        # Where in the season it runs, as the release numbers it (1-25 over Re:Zero's two entries).
+        "episodes": _span(episodes, anilist_id) if episodes else None,
+        "replaces": [pair for pair in episodes if (found := facts(pair)) and found["german"] is False],
+        "adds": [pair for pair in episodes if facts(pair) is None],
+        "german_already": [pair for pair in episodes if (found := facts(pair)) and found["german"]],
+        "batch": is_batch(row["title"], row.get("episode")),
     }
+
+
+def _span(episodes: list[Pair], anilist_id: int) -> list[int]:
+    """The first and last episode of a run, numbered on through the season's parts from the entry."""
+    from bankai.metadata import anilist
+
+    offsets, total = {}, 0
+    for part in season_parts(anilist_id):
+        offsets[part] = total
+        total += anilist.episode_count(part) or 0
+    numbered = [offsets.get(part, 0) + number for part, number in episodes]
+    return [min(numbered), max(numbered)]
 
 
 def review() -> dict[str, Any]:
@@ -483,7 +541,7 @@ def review() -> dict[str, Any]:
         row for row in data["releases"].values()
         if row.get("status") in {"review", "queued"} and not (row["status"] == "review" and plain_name(row["title"]) in gone)
     ]
-    aids = sorted({int(row["anilist_id"]) for row in waiting if row.get("anilist_id")})
+    aids = sorted({part for row in waiting if row.get("anilist_id") for part in season_parts(int(row["anilist_id"]))})
     try:
         held = library_german(aids)
     except Exception:  # noqa: BLE001 -- the library not reachable: shown without it
@@ -491,12 +549,11 @@ def review() -> dict[str, Any]:
     blacklisted = {key for key, policy in erai._load_policies().items() if policy.get("mode") == "blacklisted"}
     cards: dict[int, dict[str, Any]] = {}
     unmatched: list[dict[str, Any]] = []
-    # The episodes each anime's queued releases bring.
-    coming: dict[int, set[int]] = {}
+    # The episodes the queued releases bring, as (entry, episode).
+    coming: set[Pair] = set()
     for row in waiting:
         if row["status"] == "queued" and row.get("anilist_id"):
-            aid = int(row["anilist_id"])
-            coming.setdefault(aid, set()).update(covered(row["title"], row.get("episode"), anilist.episode_count(aid)) or [])
+            coming.update(covered(row["title"], int(row["anilist_id"]), row.get("episode")) or [])
     for row in waiting:
         release = {key: row.get(key) for key in (
             "id", "source", "title", "size_bytes", "seeders", "leechers", "published", "resolution", "info_url",
@@ -510,13 +567,13 @@ def review() -> dict[str, Any]:
         aid = int(aid)
         have = held.get(aid, {})
         count = anilist.episode_count(aid)
-        plan = _plan(row, have, count)
-        if row.get("status") == "review" and coming.get(aid):
+        plan = _plan(row, held, aid)
+        if row.get("status") == "review" and coming:
             # Episodes a release queued already brings are no reason to take this one too: once one
             # Frieren batch is downloading, the other Frieren releases bring nothing it does not.
-            plan["replaces"] = [number for number in plan["replaces"] if number not in coming[aid]]
+            plan["replaces"] = [pair for pair in plan["replaces"] if pair not in coming]
             if plan["adds"] is not None:
-                plan["adds"] = [number for number in plan["adds"] if number not in coming[aid]]
+                plan["adds"] = [pair for pair in plan["adds"] if pair not in coming]
         # Nothing it brings: every episode it holds is in the library in German already (or on its
         # way). A queued one too, once done: its episodes are the library's in German now.
         if not plan["replaces"] and plan["adds"] == []:

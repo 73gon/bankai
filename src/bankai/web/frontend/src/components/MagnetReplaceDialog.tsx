@@ -169,27 +169,91 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           episode shifts the numbers: the episode check marks such files as wrong episodes.
         </p>
       )}
-      {!data.disc_image && <p className={replacing.length ? 'text-xs text-foreground' : 'text-xs text-warning'}>
-        {replacing.length
-          ? [
-              data.covered! - (data.filled ?? 0) > 0 && `Replaces ${data.covered! - (data.filled ?? 0)}`,
-              (data.filled ?? 0) > 0 && `downloads ${data.filled} missing`,
-            ].filter(Boolean).join(', ') + ` of the ${data.ticked} ticked episode${data.ticked === 1 ? '' : 's'}`
-          : 'None of its files is one of the ticked episodes: nothing would be taken.'}
-        {(data.uncovered?.length ?? 0) > 0 && replacing.length > 0 && <span className='text-warning'> · not in it: {data.uncovered!.join(', ')}</span>}
-      </p>}
-      {/* Fills the dialog (80% of the window): ten rows of a 28-episode pack scrolled in a box. */}
-      <ul className='flex min-h-56 flex-1 flex-col gap-0.5 overflow-y-auto text-xs'>
+      {!data.disc_image && (
+        <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+          {replacing.length ? (
+            <>
+              {data.covered! - (data.filled ?? 0) > 0 && <StatusTag variant='success'>Replaces {data.covered! - (data.filled ?? 0)}</StatusTag>}
+              {(data.filled ?? 0) > 0 && <StatusTag variant='info'>Adds {data.filled}</StatusTag>}
+              <span className='text-muted-foreground'>of the {data.ticked} ticked episode{data.ticked === 1 ? '' : 's'}</span>
+              {(data.uncovered?.length ?? 0) > 0 && <StatusTag variant='warning' title={data.uncovered!.join(', ')}>Not in it: {data.uncovered!.length}</StatusTag>}
+            </>
+          ) : (
+            <span className='text-warning'>None of its files is one of the ticked episodes: nothing would be taken.</span>
+          )}
+        </div>
+      )}
+      {/* What it takes, a row each: the episode, the torrent's file, the library file it replaces or fills.
+          Fills the dialog (80% of the window); what it leaves out is folded away below. */}
+      {replacing.length > 0 && (
+        <div className='min-h-40 flex-1 overflow-y-auto rounded-item border border-border/60'>
+          <table className='w-full table-fixed text-xs'>
+            <colgroup>
+              <col className='w-20' />
+              <col />
+              <col className='w-6' />
+              <col />
+              <col className='w-20' />
+            </colgroup>
+            <thead className='sticky top-0 bg-[var(--card)] text-left text-muted-foreground'>
+              <tr className='border-b border-border/60'>
+                <th className='px-2 py-1.5 font-medium'>Episode</th>
+                <th className='px-2 py-1.5 font-medium'>In the torrent</th>
+                <th />
+                <th className='px-2 py-1.5 font-medium'>In the library</th>
+                <th className='px-2 py-1.5 text-right font-medium'>Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              {replacing.map((file) => (
+                <tr key={file.path} className='border-b border-border/40 last:border-0 hover:bg-control-hover'>
+                  <td className='px-2 py-1'><StatusTag variant={file.fills ? 'info' : 'success'}>{episodeCode(file)}</StatusTag></td>
+                  <td className='truncate px-2 py-1 font-mono text-foreground' title={file.path}>{file.name}</td>
+                  <td className='text-center text-muted-foreground'>→</td>
+                  <td className='truncate px-2 py-1 text-foreground' title={file.replaces ?? ''}>
+                    {file.replaces}{file.fills && <span className='text-muted-foreground'> (new)</span>}
+                  </td>
+                  <td className='px-2 py-1 text-right font-mono tabular-nums text-muted-foreground'>{formatBytes(file.size)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <LeftOut files={files.filter((file) => !file.replaces)} />
+    </div>
+  );
+}
+
+/** The episode a taken file is: the library file's SxxEyy, else the torrent file's own number. */
+function episodeCode(file: { replaces: string | null; episode?: number | string | null; name: string }): string {
+  const code = /S\d{1,2}E\d{1,4}/i.exec(file.replaces ?? '') ?? /S\d{1,2}E\d{1,4}/i.exec(file.name);
+  return code ? code[0].toUpperCase() : file.episode != null ? `E${file.episode}` : '—';
+}
+
+/** The torrent's files it does not take, folded away: how many, and why, grouped. */
+function LeftOut({ files }: { files: Array<{ path: string; name: string; size: number; why?: string }> }) {
+  if (!files.length) return null;
+  const reasons = new Map<string, typeof files>();
+  for (const file of files) {
+    const why = file.why || 'left out';
+    reasons.set(why, [...(reasons.get(why) ?? []), file]);
+  }
+  return (
+    <details className='text-xs text-muted-foreground'>
+      <summary className='cursor-pointer select-none hover:text-foreground'>
+        {files.length} other file{files.length === 1 ? '' : 's'} left out —{' '}
+        {[...reasons.entries()].map(([why, rows]) => `${rows.length} ${why}`).join(' · ')}
+      </summary>
+      <ul className='mt-1.5 flex max-h-48 flex-col gap-0.5 overflow-y-auto'>
         {files.map((file) => (
-          <li key={file.path} className='flex items-baseline gap-2'>
-            <span className={'min-w-0 flex-1 truncate font-mono ' + (file.replaces ? 'text-foreground' : 'text-muted-foreground')} title={file.path}>{file.name}</span>
-            <span className='shrink-0 tabular-nums text-muted-foreground'>{formatBytes(file.size)}</span>
-            <span className={'w-56 shrink-0 truncate text-right ' + (file.replaces ? 'text-success' : 'text-muted-foreground')} title={file.replaces ?? file.why}>
-              {file.replaces ? (file.fills ? '→ ' + file.replaces + ' (new)' : '→ ' + file.replaces) : file.why}
-            </span>
+          <li key={file.path} className='flex gap-3'>
+            <span className='min-w-0 flex-1 truncate font-mono' title={file.path}>{file.name}</span>
+            <span className='shrink-0'>{file.why}</span>
+            <span className='w-16 shrink-0 text-right font-mono tabular-nums'>{formatBytes(file.size)}</span>
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }

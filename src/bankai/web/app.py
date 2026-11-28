@@ -1968,9 +1968,10 @@ def create_app() -> Any:
             raise HTTPException(status_code=502, detail=f"the release's torrent could not be fetched: {exc}") from exc
         return kept["magnet"], kept["info_hash"]
 
-    async def _german_fills(anilist_id: int, episodes: list[int]) -> list[dict]:
-        """The entry's episodes not on disk, as the library numbers them (season and episode), for a
-        Replace that fills them from the same torrent; none when the entry is in no show."""
+    async def _german_fills(anilist_id: int, episodes: list) -> list[dict]:
+        """Episodes not on disk -- (entry, episode), over a season's parts -- as the library numbers them
+        (season and episode), for a Replace that fills them from the same torrent; none when the
+        entry is in no show."""
         if not episodes:
             return []
         listing = await _anime_library_payload()
@@ -1978,13 +1979,13 @@ def create_app() -> Any:
         if key is None:
             return []
         detail = await _anime_library_payload(show=key)
-        wanted = set(episodes)
+        wanted = {(int(aid), int(number)) for aid, number in episodes}
         return [
-            {"anilist_id": anilist_id, "anilist_episode": row["anilist_episode"],
+            {"anilist_id": row["anilist_id"], "anilist_episode": row["anilist_episode"],
              "season_number": row["season_number"], "episode": row["episode"]}
             for show in detail.get("shows") or []
             for row in show.get("episodes") or []
-            if row.get("missing") and row.get("anilist_id") == anilist_id and row.get("anilist_episode") in wanted
+            if row.get("missing") and (row.get("anilist_id"), row.get("anilist_episode")) in wanted
             and row.get("season_number") is not None and row.get("episode") is not None
         ]
 
@@ -2001,12 +2002,12 @@ def create_app() -> Any:
         if not row.get("anilist_id"):
             raise HTTPException(status_code=422, detail="link the release to its anime first")
         aid = int(row["anilist_id"])
-        held = (await asyncio.to_thread(anime_german.library_german, [aid])).get(aid, {})
-        plan = anime_german._plan(row, held, anilist.episode_count(aid))
+        held = await asyncio.to_thread(anime_german.library_german, anime_german.season_parts(aid))
+        plan = anime_german._plan(row, held, aid)
         magnet, _info_hash = await _german_magnet(row)
         return {
             "magnet": magnet,
-            "paths": [path for number in plan["replaces"] for path in held[number]["paths"]],
+            "paths": [path for part, number in plan["replaces"] for path in held[part][number]["paths"]],
             "missing": await _german_fills(aid, plan["adds"] or []) if plan["replaces"] else [],
         }
 
@@ -2037,11 +2038,11 @@ def create_app() -> Any:
         entry = await anilist.anime(aid)
         if entry is None:
             raise HTTPException(status_code=422, detail="AniList has no such anime")
-        held = (await asyncio.to_thread(anime_german.library_german, [aid])).get(aid, {})
-        plan = anime_german._plan(row, held, anilist.episode_count(aid))
+        held = await asyncio.to_thread(anime_german.library_german, anime_german.season_parts(aid))
+        plan = anime_german._plan(row, held, aid)
         magnet, info_hash = await _german_magnet(row)
         if plan["replaces"]:
-            paths = [path for number in plan["replaces"] for path in held[number]["paths"]]
+            paths = [path for part, number in plan["replaces"] for path in held[part][number]["paths"]]
             fills = await _german_fills(aid, plan["adds"] or [])
             try:
                 result = await erai_mod.replace_from_magnet(paths, magnet, missing=fills)

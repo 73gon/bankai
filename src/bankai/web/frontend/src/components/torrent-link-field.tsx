@@ -85,7 +85,9 @@ export function TorrentLinkField({
       ) : (
         <>
           {field}
-          <FileDrop
+          {/* A magnet in the field: the drop area gives its room to what comes after (the Replace
+              dialog's file table); emptying the field brings it back. */}
+          {!/^magnet:\?/i.test(value.trim()) && <FileDrop
             accept='.torrent,application/x-bittorrent'
             multiple={false}
             maxSize={20 * 1024 * 1024}
@@ -95,7 +97,7 @@ export function TorrentLinkField({
             title={uploading ? <span className='flex items-center gap-2'><Spinner className='size-4' /> Reading the torrent…</span> : 'Or drop a .torrent file'}
             hint='.torrent · AnimeZ and other private trackers give no magnet'
             className={multiline ? undefined : 'py-4'}
-          />
+          />}
         </>
       )}
     </div>

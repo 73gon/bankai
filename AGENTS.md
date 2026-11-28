@@ -770,6 +770,14 @@ week a name, `anime_metadata/anilist_name_lookups.json`: TANK CHAIR, Devils' Cre
 S00 specials no special entry answers for, JoJo's TV-style part numbers, two entries titled alike (Cat's♥Eye 1983/2025)
 -- Link them by hand.
 
+German dubs, Nov 28 (later): a season's pack covers the whole library season -- the entry and the later parts that
+follow it (`season_parts`: AniList's "Season 2" and "Season 2 Part 2", both Season 2 on disk, E01-E13 and E14-E25), as
+(entry, episode) pairs; a range picks from that run ("14 ~ 25" = Part 2), a name naming a part keeps to it. Replace and
+its preview map by the library file's own SxxE<N>, so Re:ZERO S02's 25 files replace both entries. Each release says
+`batch`; the page filters Batches / Single episodes. The Replace dialog's preview is a table of what it takes (episode,
+torrent file, library file, size) with the rest folded under "N other files left out" by reason, and the magnet
+field's drop area hides once a magnet is in it.
+
 **Dialogs take 80% of the window** (Nov 28 2026, the user's word; `index.css`): every `dialog-content` at least 80vw x
 80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
 the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it

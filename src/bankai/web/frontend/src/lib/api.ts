@@ -475,10 +475,13 @@ export interface AnimeGermanRelease {
   indexer?: string | null;
   /** First and last episode it holds; null when not known. */
   episodes?: [number, number] | null;
-  /** Episodes on disk without German it would replace, ones not on disk it would add (null: not known). */
-  replaces?: number[];
-  adds?: number[] | null;
-  german_already?: number[];
+  /** Episodes (AniList entry, episode) on disk without German it would replace, ones not on disk it would add
+   *  (null: not known) -- over a season's parts for a season's pack. */
+  replaces?: Array<[number, number]>;
+  adds?: Array<[number, number]> | null;
+  german_already?: Array<[number, number]>;
+  /** A batch (a season's pack, a range) rather than a single episode. */
+  batch?: boolean;
 }
 
 /** An AniList entry with German releases found of it, and what the library has of it. */
