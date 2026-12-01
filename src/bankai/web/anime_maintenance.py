@@ -46,7 +46,7 @@ log = get_logger(__name__)
 _LOCK = asyncio.Lock()
 # 2: placeholder episode titles ("Untitled") are no longer written into NFO files.
 # 3: artwork from TMDB beside AniList's: backdrop, thumb, logo, banner, Specials poster.
-_LAYOUT_VERSION = 4  # 4: season names as the tabs show them (collections.season_title), Dec 2026
+_LAYOUT_VERSION = 5  # 5: tvshow.nfo carries the TMDB show id whenever known (4: season names), Dec 2026
 # TMDB records fetched a pass at most, for the collections' artwork.
 _TMDB_PER_PASS = 25
 

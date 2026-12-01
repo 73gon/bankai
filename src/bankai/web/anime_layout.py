@@ -35,7 +35,7 @@ import httpx
 
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
-from bankai.metadata import anilist
+from bankai.metadata import anilist, animelists
 from bankai.processor.naming import sanitise
 from bankai.web import anime_artwork, anime_files
 from bankai.web import anime_collections as collections
@@ -451,6 +451,15 @@ def tvshow_nfo(row: collections.Collection, title: str, tags: Iterable[str] = ()
 
     main = row.title if row.title is not None else row.members[0]
     rating, tmdb_id = age_ratings.nfo_rating(row.id)
+    if not tmdb_id:
+        # The TMDB show wherever bankai knows it (Fribb's anime-lists, as the artwork reads it), not only once an
+        # age rating is approved: without it Jellyfin's image search found nothing for 28 shows (Dec 2026). A
+        # tv id only -- this is a show's NFO.
+        from bankai.web import anime_artwork
+
+        tmdb_id = next(
+            (int(found) for aid in anime_artwork._members(row) if (found := animelists.ids(aid).get("tmdb_tv"))), None
+        )
     kept = anilist.media(main)
     status = "Continuing" if any(anilist.media(aid).get("status") == "RELEASING" for aid in row.members) else "Ended"
     body = (

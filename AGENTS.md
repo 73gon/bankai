@@ -624,7 +624,10 @@ entry's English / romaji / database names -- `show_names` -- and either without 
 "-Ultra Romantic-" -> "Ultra Romantic", "Season 2 -Arise from the Shadow-" -> "Season 2: Arise from the Shadow", the
 show's own "!" / "?" left at the front gone, a lowercase start capitalised), else "Season N" -- also when all that is
 left counts sequels ("2", "II", "S3", "2nd Season"). 119 of 866 tabs read "!", "?!", "Saga-", "SNS~", "II" before.
-`_LAYOUT_VERSION` 4 wrote every season.nfo anew.
+`_LAYOUT_VERSION` 4 wrote every season.nfo anew. tvshow.nfo carries `<uniqueid type="tmdb">` whenever the TMDB show is
+known -- the approved age rating's, else Fribb's anime-lists over the collection's members (a tv id only) -- not only
+once a rating is approved: 28 shows had no TMDB id in Jellyfin and its image search found nothing for them
+(`_LAYOUT_VERSION` 5).
 
 In the anime library a missing episode that has aired can be ticked too (`tickKey`: `missing:<aid>:<ep>`; only
 Replace with magnet link uses them, every other action takes the ticked files): one batch magnet then replaces the
