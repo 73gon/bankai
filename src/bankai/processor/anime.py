@@ -1206,7 +1206,10 @@ async def download_anime(
         # missing-episodes dialog -- is bankai's too, even when its torrent was
         # already in qBittorrent: two Liar Game episodes, queued again over
         # their own unfinished torrents, were left seeding after publishing.
-        owned_by_bankai = cleanup_torrent or require_german_subtitles or publish or not existed_before
+        # A film kept for review (``film_review``) is too: its file is hard-linked into Files to match. Before
+        # films were published, a film run again over its own torrent (Alice in Wonderland -Dive in
+        # Wonderland-, Maquia, Dec 2026) found it "already there" and left it seeding.
+        owned_by_bankai = cleanup_torrent or require_german_subtitles or publish or bool(film_review) or not existed_before
         if settings.paths.cleanup_after_success and torrent_hash and owned_by_bankai:
             # Autonomous Erai releases are deliberately prefilled, so they
             # already exist when their worker starts. Delete their qBittorrent
