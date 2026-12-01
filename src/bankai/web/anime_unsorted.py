@@ -116,8 +116,12 @@ def add(
     anilist_id: int | None,
     season: int | None = None,
     episode: int | None = None,
+    film: bool = False,
 ) -> Path:
-    """Keep a download's file (and its subtitles) for matching by hand. Returns where it is kept."""
+    """Keep a download's file (and its subtitles) for matching by hand. Returns where it is kept.
+
+    ``film``: an anime film bankai could not place -- filed into its show by matching, or sent to Movies &
+    Shows (``file_as_film``)."""
     try:
         rel = source.relative_to(base) if base.is_dir() else Path(source.name)
     except ValueError:
@@ -142,6 +146,7 @@ def add(
             "anilist_id": anilist_id,
             "season": season,
             "episode": episode,
+            "film": film,
             "added_at": time.time(),
         }
         _write(rows)
@@ -229,9 +234,11 @@ def groups() -> list[dict[str, Any]]:
                 "anilist_id": row.get("anilist_id"),
                 "anilist_title": collections.entry_name(row["anilist_id"]) if row.get("anilist_id") else None,
                 "added_at": row.get("added_at") or 0,
+                "film": False,
                 "files": [],
             },
         )
+        group["film"] = group["film"] or bool(row.get("film"))
         group["added_at"] = max(group["added_at"], row.get("added_at") or 0)
         group["files"].append({field: row.get(field) for field in ("id", "name", "folder", "size", "reason", "season", "episode")})
     out = sorted(by_release.values(), key=lambda group: group["added_at"], reverse=True)
@@ -240,6 +247,46 @@ def groups() -> list[dict[str, Any]]:
         group["size"] = sum(item["size"] or 0 for item in group["files"])
         group["suggestions"] = _suggestions([group["anilist_id"]] if group["anilist_id"] else [])
     return out
+
+
+async def file_as_film(ids: list[str]) -> dict[str, Any]:
+    """Kept films go to Movies & Shows: named as AniList names their entry ("Title (Year)"), published
+    into the film library, and their kept copies removed."""
+    import asyncio
+    import re
+
+    from bankai.metadata import anilist
+    from bankai.processor.anime import publish_film
+    from bankai.processor.naming import render_movie_path
+    from bankai.web import review
+
+    rows = load()
+    unknown = [key for key in ids if key not in rows]
+    if unknown or not ids:
+        raise LookupError("these files are no longer waiting to be matched")
+    output = get_settings().output
+    staged: list[Path] = []
+    for key in ids:
+        row = rows[key]
+        source = Path(row["path"])
+        aid = row.get("anilist_id")
+        entry = await anilist.anime(int(aid)) if aid else None
+        title = re.sub(r"[\u200b-\u200d\u2060\ufeff]", "", entry.name).strip() if entry else source.stem
+        year = anilist.year(int(aid)) if aid else None
+        destination = render_movie_path(
+            library=output.directory, query=title, title_override=title,
+            year_override=str(year) if year else None, audio_lang="jpn",
+            folder_template=output.movie_folder_template, file_template=output.filename_template,
+        ).with_suffix(source.suffix.casefold())
+        await asyncio.to_thread(_link, source, destination)
+        for sidecar in sidecars(source):
+            await asyncio.to_thread(_link, sidecar, destination.parent / (destination.stem + sidecar.name[len(source.stem):]))
+        review.set_stage(destination, "approved", note="An anime film of its own, sent to Movies & Shows by hand.")
+        review.set_sources(destination, torrent_source_url=row.get("detail_url"), torrent_source_title=row.get("release_title"))
+        staged.append(destination)
+    moved = await publish_film(staged)
+    forget(ids, delete=True)
+    return {"filed": len(moved), "paths": [str(path) for path in moved.values()]}
 
 
 class Taken(Exception):

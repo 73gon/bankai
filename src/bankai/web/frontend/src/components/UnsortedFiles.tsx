@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileQuestion, Link2, Search, Trash2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, FileQuestion, Link2, Search, Trash2 } from 'lucide-react';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type AniListAnime, type UnsortedFile, type UnsortedGroup, type UnsortedSuggestion } from '@/lib/api';
 import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
@@ -181,6 +181,15 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
     }).then(() => { void load(); onChanged?.(); }, () => undefined);
   }
 
+  /** An anime film bankai could not place: a film of its own, into Movies & Shows' film library. */
+  function toMovies(group: UnsortedGroup) {
+    const ids = group.files.map((file) => file.id);
+    void inBackground(api.unsortedToMovies(ids), {
+      loading: 'Moving ' + (group.anilist_title ?? 'the film') + ' to Movies & Shows…',
+      success: () => (group.anilist_title ?? 'The film') + ' is in the Movies library',
+    }).then(() => { void load(); onChanged?.(); }, () => undefined);
+  }
+
   async function discard() {
     const target = discarding;
     if (!target) return;
@@ -214,6 +223,11 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                   {group.files.length} file{group.files.length === 1 ? '' : 's'} · {formatBytes(group.size)}
                   {group.anilist_title ? ' · downloaded as ' + group.anilist_title : ''}
                 </p>
+                {group.film && (
+                  <p className='mt-1 text-xs text-warning'>
+                    A film bankai cannot place by itself: Match it into its show's specials, or send it to Movies & Shows.
+                  </p>
+                )}
               </div>
               <div className='flex flex-wrap items-center gap-1.5'>
                 {group.detail_url && (
@@ -224,6 +238,11 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                 <Button size='sm' variant='secondary' disabled={!selected.length || busy} onClick={() => setDiscarding({ group, files: selected })}>
                   <Trash2 data-icon='inline-start' /> Delete
                 </Button>
+                {group.film && (
+                  <Button size='sm' variant='secondary' disabled={busy} onClick={() => toMovies(group)} title='A film of its own: into the Movies library'>
+                    <Clapperboard data-icon='inline-start' /> Movies & Shows
+                  </Button>
+                )}
                 <Button size='sm' disabled={!selected.length || busy} onClick={() => openMatch(group)}>
                   <Link2 data-icon='inline-start' /> {selected.length ? `Match ${selected.length} file${selected.length === 1 ? '' : 's'}…` : 'Match…'}
                 </Button>

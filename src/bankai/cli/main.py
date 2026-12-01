@@ -2492,6 +2492,9 @@ def anime_download(
     file_map: list[str] = typer.Option(
         [], "--file-map", help="PATH=AID:EP: this file of the torrent is AniList AID episode EP; the rest stays out"
     ),
+    film_review: str | None = typer.Option(
+        None, "--film-review", help="A film bankai cannot place (why): kept in Anime -> Review for the user to place"
+    ),
 ) -> None:
     """Download a selected Nyaa release and organize it without syncing."""
     from bankai.processor.anime import download_anime
@@ -2551,6 +2554,7 @@ def anime_download(
                     for raw, aid, number in (re.split(r"[=:]", item) for item in episode_map)
                 } or None,
                 file_map=picked or None,
+                film_review=film_review,
             )
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"

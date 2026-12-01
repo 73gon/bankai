@@ -68,6 +68,43 @@ def test_a_download_goes_where_the_film_belongs(entries, monkeypatch: pytest.Mon
     assert queued[-1]["kind"] == "show" and "--episode" not in queued[-1]["args"]
     assert download(6)["library"] == "movies"         # a film standing alone, straight into Movies & Shows
     assert queued[-1]["kind"] == "movie" and "--publish" in queued[-1]["args"]
-    with pytest.raises(anime_missing.FilmUnsure):
-        download(8)
+    # Unsure (Akira): downloaded, then kept in Anime -> Review -- never staged for the Movies & Shows queue.
+    assert download(8)["library"] == "review"
+    assert queued[-1]["kind"] == "movie" and "--film-review" in queued[-1]["args"] and "--publish" not in queued[-1]["args"]
     assert download(8, film_home="movie")["library"] == "movies"
+
+
+def test_a_kept_film_goes_to_the_movies_library(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from bankai.processor import anime as processor
+    from bankai.web import anime_unsorted
+
+    monkeypatch.setattr(anime_unsorted, "root", lambda: tmp_path / "anime_unsorted")
+    from bankai.config import get_settings
+
+    monkeypatch.setattr(get_settings().output, "directory", tmp_path / "staging")
+    download = tmp_path / "dl"
+    download.mkdir()
+    film = download / "Mononoke Movie 3.mkv"
+    film.write_bytes(b"x" * 10)
+    target = anime_unsorted.add(film, base=download, reason="a film", release_title="Mononoke 3", detail_url=None,
+                                info_hash="h", anilist_id=5, season=0, episode=1, film=True)
+    (group,) = anime_unsorted.groups()
+    assert group["film"] is True
+
+    async def anime(aid):
+        return SimpleNamespace(id=int(aid), name="Mononoke The Movie: Chapter \u200cIII")
+
+    published: list = []
+
+    async def publish_film(paths):
+        published.extend(paths)
+        return {path: path for path in paths}
+
+    monkeypatch.setattr(anilist, "anime", anime)
+    monkeypatch.setattr(anilist, "year", lambda aid: 2026)
+    monkeypatch.setattr(processor, "publish_film", publish_film)
+    result = asyncio.run(anime_unsorted.file_as_film([group["files"][0]["id"]]))
+    assert result["filed"] == 1
+    (path,) = published
+    assert path.name == "Mononoke The Movie Chapter III (2026).mkv" and path.read_bytes() == b"x" * 10
+    assert anime_unsorted.load() == {} and not target.exists()

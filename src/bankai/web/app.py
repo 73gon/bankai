@@ -654,7 +654,7 @@ class AnimeDownloadRequest(BaseModel):
     # Where it was found: "nyaa", "nekobt" -- by its magnet alone, no .torrent link --, or
     # "animez" -- by its .torrent alone (a private tracker: no magnet).
     source: str = "nyaa"
-    # A film bankai could not place (``anime_missing.FilmUnsure``): "anime" or "movie", the user's word.
+    # Where an anime film goes, said by hand: "anime" or "movie" (else ``anilist.film_home`` decides).
     film_home: str | None = None
 
 
@@ -3254,6 +3254,19 @@ def create_app() -> Any:
             path="/api/anime/unsorted/match", work=work,
         )
 
+    @app.post("/api/anime/unsorted/movie")
+    async def anime_unsorted_movie(req: dict) -> dict:
+        """Kept films (an anime film bankai could not place) go to Movies & Shows' film library."""
+        from bankai.web import anime_unsorted
+
+        ids = [str(raw) for raw in req.get("ids") or [] if str(raw).strip()]
+        try:
+            return await anime_unsorted.file_as_film(ids)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.post("/api/anime/unsorted/discard")
     async def anime_unsorted_discard(req: dict) -> dict:
         """Delete files waiting to be matched: extras nobody wants."""
@@ -4707,11 +4720,7 @@ def create_app() -> Any:
         """Queue one Nyaa release as this AniList entry: the drawer's download and the dialog's."""
         from bankai.web import anime_missing
 
-        try:
-            return await anime_missing.enqueue_download(entry, **kwargs)
-        except anime_missing.FilmUnsure as exc:
-            # The page asks: the anime library or Movies & Shows (and sends the answer as film_home).
-            raise HTTPException(status_code=409, detail=f"film_unsure: {exc.reason}") from exc
+        return await anime_missing.enqueue_download(entry, **kwargs)
 
     @app.get("/api/torrent-actions/{job_id}")
     def torrent_action_get(job_id: str) -> dict:

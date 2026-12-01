@@ -447,23 +447,15 @@ async def check_missing_episodes(*, entries: int = 3) -> dict[str, int]:
     return {"checked": done, "episodes_found": found, "new_queued": queued, "remaining": max(0, len(oldest) - done)}
 
 
-class FilmUnsure(Exception):
-    """A film bankai cannot place by itself: the user says whether it is the anime library's or a film."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
 async def film_place(entry: Any, film_home: str | None = None) -> tuple[str, str]:
     """Where a download AniList files as a film goes: "anime" (its show, Season 00 -- or a show of its own
-    when it has several episodes) or "movie" (Movies & Shows), and why. ``film_home``: the user's word
-    ("anime" / "movie"), else ``anilist.film_home``; raises ``FilmUnsure`` when that cannot tell."""
+    when it has several episodes), "movie" (Movies & Shows) or "review" (bankai cannot tell: the user
+    places it in Anime -> Review), and why. ``film_home``: the user's word ("anime" / "movie")."""
     if film_home in {"anime", "movie"}:
         return film_home, "chosen by hand"
     home, reason = await anilist.film_home(entry.id)
     if home == "unsure":
-        raise FilmUnsure(reason)
+        return "review", reason
     return ("movie" if home == "movie" else "anime"), reason
 
 
@@ -489,13 +481,14 @@ async def enqueue_download(
     """
     from bankai.web import jobs as webjobs
 
+    place, reason = "", ""
     if kind == "movie":
         # A film of a show goes into the anime library as its entry's episode (Season 00 of the show; a
         # "film" of several episodes, a season of its own); one standing alone is a film for Movies & Shows.
         place, reason = await film_place(entry, film_home)
         # Read again: AniList was just asked, and its English name is the film's folder name.
         entry = await anilist.anime(entry.id) or entry
-        log.info("%s: %s (%s)", entry.name, "anime library" if place == "anime" else "Movies & Shows", reason)
+        log.info("%s: %s (%s)", entry.name, {"anime": "anime library", "movie": "Movies & Shows"}.get(place, "Anime -> Review"), reason)
         if place == "anime":
             kind = "show"
             count = anilist.episode_count(entry.id) or 1
@@ -523,7 +516,10 @@ async def enqueue_download(
         args.extend(["--year", str(year)])
     if episode is not None:
         args.extend(["--episode", str(episode)])
-    if publish:
+    if kind == "movie" and place == "review":
+        # Kept in Anime -> Review: the user files it into its show or sends it to Movies & Shows.
+        args.extend(["--film-review", reason])
+    elif publish:
         # A film into Movies & Shows' film library, a show into the anime library.
         args.append("--publish")
     if german_sub_url and kind == "show" and episode is not None:
@@ -535,7 +531,8 @@ async def enqueue_download(
         args=args,
     )
     # Where it goes, for the toast: the anime library or Movies & Shows.
-    return {**job, "library": "movies" if kind == "movie" else "anime"} if isinstance(job, dict) else job
+    library = "review" if place == "review" else "movies" if kind == "movie" else "anime"
+    return {**job, "library": library} if isinstance(job, dict) else job
 
 
 async def queue_releases(items: list[dict[str, Any]]) -> dict[str, Any]:

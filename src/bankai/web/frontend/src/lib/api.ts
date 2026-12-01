@@ -311,12 +311,6 @@ export interface DashboardDueGroup {
 /** Where an anime film goes: its show in the anime library, or Movies & Shows' films. */
 export type FilmHome = 'anime' | 'movie';
 
-/** A download refused because bankai cannot tell where the film belongs: why, else null. */
-export function filmUnsure(error: unknown): string | null {
-  const message = error instanceof Error ? error.message : '';
-  return message.startsWith('film_unsure: ') ? message.slice('film_unsure: '.length) : null;
-}
-
 export interface DashboardRecent {
   key: string;
   title: string;
@@ -1481,6 +1475,8 @@ export interface UnsortedGroup {
   size: number;
   files: UnsortedFile[];
   suggestions: UnsortedSuggestion[];
+  /** An anime film bankai could not place: matched into its show, or sent to Movies & Shows. */
+  film?: boolean;
 }
 
 export interface AnimeAutomationStatus {
@@ -2607,6 +2603,9 @@ export const api = {
     runAction<{ filed: number; replaced: number; anilist_id: number; moved: number }>('/api/anime/unsorted/match', {
       ids, anilist_id: anilistId, episodes, replace, label,
     }),
+  /** Kept anime films (bankai could not place them) go to Movies & Shows' film library. */
+  unsortedToMovies: (ids: string[]) =>
+    request<{ filed: number; paths: string[] }>('/api/anime/unsorted/movie', { method: 'POST', body: JSON.stringify({ ids }) }),
   /** Delete files waiting to be matched. */
   discardUnsorted: (ids: string[]) =>
     request<{ deleted: number }>('/api/anime/unsorted/discard', { method: 'POST', body: JSON.stringify({ ids }) }),
@@ -2985,7 +2984,7 @@ export const api = {
   animeGermanRefresh: () =>
     request<{ found: number; added: number; matched: number; descriptions: number }>('/api/anime/german/refresh', { method: 'POST' }),
   animeGermanDownload: (id: string, filmHome: FilmHome | null = null) =>
-    request<{ id?: string; status?: string; replaces?: number; fills?: number; library?: 'anime' | 'movies' }>(
+    request<{ id?: string; status?: string; replaces?: number; fills?: number; library?: 'anime' | 'movies' | 'review' }>(
       `/api/anime/german/${encodeURIComponent(id)}/download`,
       { method: 'POST', body: JSON.stringify({ film_home: filmHome }) },
     ),

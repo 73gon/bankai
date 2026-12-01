@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AudioLines, Download, ExternalLink, Link2, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { api, filmUnsure, type FilmHome, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
+import { api, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
-import { useFilmHomeQuestion } from '@/components/film-home-dialog';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { Button, Card, Empty, EmptyDescription, EmptyMedia, EmptyTitle, Spinner, Tabs, TabsList, TabsTab } from '@zonsh/ui';
@@ -36,8 +35,6 @@ export default function AnimeGerman() {
   // Hidden at once on Download or Remove, before the server has answered.
   const [gone, setGone] = useState<Set<string>>(new Set());
   // A release being replaced: the Replace dialog shows what each of its files replaces, then queues it.
-  // An anime film bankai cannot place: the anime library or Movies & Shows, asked.
-  const filmQuestion = useFilmHomeQuestion();
   const [replacing, setReplacing] = useState<{ release: AnimeGermanRelease; magnet: string; paths: string[]; missing: MagnetMissingEpisode[] } | null>(null);
 
   async function load() {
@@ -76,25 +73,15 @@ export default function AnimeGerman() {
       return;
     }
     hide([release.id]);
-    void queue(release, null);
-  }
-
-  async function queue(release: AnimeGermanRelease, filmHome: FilmHome | null) {
-    try {
-      const result = await api.animeGermanDownload(release.id, filmHome);
-      toast.success(
+    void inBackground(api.animeGermanDownload(release.id), {
+      loading: 'Queuing ' + release.title + '…',
+      success: (result) =>
         result.library === 'movies'
           ? 'Queued: a film of its own, it goes into Movies & Shows once downloaded'
+          : result.library === 'review'
+          ? 'Queued: once downloaded it waits in Anime → Review, for you to say whether it is a film or part of a show'
           : 'Queued: it goes into the anime library once downloaded',
-      );
-      void load();
-    } catch (error) {
-      const reason = filmUnsure(error);
-      const home = reason ? await filmQuestion.ask(release.title, reason) : null;
-      if (home) return queue(release, home);
-      if (!reason) toast.error(error instanceof Error ? error.message : String(error));
-      unhide([release.id]);
-    }
+    }).then(() => load(), () => unhide([release.id]));
   }
 
   function remove(ids: string[]) {
@@ -247,7 +234,6 @@ export default function AnimeGerman() {
         }}
       />
 
-      {filmQuestion.dialog}
       <AniListPickDialog
         query={linking?.query ?? null}
         onClose={() => setLinking(null)}

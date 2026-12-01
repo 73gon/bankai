@@ -940,6 +940,7 @@ async def download_anime(
     german_sub_url: str | None = None,
     episode_map: dict[int, tuple[int, int]] | None = None,
     file_map: dict[str, tuple[int, int]] | None = None,
+    film_review: str | None = None,
 ) -> dict[str, Any]:
     if media_kind not in {"show", "movie"}:
         raise ValueError("anime kind must be show or movie")
@@ -1064,6 +1065,25 @@ async def download_anime(
                 raise RuntimeError(f"the Nyaa torrent contains no movie file under {root}")
             if require_german_subtitles:
                 _require_german_subtitles(source)
+        if media_kind == "movie" and film_review:
+            # A film bankai cannot place (``anime_missing.film_place``): kept in Anime -> Review, where the
+            # user files it into its show or sends it to Movies & Shows -- never staged where the Movies &
+            # Shows queue would list it.
+            anime_unsorted.add(
+                source,
+                base=root,
+                reason=f"a film -- {film_review}: anime library or Movies & Shows?",
+                release_title=release_title,
+                detail_url=detail_url,
+                info_hash=info_hash,
+                anilist_id=int(anilist_id) if anilist_id else None,
+                season=0,
+                episode=1,
+                film=True,
+            )
+            log.info("[anime] %s waits in Anime -> Review: anime library or Movies & Shows (%s)", release_title, film_review)
+            kept_for_review = 1
+        elif media_kind == "movie":
             destination = render_movie_path(
                 library=output.directory,
                 query=english_title,

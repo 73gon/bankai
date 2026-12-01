@@ -767,8 +767,11 @@ KAISEN 0, Take On Me, Kizumonogatari) -- the entry's episode 1, published. No ti
 Shows (Spirited Away, Your Name, Maquia), published straight into the film library (`processor.anime.publish_film`,
 `--publish` now goes for films too; before, every anime film waited in `staging/Movies` and showed in the Movies &
 Shows queue). Unsure -- AniList unreachable, or a series linked only as ALTERNATIVE / OTHER (Akira's remake series, the
-Mononoke films) -- the endpoint answers 409 `film_unsure: <why>` and the page asks (`components/film-home-dialog.tsx`,
-`film_home` "anime" / "movie" on `/api/anime/download` and `/api/anime/german/{id}/download`).
+Mononoke films) -- it is downloaded and kept in Anime -> Review's Files to match (`--film-review <why>`,
+`anime_unsorted.add(film=True)`; never `staging/Movies`, which the Movies & Shows queue lists), where Match files it
+into a show and **Movies & Shows** (`POST /api/anime/unsorted/movie`, `anime_unsorted.file_as_film`) makes it a film
+named as AniList names it. `film_home` ("anime" / "movie") on `/api/anime/download` and
+`/api/anime/german/{id}/download` says it by hand.
 
 **Release names: one set of rules** (`src/bankai/release_names.py`, Nov 28 2026). What a name, a description or a
 track tag says is read there and nowhere else: `SEASON_EPISODE` (was written three times: processor/anime,
