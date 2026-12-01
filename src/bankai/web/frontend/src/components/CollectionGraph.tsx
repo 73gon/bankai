@@ -33,6 +33,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core';
 import {
   arrayMove,
@@ -1119,6 +1120,18 @@ function SeasonsPanel({
   const [live, setLive] = useState<Board | null>(null);
   const [active, setActive] = useState<DragKind | null>(null);
   const board = live ?? toBoard(arrangement);
+  // Just moved into another season: until the boxes have their new sizes (the next frame), the place under the
+  // pointer is the one it was moved to. Measured mid-move, the pointer was over the season it came from, and
+  // the entry went back and forth until React gave up (Maximum update depth, The Seven Deadly Sins, Dec 2026)
+  // -- as dnd-kit's own multiple-containers example guards.
+  const lastOver = useRef<UniqueIdentifier | null>(null);
+  const justMoved = useRef(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      justMoved.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [live]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1136,13 +1149,16 @@ function SeasonsPanel({
       const merge = pointerWithin(scoped).filter((hit) => String(hit.id).startsWith('merge-'));
       return merge.length ? merge : closestCenter({ ...scoped, droppableContainers: pool.filter((c) => c.data.current?.type === 'season') });
     }
+    if (justMoved.current && lastOver.current !== null) return [{ id: lastOver.current }];
     const within = pointerWithin(scoped);
+    let hits = within.length ? within : closestCenter(scoped);
     if (within.length) {
       // On an entry rather than the area around it, when both are under the pointer.
       const entry = within.find((hit) => String(hit.id).startsWith('entry-'));
-      return entry ? [entry] : within;
+      if (entry) hits = [entry];
     }
-    return closestCenter(scoped);
+    lastOver.current = hits[0]?.id ?? null;
+    return hits;
   };
 
   const containerFromOver = (overId: string, current: Board): string | null => {
@@ -1158,6 +1174,8 @@ function SeasonsPanel({
 
   const onDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current;
+    lastOver.current = null;
+    justMoved.current = false;
     setLive(toBoard(arrangement));
     setActive(data?.type === 'season' ? { type: 'season', key: data.key } : { type: 'entry', id: data?.id });
     onDragging?.(true);
@@ -1174,6 +1192,7 @@ function SeasonsPanel({
     const at = overId.startsWith('entry-') ? target.indexOf(Number(overId.slice('entry-'.length))) : -1;
     if (at < 0) target.push(active.id);
     else target.splice(at, 0, active.id);
+    justMoved.current = true;
     setLive(withIds(withIds(live, from, idsOf(live, from).filter((id) => id !== active.id)), to, target));
   };
 
