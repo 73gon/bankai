@@ -955,13 +955,6 @@ def tab_labels(order: list[int], collection: str | None, main: int | None = None
     return labels
 
 
-def season_tab(number: int, name: str) -> str:
-    """A season's tab: "Season 2" where that is all its name says (or it has none), else "S3 · Final Season"."""
-    if not name or re.fullmatch(rf"season\s*0*{number}", name.strip(), flags=re.IGNORECASE):
-        return f"Season {number}"
-    return f"S{number} · {name}"
-
-
 def _unique(key: str, taken: set[str]) -> str:
     """A card key no other card has: the page asks for a card back by it."""
     candidate, number = key, 2
@@ -1169,9 +1162,11 @@ async def group_shows(
                 # The seasons as they are on disk and in Jellyfin: arranged by
                 # hand or by the sequel chain, the specials last.
                 tabs = []
+                main_names = anime_collections.show_names(row.title if row.title in order else main)
                 for number, ids in enumerate(placing.season_lists(), start=1):
-                    # Named by hand, or by its first entry without the show's name: "Season 2".
-                    label = season_tab(number, row.season_names.get(ids[0]) or labels[ids[0]])
+                    # Exactly what Jellyfin shows (season.nfo): named by hand, or by its first entry
+                    # without the show's name, else "Season 2".
+                    label = anime_collections.season_title(placing, placing.seasons.get(ids[0], number), slot["title"], also=main_names)
                     tabs.append({"label": label, "parts": [part(aid, placing.offsets.get(aid, 0)) for aid in ids]})
                 specials = sorted(placing.specials, key=placing.specials.__getitem__)
                 if specials:

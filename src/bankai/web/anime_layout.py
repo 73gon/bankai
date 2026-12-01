@@ -472,7 +472,8 @@ def tvshow_nfo(row: collections.Collection, title: str, tags: Iterable[str] = ()
     return f'<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<tvshow>\n{body}</tvshow>\n'
 
 
-def season_nfo(season: int, aid: int | None, show: str, *, arc: str | None = None, opens: bool = True) -> str:
+def season_nfo(season: int, aid: int | None, show: str, *, arc: str | None = None, opens: bool = True,
+               title: str | None = None) -> str:
     """A season's NFO: named after its entry -- or its arc (``arc``), where an entry is split into
     arcs; the entry's description and dates only on the season that opens it (``opens``)."""
     if season == 0 or aid is None:
@@ -481,7 +482,8 @@ def season_nfo(season: int, aid: int | None, show: str, *, arc: str | None = Non
         title, extra = arc, ""
     else:
         kept = anilist.media(aid)
-        title = arc or collections.short_label(collections.entry_name(aid), show)
+        # ``title``: collections.season_title, what the library's tab shows too.
+        title = title or arc or collections.short_label(collections.entry_name(aid), show, season=True)
         if not title or title == show:
             title = f"Season {season}"
         extra = (
@@ -602,7 +604,12 @@ def write_nfo(layout: Layout, cids: Iterable[int]) -> tuple[int, list[Picture]]:
                 continue
             number = int(match[1])
             aid = by_season.get(number)
-            nfo = season_nfo(number, aid, show, arc=plan.names.get(number), opens=plan.opens_entry(number))
+            nfo = season_nfo(
+                number, aid, show, arc=plan.names.get(number), opens=plan.opens_entry(number),
+                title=collections.season_title(
+                    plan, number, show, also=collections.show_names(row.title),
+                ) if aid is not None else None,
+            )
             if _write_text(season_dir / "season.nfo", nfo):
                 written += 1
                 changed.append(season_dir)

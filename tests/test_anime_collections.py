@@ -359,14 +359,42 @@ def test_a_collection_named_like_its_folder_still_leaves_its_seasons_just_season
     ) == "Season 3"
 
 
-def test_a_season_tab_says_season_n_unless_its_name_says_more() -> None:
-    from bankai.web.anime_library import season_tab
+def test_a_season_is_named_as_jellyfin_names_it(monkeypatch) -> None:
+    """One name for the library's tab and season.nfo: hand names first, else the entry's without the show's."""
+    from bankai.web import anime_collections as c
 
-    assert season_tab(1, "") == "Season 1"
-    assert season_tab(2, "Season 2") == "Season 2"
-    assert season_tab(2, "season 02") == "Season 2"
-    assert season_tab(4, "Final Season") == "S4 · Final Season"
+    names = {1: "Kaguya-sama: Love is War", 2: "Kaguya-sama: Love is War?", 3: "Kaguya-sama: Love is War -Ultra Romantic-"}
+    monkeypatch.setattr(c, "entry_name", lambda aid: names[aid])
+    plan = c.Plan(seasons={1: 1, 2: 2, 3: 3})
+    show = "Kaguya-sama: Love is War"
+    assert [c.season_title(plan, n, show) for n in (1, 2, 3)] == ["Season 1", "Season 2", "Ultra Romantic"]
+    plan.names[3] = "season 03"
+    assert c.season_title(plan, 3, show) == "Season 3"
+    plan.names[3] = "The Third"
+    assert c.season_title(plan, 3, show) == "The Third"
 
+
+@pytest.mark.parametrize(
+    ("title", "show", "season", "expected"),
+    [
+        ("Toradora!", "Toradora!", True, ""),
+        ("The Devil is a Part-Timer! Season 2 Part 2", "The Devil is a Part-Timer!", True, "Season 2 Part 2"),
+        ("Is It Wrong to Try to Pick Up Girls in a Dungeon? IV", "Is It Wrong to Try to Pick Up Girls in a Dungeon?", True, ""),
+        ("Blue Exorcist -Shimane Illuminati Saga-", "Blue Exorcist", True, "Shimane Illuminati Saga"),
+        ("TONIKAWA: Over The Moon For You ~SNS~", "TONIKAWA: Over The Moon For You", False, "SNS"),
+        ("Solo Leveling Season 2 -Arise from the Shadow-", "Solo Leveling", True, "Season 2: Arise from the Shadow"),
+        ("Love, Chunibyo & Other Delusions - Heart Throb -", "Love, Chunibyo & Other Delusions", True, "Heart Throb"),
+        ("Fruits Basket -prelude-", "Fruits Basket (2019)", False, "Prelude"),
+        ("Violet Evergarden: the Movie", "Violet Evergarden", False, "The Movie"),
+        ("JUJUTSU KAISEN 0", "JUJUTSU KAISEN", False, "JUJUTSU KAISEN 0"),
+        ("Bungo Stray Dogs 5", "Bungo Stray Dogs", True, ""),
+        ("Sailor Moon R", "Sailor Moon", True, "R"),
+    ],
+)
+def test_a_season_name_is_readable(title: str, show: str, season: bool, expected: str) -> None:
+    from bankai.web import anime_collections as c
+
+    assert c.short_label(title, show, season=season) == expected
 
 def test_a_season_named_by_hand_keeps_its_name_with_the_entry_it_opens_with() -> None:
     store = Store()

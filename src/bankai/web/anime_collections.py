@@ -409,15 +409,73 @@ def _after(title: str, base: str) -> str | None:
     return title[at:].lstrip(" :-–~,.])}】」』").strip()
 
 
-def short_label(title: str, collection: str | None, *, also: str | None = None) -> str:
-    """An entry's tab name without the collection's own: "Attack on Titan Season 2" -> "Season 2".
+# A name that only counts sequels: "2", "II", "S3", "Season 2" -- the season's number says as much.
+_SEQUEL_MARK = re.compile(r"(?:\d+|[IVX]+|S\d+|Season\s*\d+|\d+(?:st|nd|rd|th)\s+Season)", re.IGNORECASE)
+_YEAR = re.compile(r"\s*\((?:19|20)\d\d\)\s*$")
 
-    ``also`` is another name the entries start with (the collection's title entry, when the
-    collection was named otherwise); the longer match wins. Empty when nothing is left: the
-    entry is the show itself.
+
+def tidy_label(text: str) -> str:
+    """A season's name made readable, Netflix-like: decorations gone ("-Ultra Romantic-" -> "Ultra Romantic",
+    "~SNS~" -> "SNS"), one inside made a colon ("Season 2 -Arise from the Shadow-" -> "Season 2: Arise from
+    the Shadow"), the show's own punctuation left at the front gone ("! Season 2"), a lowercase start capitalised."""
+    t = text.strip()
+    whole = re.fullmatch(r"[-–~]\s*(.+?)\s*[-–~]", t)
+    if whole:
+        t = whole.group(1)
+    t = re.sub(r"\s+[-–~]\s*([^-–~]+?)\s*[-–~](?=\s|$)", r": \1", t)
+    t = re.sub(r"\s*[-–~:]+\s*$", "", t)
+    t = re.sub(r"^[\s\-–~:!?.,+]+", "", t).strip()
+    if t[:1].islower():
+        t = t[0].upper() + t[1:]
+    return t
+
+
+def short_label(title: str, collection: str | None, *, also: str | list[str] | None = None, season: bool = False) -> str:
+    """An entry's name without the collection's own, as its season or tab is called: "Attack on Titan Season 2"
+    -> "Season 2", "Kaguya-sama: Love is War -Ultra Romantic-" -> "Ultra Romantic".
+
+    ``also`` is another name the entries start with (the collection's title entry, when the collection was
+    named otherwise); the longer match wins, and a year ending either name ("Fruits Basket (2019)") does not
+    stop it. Empty when nothing is left -- the entry is the show itself ("Toradora!" leaves "!") -- and, for
+    a ``season``, when all that is left counts sequels ("2", "II", "Season 3": the season's number says it);
+    an entry that is no season shows its whole name then ("JUJUTSU KAISEN 0", not "0").
     """
-    rests = [rest for base in (collection, also) if base and (rest := _after(title, base)) is not None]
-    return min(rests, key=len) if rests else title
+    others = [also] if isinstance(also, str) else list(also or [])
+    bases = [base for name in (collection, *others) if name for base in dict.fromkeys((name, _YEAR.sub("", name)))]
+    rests = [rest for base in bases if (rest := _after(title, base)) is not None]
+    if not rests:
+        return tidy_label(title)
+    rest = tidy_label(min(rests, key=len))
+    if not re.search(r"[^\W_]", rest):
+        return ""
+    if season and _SEQUEL_MARK.fullmatch(rest):
+        return ""
+    if not season and re.fullmatch(r"\d+|[IVX]+", rest, flags=re.IGNORECASE):
+        return tidy_label(title)
+    return rest
+
+
+def show_names(aid: int | None) -> list[str]:
+    """The names a show's entries may start with: its title entry's English, romaji and database names
+    ("Yi Ren Zhi Xia 3" starts with no English name of The Outcast)."""
+    if aid is None:
+        return []
+    kept = anilist.media(aid)
+    names = [entry_name(aid), kept.get("english"), kept.get("romaji"), offline.entry(aid).get("title")]
+    return [name for name in dict.fromkeys(names) if name]
+
+
+def season_title(plan: Plan, number: int, show: str, *, also: str | list[str] | None = None) -> str:
+    """What a season is called, in the library's tab and in Jellyfin (season.nfo) alike, so bankai shows what
+    Jellyfin does: its name given by hand or its arc's, else its first entry's without the show's name, else
+    "Season N"."""
+    name = (plan.names.get(number) or "").strip()
+    if not name:
+        aid = plan.first_of(number)
+        name = short_label(entry_name(aid), show, also=also, season=True) if aid is not None else ""
+    if not name or re.fullmatch(rf"season\s*0*{number}", name, flags=re.IGNORECASE):
+        return f"Season {number}"
+    return name
 
 
 # -- Joining -----------------------------------------------------------------------
@@ -945,7 +1003,9 @@ __all__ = [
     "set_name",
     "set_title",
     "settle_specials",
+    "season_title",
     "short_label",
+    "tidy_label",
     "split",
     "start",
 ]
