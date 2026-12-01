@@ -1908,6 +1908,8 @@ def create_app() -> Any:
         """The German-dubbed anime releases waiting for a word: a card per AniList entry, and the unmatched ones."""
         from bankai.web import anime_german
 
+        # Downloads ended since: done ones leave, failed ones come back with why.
+        await asyncio.to_thread(lambda: anime_german.settle(deep=False))
         return await asyncio.to_thread(anime_german.review)
 
     @app.post("/api/anime/german/refresh")

@@ -461,6 +461,8 @@ export interface MasReview {
 /** One German-dubbed anime release the anime pass found (web/anime_german.py). */
 export interface AnimeGermanRelease {
   id: string;
+  /** Its download failed: why. It is offered again. */
+  failed?: string | null;
   source: 'nekobt' | 'animez' | 'prowlarr' | 'nyaa';
   source_label: string;
   title: string;

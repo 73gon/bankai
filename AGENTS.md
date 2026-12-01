@@ -766,6 +766,13 @@ alike: one torrent from two indexers at two rounded sizes, one without its info 
 "Wrong anime?" / Link (`/link`, names like it follow, `links`). Nothing downloads on its own. First pass: 1,191 German
 releases looked at, 135 anime (107 not in the library, 26 without German), 47 unmatched.
 
+German dubs, queued releases (Dec 2026, `anime_german.settle`): a release stays "queued" only while its download
+runs. Its job -- by the id kept when queued, else (that id is the queue entry's; the job that ran has its own) by the
+torrent's info hash over every anime-download job, archived ones too (`_jobs_by_hash`, seconds: the pass only, `deep`)
+-- or the Replace download the release reconciler drives (`erai` state: done / existing / duplicate / replaced are
+done, failed / removed failed). Done: status `done`, off the page; failed: back in the review with `failed` (why),
+shown on the row. Before, 64 releases filed long ago still read "Queued".
+
 German dubs, continued (Nov 28 2026): a blacklisted anime is shown with a Blacklisted tag, not left out, and
 offered no Download (its downloads are refused). Each pass matches again every release still waiting (`discover`), not
 only those found again -- a source read back past its older pages lists them no more -- so a better matcher reaches them.

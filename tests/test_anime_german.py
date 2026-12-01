@@ -261,3 +261,20 @@ def test_a_pack_s_files_are_each_their_episode(overlord) -> None:
     assert german.assignments([{"path": "[CNY] Overlord - 27.mkv"}], row) == [
         {"file": "[CNY] Overlord - 27.mkv", "anilist_id": 3, "anilist_episode": 1},
     ]
+
+
+def test_a_queued_release_leaves_when_its_download_ends(known, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Done: off the page; failed: back in the review with why; running: still queued."""
+    outcomes = {"a": ("done", None), "b": ("failed", "no seeders"), "c": None}
+    monkeypatch.setattr(german, "_outcome", lambda row, jobs=None: outcomes[row["id"]])
+    german._write({"releases": {
+        "a": _release("a", "Frieren S01 GerDub", 1, status="queued"),
+        "b": _release("b", "Half Dubbed S01 German Dub", 3, status="queued"),
+        "c": _release("c", "Owned Dubbed S01 German Dub", 2, status="queued"),
+    }})
+    assert german.settle() == 2
+    rows = german.load()["releases"]
+    assert rows["a"]["status"] == "done" and rows["c"]["status"] == "queued"
+    assert rows["b"]["status"] == "review" and rows["b"]["failed"] == "no seeders"
+    german.mark_queued("b", "job")
+    assert german.load()["releases"]["b"]["failed"] is None

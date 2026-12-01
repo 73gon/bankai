@@ -411,6 +411,11 @@ function ReleaseRow({
           {release.source === 'animez' && <span title='A private tracker: the download seeds until its hit-and-run rule is met'>seeds after</span>}
           {what && <span className='text-foreground'>{what}</span>}
         </div>
+        {release.failed && !queued && (
+          <p className='text-xs text-destructive' title='The download of this release failed; it is offered again'>
+            Download failed: {release.failed}
+          </p>
+        )}
       </div>
       <div className='flex shrink-0 items-center gap-1.5'>
         {queued ? (

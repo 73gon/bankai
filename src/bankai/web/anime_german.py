@@ -400,6 +400,7 @@ async def discover() -> dict[str, int]:
             "found_at": now, "seen_at": now,
         }
         added += 1
+    await asyncio.to_thread(settle)
     # Packs of several seasons, ranges past an entry's end: their later seasons' facts.
     await fetch_seasons([row for row in data["releases"].values() if row.get("anilist_id") and row.get("status") in {"review", "queued"}])
     with _LOCK:
@@ -698,7 +699,7 @@ def review() -> dict[str, Any]:
     for row in waiting:
         release = {key: row.get(key) for key in (
             "id", "source", "title", "size_bytes", "seeders", "leechers", "published", "resolution", "info_url",
-            "status", "found_at", "german_by", "episode", "indexer",
+            "status", "found_at", "german_by", "episode", "indexer", "failed",
         )}
         release["source_label"] = SOURCE_LABEL.get(row["source"], row["source"])
         aid = row.get("anilist_id")
@@ -821,5 +822,91 @@ def release(ident: str) -> dict[str, Any] | None:
     return load()["releases"].get(ident)
 
 
+def _jobs_by_hash() -> dict[str, Any]:
+    """Every anime download job, archived ones too, by the info hash it downloaded: the newest one each."""
+    from bankai.cli import bgjobs
+
+    found: dict[str, Any] = {}
+    for root in (bgjobs.jobs_root(), bgjobs.jobs_root().parent / "jobs_archive"):
+        try:
+            names = [entry.name for entry in os.scandir(root) if entry.is_dir()]
+        except OSError:
+            continue
+        for name in names:
+            job = bgjobs._read_job(root / name)
+            if job is None or not job.args or job.args[0] != "anime-download":
+                continue
+            value = bgjobs.argument_value(job.args, "--info-hash")
+            if not value:
+                continue
+            kept = found.get(value.casefold())
+            if kept is None or (job.started_at or 0) > (kept.started_at or 0):
+                found[value.casefold()] = job
+    return found
+
+
+def _outcome(row: dict[str, Any], jobs_by_hash: dict[str, Any] | None = None) -> tuple[str, str | None] | None:
+    """How a queued release's download ended: ("done", None), ("failed", why), or None while it runs (or nothing
+    says yet). Its job, by the id kept when it was queued -- archived jobs too --, else the Replace download the
+    release reconciler drives for its torrent (``erai`` state, by info hash)."""
+    from bankai.cli import bgjobs
+    from bankai.web import erai
+
+    job = None
+    if row.get("job_id"):
+        job = bgjobs.get_job(str(row["job_id"])) or bgjobs._read_job(bgjobs.jobs_root().parent / "jobs_archive" / str(row["job_id"]))
+    if job is None:
+        # The id kept is the queue entry's; the job that ran has its own: found by the torrent it downloaded.
+        job = (jobs_by_hash or {}).get(str(row.get("info_hash") or row["id"]).casefold())
+    if job is not None:
+        if job.status == "done":
+            return "done", None
+        if job.status in {"failed", "cancelled"}:
+            return "failed", bgjobs.failure_reason(job) or job.status
+        return None
+    release = erai._load_state()["releases"].get(str(row.get("info_hash") or row["id"]).casefold())
+    status = (release or {}).get("status")
+    # Filed, or its episodes were in the library already / taken by another release since.
+    if status in {"done", "existing", "duplicate", "replaced"}:
+        return "done", None
+    if status in {"failed", "removed"}:
+        return "failed", str(release.get("error") or release.get("reason") or f"the download {status}")
+    return None
+
+
+def settle(*, deep: bool = True) -> int:
+    """Queued releases whose download has ended leave the review (done) or come back to it with why (failed);
+    before, a release stayed "queued" on the page after its episodes were in the library. Returns how many
+    changed."""
+    with _LOCK:
+        data = _read()
+        queued = [row for row in data["releases"].values() if row.get("status") == "queued"]
+    ended = {}
+    # ``deep``: every job read for its torrent (seconds; the pass) -- a page load asks the quick ways only.
+    jobs = _jobs_by_hash() if queued and deep else {}
+    for row in queued:
+        try:
+            outcome = _outcome(row, jobs)
+        except Exception as exc:  # noqa: BLE001 -- asked again on the next look
+            log.info("German release %s not settled: %r", row["id"], exc)
+            continue
+        if outcome is not None:
+            ended[row["id"]] = outcome
+    if not ended:
+        return 0
+    with _LOCK:
+        data = _read()
+        for ident, (status, why) in ended.items():
+            row = data["releases"].get(ident)
+            if row is None or row.get("status") != "queued":
+                continue
+            if status == "done":
+                row.update(status="done", done_at=time.time())
+            else:
+                row.update(status="review", failed=why, failed_at=time.time())
+        _write(data)
+    return len(ended)
+
+
 def mark_queued(ident: str, job_id: str | None) -> None:
-    _set([ident], status="queued", job_id=job_id)
+    _set([ident], status="queued", job_id=job_id, failed=None)
