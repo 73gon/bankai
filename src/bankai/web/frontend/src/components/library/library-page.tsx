@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Columns2, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from 'lucide-react';
 import { LibrarySplit } from '@/components/library-split';
@@ -54,9 +54,23 @@ function storedView(scope: LibraryScope): LibraryView {
 }
 
 /** The library's view, kept in the browser; ``split`` only while the window has room for it. */
+/**
+ * A library page shown somewhere else than at its address -- the Dashboard's Recently added opens a title's
+ * page in a modal: the open title is read from and written to this instead of the browser's address, the
+ * title page's back button closes the modal, and the split view is off.
+ */
+export interface LibraryAddressOverride {
+  search: URLSearchParams;
+  setSearch: (next: URLSearchParams) => void;
+  close: () => void;
+}
+
+export const LibraryAddressContext = createContext<LibraryAddressOverride | null>(null);
+
 export function useLibraryView(scope: LibraryScope) {
   const [view, setView] = useState<LibraryView>(() => storedView(scope));
-  const wide = useWide();
+  const embedded = useContext(LibraryAddressContext) !== null;
+  const wide = useWide() && !embedded;
   useEffect(() => {
     try {
       localStorage.setItem(`bankai.${scope}.library.view`, view);
@@ -75,9 +89,15 @@ export function useLibraryView(scope: LibraryScope) {
  * again on coming back to the page (``useRememberedOpen``).
  */
 export function useLibraryAddress(scope: LibraryScope, params: string[], { split, ready = true }: { split: boolean; ready?: boolean }) {
-  const [search, setSearch] = useSearchParams();
+  const [routedSearch, setRoutedSearch] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  // In a modal (the Dashboard's Recently added): the modal's own address, not the browser's.
+  const override = useContext(LibraryAddressContext);
+  const search = override ? override.search : routedSearch;
+  const setSearch: typeof setRoutedSearch = override
+    ? ((next: URLSearchParams) => override.setSearch(new URLSearchParams(next))) as typeof setRoutedSearch
+    : setRoutedSearch;
   const found = params.map((param) => [param, search.get(param)] as const).find(([, key]) => key !== null);
   const current = found ? { param: found[0], key: found[1] as string } : null;
 
@@ -90,6 +110,10 @@ export function useLibraryAddress(scope: LibraryScope, params: string[], { split
   }
 
   function close() {
+    if (override) {
+      override.close();
+      return;
+    }
     if ((location.state as { fromList?: boolean } | null)?.fromList) {
       navigate(-1);
       return;
@@ -101,7 +125,7 @@ export function useLibraryAddress(scope: LibraryScope, params: string[], { split
 
   // One parameter: the key alone is kept (what was kept before); several: "param:key".
   const remembered = current ? (params.length > 1 ? `${current.param}:${current.key}` : current.key) : null;
-  useRememberedOpen(scope, remembered, split && ready, (value) => {
+  useRememberedOpen(scope, remembered, split && ready && !override, (value) => {
     const at = params.length > 1 ? value.indexOf(':') : -1;
     const param = at > 0 ? value.slice(0, at) : params[0];
     if (!params.includes(param)) return;
@@ -300,11 +324,15 @@ export function PosterCard({
 
 /** A title opened outside the split view: a page of its own, "← Library" above it. */
 export function TitlePage({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  // In a modal the dialog's own close button is the way out.
+  const embedded = useContext(LibraryAddressContext) !== null;
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-6'>
-      <div>
-        <Button variant='ghost' size='sm' onClick={onBack}><ArrowLeft data-icon='inline-start' /> Library</Button>
-      </div>
+      {!embedded && (
+        <div>
+          <Button variant='ghost' size='sm' onClick={onBack}><ArrowLeft data-icon='inline-start' /> Library</Button>
+        </div>
+      )}
       {children}
     </div>
   );

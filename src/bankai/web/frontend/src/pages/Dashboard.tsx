@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BookOpen, Clock, Download, Film, Layers, ListVideo, RefreshCw, RotateCcw, Sparkles, Users } from 'lucide-react';
 
 import { AnimePoster } from '@/components/AnimePoster';
 import { DiskUsage } from '@/components/DiskUsage';
+import { TitleModal, opensInModal } from '@/components/library/title-modal';
 import { StatusTag } from '@/components/status-tag';
 import { Button } from '@zonsh/ui';
 import { Card, CardContent, CardHeader, CardTitle } from '@zonsh/ui';
@@ -191,7 +192,11 @@ const CHANGE: Record<NonNullable<DashboardRecent['change']>, { label: string; va
 };
 
 /** One half of the Recently added card: a header (room for the anime toggle) and its list, scrolling inside. */
-function RecentList({ title, icon: Icon, rows, empty, action }: { title: string; icon: typeof Film; rows: DashboardRecent[]; empty: string; action?: React.ReactNode }) {
+function RecentList({ title, icon: Icon, rows, empty, action, onOpen }: {
+  title: string; icon: typeof Film; rows: DashboardRecent[]; empty: string; action?: React.ReactNode;
+  /** A row clicked: its title's page in a modal (a click with a modifier key still follows the link). */
+  onOpen?: (row: DashboardRecent) => void;
+}) {
   return (
     <div className='flex min-h-0 min-w-0 flex-col gap-2'>
       <div className='flex min-h-8 items-center gap-2'>
@@ -205,6 +210,11 @@ function RecentList({ title, icon: Icon, rows, empty, action }: { title: string;
           <Link
             key={row.kind + ':' + row.key}
             to={row.href}
+            onClick={(event) => {
+              if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !opensInModal(row.href)) return;
+              event.preventDefault();
+              onOpen(row);
+            }}
             className='flex items-center gap-2.5 rounded-item material-row px-1.5 py-1 focus-ring'
           >
             <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded' />
@@ -517,6 +527,9 @@ export default function Dashboard() {
   const [, setTick] = useState(0);
   // The Workers panel's lanes opened to every row.
   const [openLanes, setOpenLanes] = useState<Set<string>>(new Set());
+  // A Recently added title opened in a modal: its library page, not a trip to the library.
+  const [opened, setOpened] = useState<DashboardRecent | null>(null);
+  const closeOpened = useCallback(() => setOpened(null), []);
   // Arrivals one row per episode, or grouped into their series; remembered per library.
   const [animeView, chooseAnimeView] = useRecentView('bankai:dashboard:recent-anime');
   const [masView, chooseMasView] = useRecentView('bankai:dashboard:recent-mas');
@@ -634,6 +647,7 @@ export default function Dashboard() {
                 rows={masView === 'episodes' ? data.recent.mas_episodes ?? data.recent.mas : data.recent.mas}
                 empty='Nothing new in the Movies & Shows library.'
                 action={<RecentViewToggle label='Recently added movies and shows as' view={masView} onChange={chooseMasView} />}
+                onOpen={setOpened}
               />
               <div className='hidden bg-border/60 md:block' aria-hidden='true' />
               <RecentList
@@ -642,10 +656,12 @@ export default function Dashboard() {
                 rows={animeView === 'episodes' ? data.recent.anime_episodes ?? [] : data.recent.anime}
                 empty='Nothing new in the anime library.'
                 action={<RecentViewToggle label='Recently added anime as' view={animeView} onChange={chooseAnimeView} />}
+                onOpen={setOpened}
               />
               <div className='hidden bg-border/60 md:block' aria-hidden='true' />
-              <RecentList title='Manga' icon={BookOpen} rows={data.recent.manga ?? []} empty='No manga or light novel filed yet.' />
+              <RecentList title='Manga' icon={BookOpen} rows={data.recent.manga ?? []} empty='No manga or light novel filed yet.' onOpen={setOpened} />
             </Card>
+            <TitleModal href={opened?.href ?? null} title={opened?.title} onClose={closeOpened} />
           </section>
 
           {/* Up next and System side by side, under the workers and Recently added. */}

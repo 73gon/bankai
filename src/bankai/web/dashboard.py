@@ -55,6 +55,17 @@ def _task(
     }
 
 
+def _title_href(href: str, kind: str, key: Any) -> str:
+    """A Recently added row's link: its title's own page in its library ("/a/library?show=<key>",
+    "/mas/library?movie=<key>"), which the Dashboard opens in a modal; the library alone without a key."""
+    from urllib.parse import quote
+
+    if not key or href not in {"/a/library", "/mas/library"}:
+        return href
+    param = "movie" if href == "/mas/library" and kind == "movie" else "show"
+    return f"{href}?{param}={quote(str(key), safe='')}"
+
+
 def _ago(seconds: float) -> str:
     if seconds < 60:
         return "just now"
@@ -612,7 +623,7 @@ def recent_additions(
                 "title": card.get("title") or folder,
                 "poster_url": card.get("poster_url"),
                 "kind": kind,
-                "href": href,
+                "href": _title_href(href, kind, card.get("key")),
                 "added_at": mtime,
                 "count": 0,
                 "episodes": [],
@@ -657,7 +668,7 @@ def recent_episodes(
                 "title": card.get("title") or folder,
                 "poster_url": card.get("poster_url"),
                 "kind": "episode",
-                "href": href,
+                "href": _title_href(href, "episode", card.get("key")),
                 "added_at": float(entry.get("mtime") or 0),
                 "count": 1,
                 "episode_label": _episode_label([identity]) if identity else str(entry.get("name") or ""),

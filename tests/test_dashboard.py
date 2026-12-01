@@ -300,3 +300,13 @@ def test_a_file_tracks_were_taken_out_of_is_a_remuxed_row_dated_when_that_was_do
     assert rows[0]["key"].startswith("remuxed:")
     added = dashboard.recent_additions(files, {}, kind="movie", href="/mas/library")
     assert added[0]["change"] == "added" and not added[0]["key"].startswith("added:")
+
+
+def test_a_recently_added_row_links_to_its_title_s_page():
+    """The Dashboard opens it in a modal: the library's address with the title in it, not the library alone."""
+    from bankai.web import dashboard
+
+    assert dashboard._title_href("/a/library", "show", "OSHI NO KO") == "/a/library?show=OSHI%20NO%20KO"
+    assert dashboard._title_href("/mas/library", "movie", "Avatar (2009)") == "/mas/library?movie=Avatar%20%282009%29"
+    assert dashboard._title_href("/mas/library", "episode", "Tempest (2025)") == "/mas/library?show=Tempest%20%282025%29"
+    assert dashboard._title_href("/a/library", "show", None) == "/a/library"
