@@ -2742,6 +2742,13 @@ def create_app() -> Any:
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    @app.get("/api/track-names")
+    async def track_names_status() -> dict:
+        """Tracks named in their own language: today's renames and removals queued, and what is left."""
+        from bankai.web import track_names
+
+        return await asyncio.to_thread(track_names.status)
+
     @app.post("/api/tracks/remove")
     async def tracks_remove(req: dict) -> dict:
         """Take tracks out of their files: ``tracks`` [{path, kind, position}], queued for the cleanup."""

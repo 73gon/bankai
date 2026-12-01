@@ -217,7 +217,10 @@ def _run(name: str) -> Any:
         return encode_library.encode_next()
     if name == "browser_audio":
         return browser_audio.convert_next() or {"idle": "Nothing to do now"}
-    return track_cleanup.clean_next() or {"idle": "Nothing to take out now"}
+    from bankai.web import track_names
+
+    # Tracks taken out first; then a file's tracks named in their own language (web.track_names).
+    return track_cleanup.clean_next() or track_names.rename_next() or {"idle": "Nothing to take out or rename now"}
 
 
 def _recover() -> None:
