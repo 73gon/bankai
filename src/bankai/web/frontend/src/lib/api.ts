@@ -308,6 +308,15 @@ export interface DashboardDueGroup {
   more: number;
 }
 
+/** Where an anime film goes: its show in the anime library, or Movies & Shows' films. */
+export type FilmHome = 'anime' | 'movie';
+
+/** A download refused because bankai cannot tell where the film belongs: why, else null. */
+export function filmUnsure(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : '';
+  return message.startsWith('film_unsure: ') ? message.slice('film_unsure: '.length) : null;
+}
+
 export interface DashboardRecent {
   key: string;
   title: string;
@@ -2422,7 +2431,7 @@ export const api = {
     ),
   /** Download a Nyaa release as one AniList entry; ``episode`` null for a batch or a movie.
    *  ``publish``: straight into the library, not left staged for Transfer. */
-  animeDownload: (entry: AnimeEntry, anilistId: number, kind: 'show' | 'movie', episode: number | null = null, publish = false) =>
+  animeDownload: (entry: AnimeEntry, anilistId: number, kind: 'show' | 'movie', episode: number | null = null, publish = false, filmHome: FilmHome | null = null) =>
     request<Job>('/api/anime/download', {
       method: 'POST',
       body: JSON.stringify({
@@ -2436,6 +2445,7 @@ export const api = {
         publish,
         episode,
         source: entry.source ?? 'nyaa',
+        film_home: filmHome,
       }),
     }),
   torrentAction: (jobId: string) =>
@@ -2974,8 +2984,11 @@ export const api = {
   animeGerman: () => request<AnimeGermanReview>('/api/anime/german'),
   animeGermanRefresh: () =>
     request<{ found: number; added: number; matched: number; descriptions: number }>('/api/anime/german/refresh', { method: 'POST' }),
-  animeGermanDownload: (id: string) =>
-    request<{ id?: string; status?: string; replaces?: number; fills?: number }>(`/api/anime/german/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+  animeGermanDownload: (id: string, filmHome: FilmHome | null = null) =>
+    request<{ id?: string; status?: string; replaces?: number; fills?: number; library?: 'anime' | 'movies' }>(
+      `/api/anime/german/${encodeURIComponent(id)}/download`,
+      { method: 'POST', body: JSON.stringify({ film_home: filmHome }) },
+    ),
   animeGermanPlan: (id: string) =>
     request<{ magnet: string; paths: string[]; missing: MagnetMissingEpisode[] }>(`/api/anime/german/${encodeURIComponent(id)}/plan`, { method: 'POST' }),
   animeGermanQueued: (id: string) => request<{ ok: boolean }>(`/api/anime/german/${encodeURIComponent(id)}/queued`, { method: 'POST' }),

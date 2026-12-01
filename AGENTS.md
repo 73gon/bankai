@@ -758,6 +758,18 @@ German dubs, continued (Nov 28 2026): a blacklisted anime is shown with a Blackl
 offered no Download (its downloads are refused). Each pass matches again every release still waiting (`discover`), not
 only those found again -- a source read back past its older pages lists them no more -- so a better matcher reaches them.
 
+**Anime films: the anime library or Movies & Shows** (Dec 1 2026, `anilist.film_home`, `anime_missing.film_place`):
+every anime download AniList files as a film (`enqueue_download` with `kind="movie"`: German dubs, Search) is placed
+before it is queued. More than one episode: a show, whatever AniList says (Tatsuki Fujimoto 17-26, a "movie" of
+eight) -- filed by its files' numbers, its own collection's Season 01. A chain of SEQUEL / PREQUEL / PARENT /
+SIDE_STORY / SUMMARY links, walked through other films, reaching a TV/ONA/OVA entry: its show's Season 00 (JUJUTSU
+KAISEN 0, Take On Me, Kizumonogatari) -- the entry's episode 1, published. No tie to a series: a film for Movies &
+Shows (Spirited Away, Your Name, Maquia), published straight into the film library (`processor.anime.publish_film`,
+`--publish` now goes for films too; before, every anime film waited in `staging/Movies` and showed in the Movies &
+Shows queue). Unsure -- AniList unreachable, or a series linked only as ALTERNATIVE / OTHER (Akira's remake series, the
+Mononoke films) -- the endpoint answers 409 `film_unsure: <why>` and the page asks (`components/film-home-dialog.tsx`,
+`film_home` "anime" / "movie" on `/api/anime/download` and `/api/anime/german/{id}/download`).
+
 **Release names: one set of rules** (`src/bankai/release_names.py`, Nov 28 2026). What a name, a description or a
 track tag says is read there and nowhere else: `SEASON_EPISODE` (was written three times: processor/anime,
 torrent/worker, web/anime), `GERMAN_CODES` / `is_german` / `names_german` (five copies: media, anime_library,

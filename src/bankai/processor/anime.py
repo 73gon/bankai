@@ -906,6 +906,19 @@ async def publish_staged(outputs: list[Path], *, replace_existing: bool = False)
     return {item.source: item.destination for item in [*result.transferred, *result.skipped]}
 
 
+async def publish_film(outputs: list[Path]) -> dict[Path, Path]:
+    """Move staged films into Movies & Shows' film library, subtitles with them. Raises when one could not be moved."""
+    from bankai.backend.transfer import transfer_with_rsync
+
+    result = await asyncio.to_thread(transfer_with_rsync, outputs, kind="movie", progress=log.info)
+    if result.failed:
+        raise RuntimeError("Film transfer failed: " + "; ".join(error for _, error in result.failed))
+    for item in [*result.transferred, *result.skipped]:
+        review.set_stage(item.source, "transferred")
+        review.set_transfer(item.source, "done", percent=100)
+    return {item.source: item.destination for item in [*result.transferred, *result.skipped]}
+
+
 async def download_anime(
     *,
     release_title: str,
@@ -1144,7 +1157,12 @@ async def download_anime(
         # The automation's downloads go on into the library, and so does a
         # show picked by hand (``publish``: the Anime search page, the
         # library's drawer). Without it the files wait in staging for Transfer.
-        if require_german_subtitles or publish:
+        if publish and media_kind == "movie":
+            # A film standing alone (``anime_missing.film_place``): Movies & Shows' film library, as
+            # its queue's Transfer would put it.
+            log.info('BANKAI_STAGE step=3 total=3 key=transfer label="Transfer to the Movies library"')
+            outputs = list((await publish_film(outputs)).values())
+        elif require_german_subtitles or publish:
             log.info('BANKAI_STAGE step=3 total=3 key=transfer label="Transfer to Anime library"')
             moved = await publish_staged(outputs, replace_existing=replace_existing and media_kind == "show")
             outputs = list(moved.values())
@@ -1192,4 +1210,4 @@ async def download_anime(
         await qbit.aclose()
 
 
-__all__ = ["download_anime", "episode_number", "merge_ass", "part_number", "publish_staged", "season_episode"]
+__all__ = ["download_anime", "episode_number", "merge_ass", "part_number", "publish_film", "publish_staged", "season_episode"]

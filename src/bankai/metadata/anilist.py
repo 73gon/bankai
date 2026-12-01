@@ -462,6 +462,56 @@ def relations(anilist_id: object) -> list[tuple[int, str, str | None]]:
     return [(int(other), str(kind_), form) for other, kind_, form in media(anilist_id).get("relations") or []]
 
 
+# A film's place (``film_home``): a link that makes it part of a show, and the formats a show's entries have.
+_SHOW_LINKS = frozenset({"SEQUEL", "PREQUEL", "PARENT", "SIDE_STORY", "SUMMARY"})
+_SHOW_FORMATS = frozenset({"TV", "TV_SHORT", "ONA", "OVA"})
+# Links that may tie a film to a show or not: a compilation of a season, a remake, "other".
+_LOOSE_LINKS = frozenset({"ALTERNATIVE", "OTHER"})
+
+
+async def film_home(anilist_id: object) -> tuple[str, str]:
+    """Where an entry AniList files as a film belongs, and why: ("show" | "series" | "movie" | "unsure", reason).
+
+    "show": more than one episode -- a show, whatever AniList calls it (Tatsuki Fujimoto 17-26: a
+    "movie" of eight episodes), a season of its own. "series": its chain of sequels, prequels, parent,
+    side stories and summaries, walked through other films, reaches a series (JUJUTSU KAISEN 0, Take On
+    Me, Kizumonogatari): a Season 00 block of that show. "movie": nothing ties it to a series (Spirited
+    Away, Your Name, Maquia): a film for Movies & Shows. "unsure": AniList knows nothing of it, or its only
+    tie to a series is a loose one (Akira's announced remake series) -- the user decides.
+    """
+    aid = int(str(anilist_id))
+    try:
+        await ensure([aid], refresh=False)
+    except Exception as exc:  # noqa: BLE001 -- unknown is "unsure", never a guess
+        log.warning("AniList could not be asked about %s: %s", aid, exc)
+    if not media(aid) or media(aid).get("missing"):
+        return "unsure", "AniList could not be asked about it"
+    count = episode_count(aid) or 0
+    if count > 1:
+        return "show", f"{count} episodes"
+    seen = {aid}
+    front = [aid]
+    loose: str | None = None
+    for _depth in range(8):
+        await ensure(front, refresh=False)
+        reached: list[int] = []
+        for entry in front:
+            for other, link, form in relations(entry):
+                if link in _SHOW_LINKS and form in _SHOW_FORMATS:
+                    return "series", f"{link.lower().replace('_', ' ')} of {name(other) or other}"
+                if link in _LOOSE_LINKS and form in _SHOW_FORMATS and loose is None:
+                    loose = f"linked to {name(other) or other} only as {link.lower()}"
+                if link in _SHOW_LINKS | {"ALTERNATIVE"} and form in {"MOVIE", "SPECIAL"} and other not in seen:
+                    seen.add(other)
+                    reached.append(other)
+        front = reached
+        if not front:
+            break
+    if loose:
+        return "unsure", loose
+    return "movie", "no series it belongs to"
+
+
 def episode_count(anilist_id: object) -> int | None:
     return media(anilist_id).get("episodes") or offline.entry(anilist_id).get("episodes")
 

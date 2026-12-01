@@ -18,8 +18,11 @@ import { toast } from '@/lib/toast';
 import { copyText } from '@/lib/clipboard';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { useFilmHomeQuestion } from '@/components/film-home-dialog';
 import {
   api,
+  filmUnsure,
+  type FilmHome,
   type AniListAnime,
   type AnimeAniListMatch,
   type AnimeEntry,
@@ -601,6 +604,8 @@ export default function Anime() {
   // The AniList picker, opened with what to search for first.
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  // An anime film bankai cannot place: the anime library or Movies & Shows, asked.
+  const filmQuestion = useFilmHomeQuestion();
   const [manualEpisode, setManualEpisode] = useState('');
 
   useEffect(() => {
@@ -761,7 +766,20 @@ export default function Anime() {
     try {
       // A show goes on into the library, as every other anime download does; staged, it waited
       // for a Transfer click per episode (Fullmetal Alchemist: Brotherhood, 64 of them).
-      await api.animeDownload(selectedEntry, chosen.anilist_id, kind, episode, kind === 'show');
+      // Everything goes on into its library: a show the anime library, a film its show's Season 00 or,
+      // standing alone, Movies & Shows (asked when bankai cannot tell).
+      let filmHome: FilmHome | null = null;
+      for (;;) {
+        try {
+          await api.animeDownload(selectedEntry, chosen.anilist_id, kind, episode, true, filmHome);
+          break;
+        } catch (error) {
+          const reason = filmUnsure(error);
+          if (!reason) throw error;
+          filmHome = await filmQuestion.ask(chosen.name, reason);
+          if (!filmHome) return;
+        }
+      }
       toast.success(`${chosen.name} was added to the queue from ${SOURCE_LABEL[selectedEntry.source ?? 'nyaa']}.`);
       setSelectedEntry(null);
     } catch (error: any) {
@@ -779,6 +797,7 @@ export default function Anime() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
+      {filmQuestion.dialog}
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex flex-wrap items-baseline gap-2'>
           <h1 className='font-heading text-2xl font-light tracking-tight'>Search</h1>

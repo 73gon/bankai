@@ -654,6 +654,13 @@ class AnimeDownloadRequest(BaseModel):
     # Where it was found: "nyaa", "nekobt" -- by its magnet alone, no .torrent link --, or
     # "animez" -- by its .torrent alone (a private tracker: no magnet).
     source: str = "nyaa"
+    # A film bankai could not place (``anime_missing.FilmUnsure``): "anime" or "movie", the user's word.
+    film_home: str | None = None
+
+
+class FilmHomeRequest(BaseModel):
+    # As AnimeDownloadRequest.film_home.
+    film_home: str | None = None
 
 
 class TorrentUploadRequest(BaseModel):
@@ -2023,7 +2030,7 @@ def create_app() -> Any:
         return {"ok": True}
 
     @app.post("/api/anime/german/{ident}/download")
-    async def anime_german_download(ident: str) -> dict:
+    async def anime_german_download(ident: str, req: FilmHomeRequest | None = None) -> dict:
         """Download a German release: a Replace of the entry's episodes on disk without German (filling
         the ones not on disk from the same torrent), else a plain download of the anime."""
         from bankai.metadata import anilist
@@ -2063,6 +2070,7 @@ def create_app() -> Any:
             kind="movie" if anilist.kind(aid) == "MOVIE" else "show",
             episode=row.get("episode"),
             publish=True,
+            film_home=req.film_home if req else None,
         )
         await asyncio.to_thread(anime_german.mark_queued, ident, result.get("id"))
         return result
@@ -4683,6 +4691,7 @@ def create_app() -> Any:
                 episode = match["episode"]
         return await _enqueue_anime_download(
             entry,
+            film_home=req.film_home,
             title=title,
             # The CLI takes a magnet alone when both links are empty.
             torrent_url="" if from_nekobt else req.torrent_url.strip(),
@@ -4698,7 +4707,11 @@ def create_app() -> Any:
         """Queue one Nyaa release as this AniList entry: the drawer's download and the dialog's."""
         from bankai.web import anime_missing
 
-        return await anime_missing.enqueue_download(entry, **kwargs)
+        try:
+            return await anime_missing.enqueue_download(entry, **kwargs)
+        except anime_missing.FilmUnsure as exc:
+            # The page asks: the anime library or Movies & Shows (and sends the answer as film_home).
+            raise HTTPException(status_code=409, detail=f"film_unsure: {exc.reason}") from exc
 
     @app.get("/api/torrent-actions/{job_id}")
     def torrent_action_get(job_id: str) -> dict:
