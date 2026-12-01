@@ -81,7 +81,7 @@ def test_a_release_replaces_episodes_without_german_and_adds_the_missing(counts)
     }}
     plan = german._plan({"title": "Show S01 GerDub", "episode": None}, held, 3)
     assert plan == {"episodes": [1, 5], "replaces": [(3, 1)], "adds": [(3, 4), (3, 5)], "german_already": [(3, 2)],
-                    "batch": True}
+                    "batch": True, "seasons": None}
 
 
 @pytest.fixture()
@@ -210,3 +210,54 @@ def test_a_queued_release_covers_its_episodes_for_the_others(known) -> None:
     }})
     cards = german.review()["titles"]
     assert [release["id"] for card in cards for release in card["releases"]] == ["batch"]
+
+
+@pytest.mark.parametrize(
+    ("title", "span"),
+    [
+        ("[CNY] Overlord 01-52 (S01+S02+S03+S04) German/Deutsch [BD 1080p 10bit]", (1, 4)),
+        ("The Seven Deadly Sins S01-S02 German Dub DL DTS 1080p BluRay x265-ABJ", (1, 2)),
+        ("Show Season 2-3 German Dub", (2, 3)),
+        ("Show S01E01-E12 German Dub", None),
+        ("Show S02 German Dub", None),
+    ],
+)
+def test_a_pack_names_its_seasons(title: str, span) -> None:
+    assert german.season_span(title) == span
+
+
+def test_a_range_read_as_its_first_episode_is_a_pack() -> None:
+    assert german.release_episode("[SavI0r] One Week Friends 01-12 [BD][1080p]", 1) is None
+    assert german.release_episode("[X] Show - 05 [GerDub]", 5) == 5
+
+
+@pytest.fixture()
+def overlord(monkeypatch: pytest.MonkeyPatch):
+    """Four seasons of 13, each its own entry, one after another."""
+    from bankai.metadata import anilist
+
+    monkeypatch.setattr(anilist, "episode_count", lambda aid: 13)
+    monkeypatch.setattr(anilist, "_next_season", lambda aid: aid + 1 if aid < 4 else None)
+    monkeypatch.setattr(german, "season_parts", lambda aid: [int(aid)])
+
+
+def test_a_pack_of_four_seasons_covers_all_four(overlord) -> None:
+    title = "[CNY] Overlord 01-52 (S01+S02+S03+S04) German [BD 1080p]"
+    episodes = german.covered(title, 1, None)
+    assert len(episodes) == 52 and episodes[0] == (1, 1) and episodes[-1] == (4, 13)
+    assert german.entries_of({"anilist_id": 1, "title": title}) == [1, 2, 3, 4]
+
+
+def test_a_pack_s_files_are_each_their_episode(overlord) -> None:
+    row = {"anilist_id": 1, "title": "Overlord S01-S04 German Dub"}
+    files = [{"path": "Overlord/Overlord.S03E05.mkv"}, {"path": "Overlord/Overlord.S01E01.mkv"},
+             {"path": "Overlord/Overlord.S03E05.ger.ass"}, {"path": "Overlord/Overlord.S09E01.mkv"}]
+    assert german.assignments(files, row) == [
+        {"file": "Overlord/Overlord.S03E05.mkv", "anilist_id": 3, "anilist_episode": 5},
+        {"file": "Overlord/Overlord.S01E01.mkv", "anilist_id": 1, "anilist_episode": 1},
+    ]
+    # Numbered on through the run, no season in the names.
+    row = {"anilist_id": 1, "title": "[CNY] Overlord 01-52 (S01+S02+S03+S04)"}
+    assert german.assignments([{"path": "[CNY] Overlord - 27.mkv"}], row) == [
+        {"file": "[CNY] Overlord - 27.mkv", "anilist_id": 3, "anilist_episode": 1},
+    ]

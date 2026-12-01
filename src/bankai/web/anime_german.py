@@ -400,6 +400,8 @@ async def discover() -> dict[str, int]:
             "found_at": now, "seen_at": now,
         }
         added += 1
+    # Packs of several seasons, ranges past an entry's end: their later seasons' facts.
+    await fetch_seasons([row for row in data["releases"].values() if row.get("anilist_id") and row.get("status") in {"review", "queued"}])
     with _LOCK:
         fresh = _read()
         fresh["cursors"] = data["cursors"]
@@ -464,6 +466,104 @@ def season_parts(anilist_id: int) -> list[int]:
     return parts
 
 
+# Seasons a pack names: "S01-S04", "Season 1-2", "Seasons 1 ~ 3"; and "S01+S02+S03" (any order, the span).
+_SEASON_SPAN = re.compile(r"\bS(?:easons?)?\s*0*(\d{1,2})(?![\dE])\s*(?:-|~|to)\s*S?(?:eason)?\s*0*(\d{1,2})\b(?![\dE])", re.I)
+_SEASON_PLUS = re.compile(r"\bS(?:eason)?\s*0*\d{1,2}(?![\dE])(?:\s*[+&]\s*S(?:eason)?\s*0*\d{1,2}(?![\dE]))+", re.I)
+
+
+def season_span(title: str) -> tuple[int, int] | None:
+    """The seasons a pack holds by its name -- "S01+S02+S03+S04" (Overlord), "S01-S02" (The Seven Deadly
+    Sins), "Season 1-2" -- as (first, last); None when it names one season or none."""
+    found = _SEASON_SPAN.search(title)
+    if found and 1 <= int(found.group(1)) < int(found.group(2)) <= 40:
+        return int(found.group(1)), int(found.group(2))
+    plus = _SEASON_PLUS.search(title)
+    if plus:
+        numbers = sorted({int(n) for n in re.findall(r"(\d{1,2})(?![\dE])", plus.group(0))})
+        if len(numbers) > 1:
+            return numbers[0], numbers[-1]
+    return None
+
+
+def release_episode(title: str, episode: int | None) -> int | None:
+    """A release's one episode, or None for a pack: a name with a range from that episode ("01-12" read as
+    episode 1 by the shared matcher) or naming several seasons is a pack."""
+    if episode is None or season_span(title):
+        return None
+    for match in _RANGE.finditer(re.sub(r"\b(?:19|20)\d\d\b", " ", title)):
+        if int(match.group(1)) == int(episode) and int(match.group(2)) > int(episode):
+            return None
+    return int(episode)
+
+
+def _next_pack_season(anilist_id: int) -> int | None:
+    """The season after this one as release groups count them: AniList's next season, past a short TV
+    in-between (six episodes or fewer after a longer season -- The Seven Deadly Sins' "Signs of Holy War",
+    four episodes between its first and second seasons)."""
+    from bankai.metadata import anilist
+
+    after = anilist._next_season(anilist_id)
+    for _ in range(3):
+        if after is None:
+            return None
+        count = anilist.episode_count(after) or 0
+        if not (0 < count <= 6 < (anilist.episode_count(anilist_id) or 0)):
+            return after
+        after = anilist._next_season(after)
+    return after
+
+
+def seasons_of(anilist_id: int, title: str) -> list[list[int]]:
+    """The library seasons a release holds, each as its entries (``season_parts``): the entry's own, and the
+    ones after it along AniList's sequels when the name names several seasons (Overlord S01-S04: four) or
+    its range runs past the entry's end ("Bye Bye, Earth 01-20": two seasons of ten)."""
+    from bankai.metadata import anilist
+
+    span = season_span(title)
+    wanted = (span[1] - span[0] + 1) if span else 1
+    last = max((int(m.group(2)) for m in _RANGE.finditer(re.sub(r"\b(?:19|20)\d\d\b", " ", title))), default=0)
+    seasons = [season_parts(anilist_id)]
+
+    def length() -> int:
+        return sum(anilist.episode_count(part) or 0 for parts in seasons for part in parts)
+
+    for _ in range(12):
+        if len(seasons) >= wanted and (span or not last or last <= length() or last > 2000):
+            break
+        after = _next_pack_season(seasons[-1][-1])
+        if after is None:
+            break
+        seasons.append(season_parts(after))
+    return seasons
+
+
+async def fetch_seasons(rows: list[dict[str, Any]]) -> None:
+    """AniList's facts (episode counts, sequels) for every season the releases may hold, fetched where not
+    kept: an anime not in the library has none kept, and its pack's later seasons were not followed."""
+    from bankai.metadata import anilist
+
+    asked: set[int] = set()
+    for _ in range(12):
+        wanted = {part for row in rows for part in entries_of(row)} - asked
+        # The entries a walk would go to next: their sequels.
+        wanted |= {other for aid in wanted for other, link, _form in anilist.relations(aid) if link == "SEQUEL"} - asked
+        if not wanted:
+            return
+        asked |= wanted
+        try:
+            await anilist.ensure(sorted(wanted), refresh=False, max_batches=4)
+        except Exception as exc:  # noqa: BLE001 -- counted from what is kept
+            log.info("AniList not asked about German releases' seasons: %r", exc)
+            return
+
+
+def entries_of(row: dict[str, Any]) -> list[int]:
+    """Every AniList entry a release may hold episodes of: its seasons' entries."""
+    if not row.get("anilist_id"):
+        return []
+    return [part for season in seasons_of(int(row["anilist_id"]), row["title"]) for part in season]
+
+
 def covered(title: str, anilist_id: int, episode: int | None) -> list[Pair] | None:
     """The episodes a release holds, as (entry, episode): its one episode; else a batch -- of the whole
     season, the entry and its later parts numbered on ("Re:ZERO S02", 25 episodes over two entries),
@@ -471,17 +571,21 @@ def covered(title: str, anilist_id: int, episode: int | None) -> list[Pair] | No
     episode count is not known."""
     from bankai.metadata import anilist
 
+    episode = release_episode(title, episode)
     if episode is not None:
         return [(int(anilist_id), int(episode))]
-    parts = [int(anilist_id)] if _NAMES_PART.search(title) else season_parts(anilist_id)
+    seasons = seasons_of(anilist_id, title)
+    if len(seasons) == 1 and _NAMES_PART.search(title):
+        seasons = [[int(anilist_id)]]
     sequence: list[Pair] = []
-    for part in parts:
-        count = anilist.episode_count(part)
-        if not count:
-            if part == int(anilist_id):
-                return None
-            break
-        sequence += [(part, number) for number in range(1, count + 1)]
+    for parts in seasons:
+        for part in parts:
+            count = anilist.episode_count(part)
+            if not count:
+                if part == int(anilist_id):
+                    return None
+                break
+            sequence += [(part, number) for number in range(1, count + 1)]
     for match in _RANGE.finditer(re.sub(r"\b(?:19|20)\d\d\b", " ", title)):
         first, last = int(match.group(1)), int(match.group(2))
         if 1 <= first <= last <= len(sequence) + 1 and last - first < 2000:
@@ -491,7 +595,41 @@ def covered(title: str, anilist_id: int, episode: int | None) -> list[Pair] | No
 
 def is_batch(title: str, episode: int | None) -> bool:
     """More than one episode: a season's pack or a range ("01-12"), not a single episode."""
-    return episode is None
+    return release_episode(title, episode) is None
+
+
+def assignments(files: list[dict[str, Any]], row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Which episode each of a pack's video files is, as the Replace dialog's picks ({file, anilist_id,
+    anilist_episode}): "S03E05" by its season and episode over the pack's seasons, a bare number over the
+    whole run ("Overlord 01-52"). Files that say neither, or a season the pack does not hold, are left out."""
+    from bankai.metadata import anilist
+    from bankai.processor.anime import episode_number, season_episode
+
+    aid = int(row["anilist_id"])
+    seasons = seasons_of(aid, row["title"])
+    first_season = (season_span(row["title"]) or (1, 1))[0]
+    runs = [[(part, n) for part in parts for n in range(1, (anilist.episode_count(part) or 0) + 1)] for parts in seasons]
+    whole = [pair for run in runs for pair in run]
+    picks: list[dict[str, Any]] = []
+    taken: set[Pair] = set()
+    for file in files:
+        path = str(file["path"])
+        if Path(path).suffix.casefold() not in {".mkv", ".mp4", ".avi", ".m4v", ".ts", ".webm"}:
+            continue
+        pair: Pair | None = None
+        marked = season_episode(Path(path).name)
+        if marked is not None and len(runs) > 1:
+            index = marked[0] - first_season
+            if 0 <= index < len(runs) and 1 <= marked[1] <= len(runs[index]):
+                pair = runs[index][marked[1] - 1]
+        else:
+            number = marked[1] if marked else episode_number(Path(path).name)
+            if number is not None and 1 <= number <= len(whole):
+                pair = whole[number - 1]
+        if pair is not None and pair not in taken:
+            taken.add(pair)
+            picks.append({"file": path, "anilist_id": pair[0], "anilist_episode": pair[1]})
+    return picks
 
 
 def _plan(row: dict[str, Any], held: dict[int, dict[int, dict[str, Any]]], anilist_id: int) -> dict[str, Any]:
@@ -502,14 +640,16 @@ def _plan(row: dict[str, Any], held: dict[int, dict[int, dict[str, Any]]], anili
         # A batch of an entry whose count AniList does not give: everything it may hold.
         have = held.get(anilist_id, {})
         replaces = [(anilist_id, number) for number, facts in sorted(have.items()) if facts["german"] is False]
-        return {"episodes": None, "replaces": replaces, "adds": None, "german_already": [], "batch": True}
+        return {"episodes": None, "replaces": replaces, "adds": None, "german_already": [], "batch": True, "seasons": None}
 
     def facts(pair: Pair) -> dict[str, Any] | None:
         return held.get(pair[0], {}).get(pair[1])
 
     return {
         # Where in the season it runs, as the release numbers it (1-25 over Re:Zero's two entries).
-        "episodes": _span(episodes, anilist_id) if episodes else None,
+        "episodes": _span(episodes, anilist_id, row["title"]) if episodes else None,
+        # A pack of several seasons, as its name numbers them: [first, last].
+        "seasons": list(span) if (span := season_span(row["title"])) else None,
         "replaces": [pair for pair in episodes if (found := facts(pair)) and found["german"] is False],
         "adds": [pair for pair in episodes if facts(pair) is None],
         "german_already": [pair for pair in episodes if (found := facts(pair)) and found["german"]],
@@ -517,12 +657,13 @@ def _plan(row: dict[str, Any], held: dict[int, dict[int, dict[str, Any]]], anili
     }
 
 
-def _span(episodes: list[Pair], anilist_id: int) -> list[int]:
-    """The first and last episode of a run, numbered on through the season's parts from the entry."""
+def _span(episodes: list[Pair], anilist_id: int, title: str = "") -> list[int]:
+    """The first and last episode of a run, numbered on through the season's parts from the entry (and
+    through the seasons after it, for a pack of several: Overlord 01-52)."""
     from bankai.metadata import anilist
 
     offsets, total = {}, 0
-    for part in season_parts(anilist_id):
+    for part in (part for parts in seasons_of(anilist_id, title) for part in parts):
         offsets[part] = total
         total += anilist.episode_count(part) or 0
     numbered = [offsets.get(part, 0) + number for part, number in episodes]
@@ -541,7 +682,7 @@ def review() -> dict[str, Any]:
         row for row in data["releases"].values()
         if row.get("status") in {"review", "queued"} and not (row["status"] == "review" and plain_name(row["title"]) in gone)
     ]
-    aids = sorted({part for row in waiting if row.get("anilist_id") for part in season_parts(int(row["anilist_id"]))})
+    aids = sorted({part for row in waiting for part in entries_of(row)})
     try:
         held = library_german(aids)
     except Exception:  # noqa: BLE001 -- the library not reachable: shown without it

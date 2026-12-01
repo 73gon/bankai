@@ -483,6 +483,8 @@ export interface AnimeGermanRelease {
   replaces?: Array<[number, number]>;
   adds?: Array<[number, number]> | null;
   german_already?: Array<[number, number]>;
+  /** A pack of several seasons, as its name numbers them (Overlord S01-S04: [1, 4]). */
+  seasons?: [number, number] | null;
   /** A batch (a season's pack, a range) rather than a single episode. */
   batch?: boolean;
 }

@@ -818,6 +818,16 @@ Replace the picks go as `assignments` ({file: its path in the torrent, anilist_i
 and each is filed as picked (`processor.anime.picked_episode`, by the path's last parts), whatever its name says. One
 episode picked twice is refused. Movies & Shows keeps the read-only table.
 
+German dubs, packs of several seasons (Dec 1 2026): a name naming seasons ("S01+S02+S03+S04", "S01-S04", "Season
+1-2": `season_span`) holds them all, each season's entries (`seasons_of`, AniList's sequels from the matched entry,
+past a short TV in-between of six episodes or fewer after a longer season -- The Seven Deadly Sins' Signs of Holy War);
+a range past the entry's end runs on into the next season ("Bye Bye, Earth 01-20"); a range read as its first episode by
+the matcher ("01-12" -> 1) is a pack (`release_episode`). Their AniList facts are fetched where not kept
+(`fetch_seasons`, each pass and before a download). Download of a multi-season pack with nothing to replace reads the
+torrent's file list and files each file as its episode (`assignments`: SxxEyy over the pack's seasons, a bare number over
+the whole run) through `erai.replace_from_magnet(assignments=…)` -- one entry's download filed only the first season.
+Before: Overlord's four seasons counted 13 episodes.
+
 **Dialogs take 80% of the window** (Nov 28 2026, the user's word; `index.css`): every `dialog-content` at least 80vw x
 80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
 the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it

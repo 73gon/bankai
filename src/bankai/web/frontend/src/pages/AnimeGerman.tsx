@@ -348,7 +348,9 @@ function TitleCard({
 function span(release: AnimeGermanRelease): string | null {
   if (release.episodes) {
     const [first, last] = release.episodes;
-    return first === last ? `Episode ${first}` : `Episodes ${first}–${last}`;
+    const episodes = first === last ? `Episode ${first}` : `Episodes ${first}–${last}`;
+    // A pack of several seasons (Overlord S01–S04): its seasons first.
+    return release.seasons ? `Seasons ${release.seasons[0]}–${release.seasons[1]} · ${episodes}` : episodes;
   }
   return release.episode != null ? `Episode ${release.episode}` : null;
 }

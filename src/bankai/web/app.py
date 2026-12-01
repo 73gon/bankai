@@ -2009,7 +2009,8 @@ def create_app() -> Any:
         if not row.get("anilist_id"):
             raise HTTPException(status_code=422, detail="link the release to its anime first")
         aid = int(row["anilist_id"])
-        held = await asyncio.to_thread(anime_german.library_german, anime_german.season_parts(aid))
+        await anime_german.fetch_seasons([row])
+        held = await asyncio.to_thread(anime_german.library_german, anime_german.entries_of(row))
         plan = anime_german._plan(row, held, aid)
         magnet, _info_hash = await _german_magnet(row)
         return {
@@ -2045,9 +2046,34 @@ def create_app() -> Any:
         entry = await anilist.anime(aid)
         if entry is None:
             raise HTTPException(status_code=422, detail="AniList has no such anime")
-        held = await asyncio.to_thread(anime_german.library_german, anime_german.season_parts(aid))
+        await anime_german.fetch_seasons([row])
+        held = await asyncio.to_thread(anime_german.library_german, anime_german.entries_of(row))
         plan = anime_german._plan(row, held, aid)
         magnet, info_hash = await _german_magnet(row)
+        if plan.get("seasons") and not plan["replaces"]:
+            # A pack of several seasons (Overlord S01-S04): each file filed as the episode it is, read from
+            # the torrent's own list -- as one entry's download, every season after the first would wait in
+            # Files to match.
+            from bankai.web import magnet_preview
+
+            meta = await magnet_preview.metadata(magnet, wait=45)
+            if meta is None:
+                raise HTTPException(status_code=503, detail="the torrent's swarm has not answered yet: try Download again in a minute")
+            german_already = {tuple(pair) for pair in plan["german_already"]}
+            picks = [
+                pick for pick in anime_german.assignments(magnet_preview.files_of(meta), row)
+                if (pick["anilist_id"], pick["anilist_episode"]) not in german_already
+            ]
+            if not picks:
+                raise HTTPException(status_code=409, detail="none of the torrent's files could be told apart as an episode it should bring")
+            try:
+                result = await erai_mod.replace_from_magnet([], magnet, assignments=picks)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            await asyncio.to_thread(anime_german.mark_queued, ident, None)
+            return {**result, "episodes": len(picks), "library": "anime"}
         if plan["replaces"]:
             paths = [path for part, number in plan["replaces"] for path in held[part][number]["paths"]]
             fills = await _german_fills(aid, plan["adds"] or [])
@@ -2068,7 +2094,8 @@ def create_app() -> Any:
             magnet_uri=magnet,
             info_hash=info_hash,
             kind="movie" if anilist.kind(aid) == "MOVIE" else "show",
-            episode=row.get("episode"),
+            # A pack's name read as its first episode ("01-12") is a pack.
+            episode=anime_german.release_episode(row["title"], row.get("episode")),
             publish=True,
             film_home=req.film_home if req else None,
         )
