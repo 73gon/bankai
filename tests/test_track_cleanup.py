@@ -489,3 +489,20 @@ def test_tracks_queued_by_hand_end_a_failed_files_wait(library, monkeypatch):
     tracks.remove_tracks([{"path": str(path), "kind": "subtitles", "position": 2}])
 
     assert [row[0] for row in tracks.candidates("movies")] == [str(path)]
+
+
+def test_an_unreadable_subtitle_track_is_queued_for_removal(monkeypatch) -> None:
+    """Crunchyroll's WebVTT captions: no codec for ffprobe, so Jellyfin's subtitles after it point one off."""
+    from bankai.web import track_cleanup
+
+    entry = {"tracks": [
+        {"kind": "audio", "codec": "aac"},
+        {"kind": "subtitles", "codec": "ass", "lang": "eng"},
+        {"kind": "subtitles", "codec": None, "lang": "eng"},
+        {"kind": "subtitles", "codec": "ass", "lang": "ger"},
+    ]}
+    assert track_cleanup.unreadable_subtitles(entry) == [2]
+    asked: list = []
+    monkeypatch.setattr(track_cleanup, "remove_tracks", lambda items: asked.extend(items) or {"queued": len(items)})
+    assert track_cleanup.queue_unreadable({"/a.mkv": entry, "/b.mkv": {"tracks": []}}) == 1
+    assert asked == [{"path": "/a.mkv", "kind": "subtitles", "position": 2}]

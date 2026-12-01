@@ -408,7 +408,34 @@ def read_tracks(*, limit: int = READ_BATCH) -> dict[str, int]:
         inventory.update(read)
         if read or gone:
             _save_inventory(inventory)
+    queue_unreadable(read)
     return {"read": len(read), "remaining": max(0, len(todo) - len(read)), "files": len(listed)}
+
+
+def unreadable_subtitles(entry: dict) -> list[int]:
+    """The places (1-based, among the file's subtitles) of subtitle tracks ffprobe reads no codec of: Crunchyroll's
+    WebVTT captions as mkvmerge v82 writes them (``S_TEXT/WEBVTT``). Jellyfin leaves them out of its list -- every
+    subtitle after them then points one track off, German at the captions -- and its one-pass extraction of a
+    file's subtitles fails on them, leaving the rest empty (Re:Zero S02, Dec 2026)."""
+    subtitles = [track for track in entry.get("tracks") or [] if track.get("kind") == "subtitles"]
+    return [index for index, track in enumerate(subtitles, 1) if not track.get("codec")]
+
+
+def queue_unreadable(entries: dict[str, dict]) -> int:
+    """Subtitle tracks no player here can read are taken out, as if removed by hand (Tracks), in every library."""
+    items = [
+        {"path": path, "kind": "subtitles", "position": position}
+        for path, entry in entries.items()
+        if not entry.get("unreadable")
+        for position in unreadable_subtitles(entry)
+    ]
+    if not items:
+        return 0
+    try:
+        return remove_tracks(items)["queued"]
+    except ValueError as exc:
+        log.warning("unreadable subtitle tracks not queued: %s", exc)
+        return 0
 
 
 def note(path: Path, scope: str) -> None:
@@ -422,6 +449,7 @@ def note(path: Path, scope: str) -> None:
         inventory = dict(load_inventory())
         inventory[str(path)] = entry
         _save_inventory(inventory)
+    queue_unreadable({str(path): entry})
 
 
 # -- what the rules change ------------------------------------------------------
