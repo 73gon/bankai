@@ -1,0 +1,101 @@
+# Movies & Shows: torrents, review, followed shows
+
+_Moved verbatim from AGENTS.md (Dec 2026); section numbers are the old ones._
+
+## 15e. Torrents (Movies & Shows)
+
+Page `/mas/torrents`: "From magnet or .torrent" takes a release one has (`POST /api/direct/magnet`: the magnet, or a dropped file's, made a search row, `direct.from_magnet`) on to the same download dialog. Any release Prowlarr finds (Movies or TV categories; quality, title has / lacks,
+minimum seeders -- Prowlarr gives no descriptions to filter on), downloaded **as it is** into a library
+root picked per download (`web/direct.py` `targets()`: every Movies and Shows root, "English" when the
+folder ends in `_en`; the anime roots are left out -- anime is filed by AniList from the Anime page).
+No dub, sync or review. Job `direct-download` (`processor/direct.py`): its own lane, no pipeline slot
+(`jobs._is_direct_job`), and its own qBittorrent category `bankai-direct` -- under `bankai` the anime automation,
+while off, paused it with the rest of its backlog. A movie is its largest video that is no sample (`matcher.is_sample`: "-sample" ending or opening the name, a
+`Sample` folder) -- a scene release packs the film in RARs beside its sample, and the sample was filed as The
+Mandalorian and Grogu, one minute long (Nov 2026); such a release is rejected and removed (no unrar here) --
+`<root>/<Title (Year)>/<Title (Year)>.ext`; a
+show's files go by their SxxEyy into `<show>/Season NN/<show> - SxxEyy.ext` -- the root's own folder
+for the show when it has one (matched with or without its year), flat when that folder is flat. A file
+already there is never replaced. No stall limit (Nov 2026, the user's word): a seederless or slow download waits as long as it takes --
+after an hour without progress it was failed, its torrent and what it had fetched deleted (The Breadwinner at 11.8%).
+A release whose own link fails (Prowlarr answers 429 to every grab from an indexer it has disabled; 1337x, its site
+down, gives no info hash) is taken from another indexer listing the same name (`direct._elsewhere`: letters and
+digits compared, most seeders): before, such jobs failed in their first second however often run again (Nov 2026).
+**Retry takes up what the failed attempt downloaded** (Nov 19 2026): a direct download records its torrent on the job (`BgJob.torrent_hash`); Retry hands it on as `--info-hash` while qBittorrent still has it, and `download_direct` takes a torrent qBittorrent already holds without fetching the release's link (Animals: the retry's 1337x link answered 429 beside the first attempt's finished download). The sweep keeps a failed queued job's torrent a week (`RETRY_KEEP_SECONDS`), not 2 h. A retried attempt is archived to `jobs_archive`, not deleted, and its log shows above the new one's (`BgJob.retry_of`, `bgjobs.tail`). Error texts leave out the link (`_plain`, Prowlarr's carry its API key), and `reasons.classify_reason` reads no
+links: the base64 of one held "vOe" and a 429 showed as "Stream extraction failed". Search rows keep their links server-side (`direct.found`): Prowlarr's
+download links carry its API key.
+
+**A match renames** (Nov 28 2026, `web/mas_rename.py`): matching a Movies & Shows title by hand (`POST
+/api/mas/library/match`) used to change only what bankai showed; the folder and files kept their names (Jellyfin reads
+the folder; new downloads looked for the show's folder by name). Now every folder of the title, in each root, takes the
+name a download would get (the title's proper `Title (Year)`, or another folder of the title already there, which it
+joins), and every video its download name (`direct.placements`, given the folder: a film's main file `Title
+(Year).ext`, an episode `Season NN/Show - SxxEyy.ext` -- or beside the others in a flat show folder), subtitles, NFO
+and thumbnail with it (`anime_layout._companions`). A folder is renamed whole (extras, artwork come along) when its
+new name is free -- on NTFS a change of case alone goes through a name of its own --, else its videos move in one by
+one. Never over a file; a title the library worker is rewriting is refused. Journaled (`mas_rename_moves/*.jsonl`);
+the toast's Undo (`POST /api/mas/library/rename/undo`) puts the last run back. The match moves to the new folder
+name; encodes and the track inventory follow; Jellyfin is told. Undoing a match renames nothing. A film without a
+year is `Title.ext` now, downloads too (was "Title (unknown)").
+
+## 15e2. Review (German-dubbed films and shows)
+
+Page `/mas/review` (sidebar Movies & Shows -> Review, count `mas_review`), `web/mas_releases.py`, pass `mas_review`
+(30 min; "Look now" on the page): Prowlarr is asked for "German DL" and "German" in the Movies and TV categories;
+a release is kept when its tags -- after the year, else after the title its name gives -- say German audio
+(`pipeline.german_audio_named`; "The Good German (2006)" is a title, "German Subbed" no audio), it has a seeder,
+it is 1080p or more (`sharp`: a name naming no resolution -- DVDRip, XviD -- is SD and goes too; Nov 2026),
+and it is no anime show (TMDB's Animation from Japan, `anime_show`, kept in the match as `anime`: scene names --
+"Cowboy Bebop S01 German Dubbed DL" -- carry no anime marks; anime films stay),
+and it is no anime (a bracketed group or an anime streaming site, and a name AniList knows -- the anime
+automation's). Each is matched to TMDB by the title and year its name gives (`_match`: TMDB's names, the German
+one too, compared without umlauts; a name with its German subtitle -- "Bridget Jones Verrueckt nach ihm" -- by
+its first words and the year), the match kept per name in `mas_releases.json` (`matches`). A film the library
+has in German is left out; a show's season says how many of its episodes the library has. Nothing downloads on
+its own: Download (`POST /api/mas/review/{id}/download`) is a `direct-download` "by language" (each file by its
+own audio into the German or English folder), named as TMDB names the title; Remove (`/discard`) offers it no
+more; an unmatched release is linked by hand (`/link`, TMDB search; the name is matched so from then on),
+downloaded as its name reads, or removed. Waiting releases the indexers stop listing go after 30 days. One row per torrent: its info hash, else its name
+and size (`_same`) -- not its link: LimeTorrents' carries a new token every search, and each pass added the same
+release again (one film 24 times, 1,265 rows for 386 releases); rows of one name and size are folded into one on
+read (`_fold`, a decision kept over a waiting copy). A card shows its best-seeded four releases, the rest behind
+"Show N more". "WEB-DL" is no "German DL" (`german_audio_named`): "... AMZN WEB-DL ... German Sub" passed. The
+review leaves out what is no longer to decide: downloaded releases (the queue's) and whatever the library has in
+German by now -- a film, an episode, or a season whole by TMDB's episode count (`matches[...]["seasons"]`) --
+read from the library's held tree (`_library`, `library_walk`), never the disk: the page must not wait on G:.
+A card's "Wrong title?" and a row's link icon link releases to another TMDB title (`/link`, as for unmatched). First
+pass (Nov 10 2026): 547 German releases looked at, 221 titles and 62 unmatched for review.
+
+**Uploaders followed** (Nov 2026, `web/uploaders.py`; Review -> Uploaders): QxR on kickasstorrents uploads German
+dual-audio encodes whose names say only "English" or nothing, and Prowlarr gives no description or uploader. A followed
+uploader's listing (`/user/<name>/<page>/`, 20 a page; kickasstorrents.to answers without Cloudflare) is read: the
+newest page every pass, then back through the older ones until the first upload; each upload's page once, for its
+magnet, size, seeders and the description's MediaInfo (`Audio #n: German / ...`). Those with a German audio track go into
+the review (`german_candidates` -> `mas_releases.discover`, `german_audio`). A German word in the name is not enough:
+QxR's "English + German" UHD releases carry German audio description as a separate `.ac3` among the extras, the MKV
+English alone. Pass `uploaders` (15 min, at most 60 pages, one every 2 s; ~4,000 QxR uploads read back in about a
+day), German finds' seeders read again after 3 days. The Pirate Bay too (Freddy1714's "MULTi" releases): apibay's `q.php?q=user:<name>` lists an uploader's newest 50 (no older, so following catches what comes from then on; `user:` finds nothing for re-uploaders like QxR's EXTRG), `t.php?id=` gives the description -- behind Cloudflare it answered 429 for days, so one is read every 30 s, 10 a pass, and on a 429 none for 6 h, doubling to a day (`blocked_until`, shown in the dialog). A description's MediaInfo is read in either form: kickass's short lines and the full text's `Audio #2` section with `Language : German` (subtitle sections do not count). Store `mas_uploaders.json`; `/api/mas/uploaders` (GET, POST,
+DELETE `/{site}/{name}`).
+
+## 15f. Followed shows (English, from torrents)
+
+Search → a show → **Torrent** tab → Follow (`web/mas_follow.py`, store `mas_follow.json`): every aired
+episode TMDB lists is downloaded, no review. The dialog shows seasons, what the library has and an estimate
+(median per-episode size of the indexers' releases at the chosen quality, else running time). Pass
+`mas_follow` (10 min, 3 Prowlarr searches a pass, at most 6 follow downloads at once, 20 GiB reserve): a season
+mostly missing → its pack, else single episodes (a pack search that found nothing turns into episode searches);
+retried after 12 h; a season held only in English is searched with "German" every 3 days. Picking: right show
+(`same_title`, "The Office US" counts), right season, no multi-season packs, German first, then quality (never
+above the one chosen), then seeders; releases that failed before are skipped. Jobs are `direct-download` with
+`--root-german/--root-english --follow <tmdb> --episodes S01E01,…`: each file goes by its **own audio**
+(ffprobe; release name only if unreadable) into the German or English folder, an English file never beside a
+German or English copy, a German one replaces the English-only copy (`direct.remove_with_sidecars`). Library
+page: followed shows get cards even with nothing on disk; their drawer (`FollowedShowView`) lists every
+episode German / English / Downloading / Missing / Not aired, with Search per episode or season (a Prowlarr
+picker, filed the same way) and Look now. An English episode's subtitles count when they are a file beside
+it (`<stem>.srt`, `.en.srt`, a `Subs` folder: `direct.english_subtitle_file`), in the drawer and on the library's
+episode bar alike: the bar read only the file's own tracks and called Dexter S03-S05 "without English subtitles"
+(Nov 2026). The bar reads the names from the held tree (`library_walk` keeps subtitle names beside the videos,
+`lister`), no disk read per file. Films: the Torrent tab lists releases best first, Download files by
+language the same way. TMDB numbering is used; a show the release groups number differently shows episodes
+missing that are on disk under another number.
