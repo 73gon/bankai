@@ -263,6 +263,13 @@ Architecture notes for the code itself:
   index `erai_site.json`): an unchanged save used to make every reader parse megabytes again. Keep new stores so.
   Never hand work that takes `erai._STATE_LOCK` to a thread while the event loop's thread holds it (an RLock,
   re-entrant per thread): it deadlocks -- the reconciler holds it through its pass.
+- Speed rules from the Dec 2026 rounds (measured page by page): an HTTP client is made once and shared (a new
+  httpx client is a new TLS setup -- Discover made one per film shown, seconds of CPU a page); outside listings
+  (nyaa, nekobt, a show's streaming-site episodes) are kept 90 s (`_kept_listing`); a pass that works per show
+  must not re-read a state file per show (`anime_missing.available` is kept per state and file); a long list of
+  cards renders its first ones at once and the rest just after (`lib/progressive.ts`, `useProgressive`); icons
+  and the component library are one build file each (`vite.config.ts` `manualChunks`); per-job rows parsed from
+  logs are kept on disk (`job_rows.json`); after a restart the Dashboard's snapshots are built first.
 - Manga folder caches survive restarts (`manga_folder_stats.json`, `manga_contents_folders.json`): a folder unchanged
   since its archives were checked is trusted without a stat per book; `manga_library.forget` drops a folder bankai
   changed.
