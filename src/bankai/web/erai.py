@@ -38,6 +38,7 @@ from bankai.logging import get_logger
 from bankai.metadata import anilist
 from bankai.web import anime as anime_mod
 from bankai.web import anime_collections, anime_files, erai_site, erai_subs, updates
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 _NYAA_BASE = "https://nyaa.si"
@@ -96,7 +97,7 @@ def _lock_file() -> Any:
 
 
 _STATE_LOCK = _StateLock()
-_CYCLE_LOCK = asyncio.Lock()
+_CYCLE_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 _STOP = asyncio.Event()
 _GIB = 1024**3
 _ADMISSION: ContextVar[dict | None] = ContextVar("erai_admission", default=None)
@@ -4942,8 +4943,9 @@ async def _reconcile_releases() -> dict[str, int]:
                     # release it has already recorded, and a publishing job is
                     # only spawned once the download is complete. The record
                     # carries the magnet, so the reconciler re-adds it itself.
-                    # In a thread: it looks at library files on G:, where one stat can take a minute.
-                    if await asyncio.to_thread(_episode_already_published, state, release, published):
+                    # Not in a thread: the reconcile holds the state lock here (an RLock, re-entrant only for its
+                    # own thread), which reading the file index takes too -- moved into a thread, it deadlocked.
+                    if _episode_already_published(state, release, published):
                         # Published before the reconciler existed. Re-downloading
                         # would spend the same scarce disk twice on a file that
                         # is already sitting in the library.
