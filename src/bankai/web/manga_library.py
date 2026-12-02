@@ -268,8 +268,48 @@ async def _search(kind: str, name: str) -> int | None:
 
 
 # A folder's books by its mtime: listing a folder over 9p costs a tenth of a
-# second, telling whether it changed a millisecond.
+# second, telling whether it changed a millisecond. Kept on disk too (``flush_stats``): held in memory alone,
+# every restart stat'ed each of the library's 12,000 books again -- the library page's first answer after a
+# deploy took two minutes (Dec 2026).
 _STATS: dict[str, tuple[int, dict[str, Any]]] = {}
+_STATS_FROM: list[Any] = [None, False]  # [the store read into _STATS, changed since written]
+
+
+def _stats_store() -> Path:
+    return bgjobs.jobs_root().parent / "manga_folder_stats.json"
+
+
+def _stats_cache() -> dict[str, tuple[int, dict[str, Any]]]:
+    path = _stats_store()
+    if _STATS_FROM[0] != path:
+        _STATS.clear()
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        for folder, (stamp, found) in (raw.items() if isinstance(raw, dict) else []):
+            _STATS[folder] = (int(stamp), {**found, "volumes": set(found.get("volumes") or []), "chapters": set(found.get("chapters") or [])})
+        _STATS_FROM[:] = [path, False]
+    return _STATS
+
+
+def flush_stats() -> None:
+    """Write the folders' books to disk if they changed since (``manga_views.library`` calls it once a build)."""
+    if not _STATS_FROM[1]:
+        return
+    path = _stats_store()
+    rows = {
+        folder: [stamp, {**found, "volumes": sorted(found["volumes"]), "chapters": sorted(found["chapters"])}]
+        for folder, (stamp, found) in list(_stats_cache().items())
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(path)
+        _STATS_FROM[1] = False
+    except OSError as exc:
+        log.warning("manga folder stats not kept: %s", exc)
 
 
 def stats(anilist_id: int) -> dict[str, Any]:
@@ -280,7 +320,7 @@ def stats(anilist_id: int) -> dict[str, Any]:
         return empty
     try:
         stamp = folder.stat().st_mtime_ns
-        kept = _STATS.get(str(folder))
+        kept = _stats_cache().get(str(folder))
         if kept is not None and kept[0] == stamp:
             return {**kept[1], "volumes": set(kept[1]["volumes"]), "chapters": set(kept[1]["chapters"])}
         # One stat a file: on the 9p mount each costs ~2 ms.
@@ -294,7 +334,8 @@ def stats(anilist_id: int) -> dict[str, Any]:
         number = manga_names.file_number(entry.name)
         if number:
             found["volumes" if number[0] == "volume" else "chapters"].add(number[1])
-    _STATS[str(folder)] = (stamp, found)
+    _stats_cache()[str(folder)] = (stamp, found)
+    _STATS_FROM[1] = True
     return {**found, "volumes": set(found["volumes"]), "chapters": set(found["chapters"])}
 
 
@@ -302,7 +343,8 @@ def forget(folder: Path) -> None:
     """A folder bankai just changed: its books read again next time (``stats``, ``manga_contents.holdings``)."""
     from bankai.web import manga_contents
 
-    _STATS.pop(str(folder), None)
+    if _stats_cache().pop(str(folder), None) is not None:
+        _STATS_FROM[1] = True  # gone from the file too at the next flush
     manga_contents.forget(folder)
 
 

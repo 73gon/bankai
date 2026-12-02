@@ -138,14 +138,29 @@ def chapters(paths: list[Path], *, budget: int | None = None) -> dict[str, list[
     read_now = 0
     with _LOCK:
         cache = _load()
+        checked = _folders()
+        # A folder unchanged since every archive in it was checked: its archives are trusted without a stat each
+        # (12,000 of them at ~3.5 ms over 9p made the library's first build after a restart take two minutes).
+        folder_stamp: dict[str, int | None] = {}
+        for parent in {str(path.parent) for path in paths}:
+            try:
+                folder_stamp[parent] = os.stat(parent).st_mtime_ns
+            except OSError:
+                folder_stamp[parent] = None
+        unverified: set[str] = set()
         for path in paths:
             if path.suffix.lower() not in (".cbz", ".zip"):
                 continue
+            parent = str(path.parent)
+            kept = cache.get(str(path))
+            if kept and folder_stamp[parent] is not None and checked.get(parent) == folder_stamp[parent]:
+                result[str(path)] = [(float(chapter), volume) for chapter, volume in kept[2]]
+                continue
+            unverified.add(parent)
             try:
                 stat = path.stat()
             except OSError:
                 continue
-            kept = cache.get(str(path))
             if kept and kept[0] == stat.st_size and kept[1] == stat.st_mtime_ns:
                 result[str(path)] = [(float(chapter), volume) for chapter, volume in kept[2]]
                 continue
@@ -155,9 +170,44 @@ def chapters(paths: list[Path], *, budget: int | None = None) -> dict[str, list[
             read_now += 1
             cache[str(path)] = [stat.st_size, stat.st_mtime_ns, pairs]
             result[str(path)] = pairs
+        # A folder whose every archive is in the result now: trusted while its time stays.
+        newly = 0
+        for parent in unverified:
+            mine = [path for path in paths if str(path.parent) == parent and path.suffix.lower() in (".cbz", ".zip")]
+            if folder_stamp[parent] is not None and all(str(path) in result for path in mine):
+                checked[parent] = folder_stamp[parent]
+                newly += 1
         if read_now:
             _save()
+        if newly:
+            _save_folders()
     return result
+
+
+_FOLDERS: list[Any] = [None, {}]  # [the store read, folder -> mtime at which its archives were checked]
+
+
+def _folders_store() -> Path:
+    return _store().with_name("manga_contents_folders.json")
+
+
+def _folders() -> dict[str, int]:
+    path = _folders_store()
+    if _FOLDERS[0] != path:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        _FOLDERS[:] = [path, {str(key): int(value) for key, value in raw.items()} if isinstance(raw, dict) else {}]
+    return _FOLDERS[1]
+
+
+def _save_folders() -> None:
+    path = _folders_store()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(_folders(), separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -210,6 +260,10 @@ def forget(folder: Path) -> None:
     the chapter files it replaced gone within one tick of the clock leave the folder's time as it was."""
     for key in [key for key in _HOLDINGS if key[0] == str(folder)]:
         _HOLDINGS.pop(key, None)
+    # Its archives checked one by one again, whatever the folder's time says.
+    with _LOCK:
+        if _folders().pop(str(folder), None) is not None:
+            _save_folders()
 
 
 def holdings(folder: Path | None, *, complete: bool, whole_series: int) -> Holdings:

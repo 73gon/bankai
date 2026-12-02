@@ -411,13 +411,16 @@ def library() -> dict[str, Any]:
     waiting = _waiting()
     reaches = releases_mod.reaches()
     cards = {"followed": followed, "links": links, "on_disk": on_disk, "waiting": waiting, "reaches": reaches}
-    return {
+    answer = {
         "series": [_card(aid, **cards) for aid in on_disk],
         "followed": [_card(aid, **cards) for aid in followed if aid not in on_disk],
         "collections": collections(),
         "unmatched": manga_library.unmatched(),
         "downloads": downloads,
     }
+    # The folders' books read this build, kept for the next process (a restart read them all again).
+    manga_library.flush_stats()
+    return answer
 
 
 def collections() -> list[dict[str, Any]]:
