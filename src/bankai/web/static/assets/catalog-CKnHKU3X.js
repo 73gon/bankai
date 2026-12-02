@@ -1,0 +1,1 @@
+const e=[10,25,50,100],t="bankai:catalog-page-size";function o(){try{const a=Number(localStorage.getItem(t));if(e.includes(a))return a}catch{}return 50}function c(a){try{localStorage.setItem(t,String(a))}catch{}}export{e as C,o as l,c as s};

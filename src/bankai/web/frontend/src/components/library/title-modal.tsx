@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
-import { Button, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
-import AnimeLibrary from '@/pages/AnimeLibrary';
-import MasLibrary from '@/pages/MasLibrary';
-import MangaLibrary from '@/pages/MangaLibrary';
+import { Button, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, Spinner } from '@zonsh/ui';
 import { LibraryAddressContext } from '@/components/library/library-page';
+// Loaded when a modal first opens: imported directly, the three library pages rode in the main bundle.
+const AnimeLibrary = lazy(() => import('@/pages/AnimeLibrary'));
+const MasLibrary = lazy(() => import('@/pages/MasLibrary'));
+const MangaLibrary = lazy(() => import('@/pages/MangaLibrary'));
 
 /** The library page a title's address leads to ("/a/library?show=…", "/mas/library?movie=…", "/m/library?series=…"). */
-const LIBRARIES: Record<string, () => React.JSX.Element> = {
+const LIBRARIES: Record<string, React.ComponentType> = {
   '/a/library': AnimeLibrary,
   '/mas/library': MasLibrary,
   '/m/library': MangaLibrary,
@@ -53,7 +54,9 @@ export function TitleModal({ href, title, onClose }: { href: string | null; titl
         <DialogBody className='flex min-h-0 flex-col'>
           {Library && (
             <LibraryAddressContext.Provider value={override}>
-              <Library />
+              <Suspense fallback={<div className='flex min-h-40 items-center justify-center'><Spinner /></div>}>
+                <Library />
+              </Suspense>
             </LibraryAddressContext.Provider>
           )}
         </DialogBody>

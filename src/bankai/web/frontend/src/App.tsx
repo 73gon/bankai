@@ -1,4 +1,4 @@
-import { Activity, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
 import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet } from 'lucide-react';
 import { toast } from '@/lib/toast';
@@ -9,29 +9,31 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel
 import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
 import { BankaiMark } from '@/components/bankai-mark';
 import Dashboard from '@/pages/Dashboard';
-import Discover from '@/pages/Discover';
-import Search from '@/pages/Search';
-import Library from '@/pages/Library';
-import Server from '@/pages/Server';
-import MasLibrary from '@/pages/MasLibrary';
-import Torrents from '@/pages/Torrents';
-import Settings from '@/pages/Settings';
-import Anime from '@/pages/Anime';
-import AnimeQueue from '@/pages/AnimeQueue';
-import AnimeLibrary from '@/pages/AnimeLibrary';
-import AnimeSettings from '@/pages/AnimeSettings';
-import AnimeReview from '@/pages/AnimeReview';
-import Recent from '@/pages/Recent';
-import QBittorrent from '@/pages/QBittorrent';
-import Tracks from '@/pages/Tracks';
-import Encode from '@/pages/Encode';
-import Genres from '@/pages/Genres';
-import MangaLibrary from '@/pages/MangaLibrary';
-import MangaReview from '@/pages/MangaReview';
-import MasReview from '@/pages/MasReview';
-import AnimeGerman from '@/pages/AnimeGerman';
-import MangaSearch from '@/pages/MangaSearch';
-import MangaSettings from '@/pages/MangaSettings';
+// Every other page is its own chunk, loaded on its first visit: one 2 MB bundle ran every page's code on the
+// first load (Dec 2026). The Dashboard, the landing page, stays in the main bundle.
+const Discover = lazy(() => import('@/pages/Discover'));
+const Search = lazy(() => import('@/pages/Search'));
+const Library = lazy(() => import('@/pages/Library'));
+const Server = lazy(() => import('@/pages/Server'));
+const MasLibrary = lazy(() => import('@/pages/MasLibrary'));
+const Torrents = lazy(() => import('@/pages/Torrents'));
+const Settings = lazy(() => import('@/pages/Settings'));
+const Anime = lazy(() => import('@/pages/Anime'));
+const AnimeQueue = lazy(() => import('@/pages/AnimeQueue'));
+const AnimeLibrary = lazy(() => import('@/pages/AnimeLibrary'));
+const AnimeSettings = lazy(() => import('@/pages/AnimeSettings'));
+const AnimeReview = lazy(() => import('@/pages/AnimeReview'));
+const Recent = lazy(() => import('@/pages/Recent'));
+const QBittorrent = lazy(() => import('@/pages/QBittorrent'));
+const Tracks = lazy(() => import('@/pages/Tracks'));
+const Encode = lazy(() => import('@/pages/Encode'));
+const Genres = lazy(() => import('@/pages/Genres'));
+const MangaLibrary = lazy(() => import('@/pages/MangaLibrary'));
+const MangaReview = lazy(() => import('@/pages/MangaReview'));
+const MasReview = lazy(() => import('@/pages/MasReview'));
+const AnimeGerman = lazy(() => import('@/pages/AnimeGerman'));
+const MangaSearch = lazy(() => import('@/pages/MangaSearch'));
+const MangaSettings = lazy(() => import('@/pages/MangaSettings'));
 
 // Two libraries live here, so the paths say which one they mean: /mas for
 // movies and shows, /a for anime. `count` names a key of /api/sidebar/counts.
@@ -389,6 +391,14 @@ const REDIRECTS: Record<string, string> = {
   '/anime/settings': '/a/settings',
 };
 
+function PageLoading() {
+  return (
+    <div className='flex min-h-40 items-center justify-center text-muted-foreground'>
+      <Loader2 className='size-5 animate-spin' />
+    </div>
+  );
+}
+
 /**
  * One kept page. Memoised: a hidden page renders again only when its own address
  * or visibility changes -- a fresh location object for every page on every click
@@ -397,7 +407,10 @@ const REDIRECTS: Record<string, string> = {
 const KeptPage = memo(function KeptPage({ path, at, visible }: { path: string; at: Location; visible: boolean }) {
   return (
     <Activity mode={visible ? 'visible' : 'hidden'}>
-      <KeptRoutes path={path} at={at} />
+      {/* A page's chunk loading on its first visit. */}
+      <Suspense fallback={<PageLoading />}>
+        <KeptRoutes path={path} at={at} />
+      </Suspense>
     </Activity>
   );
 });
