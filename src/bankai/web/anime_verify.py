@@ -519,6 +519,41 @@ def expected(aid: int, number: int, episodes: list[dict]) -> dict | None:
     return line[index] if 0 <= index < len(line) else None
 
 
+_KEPT_EPISODES: list[Any] = [None, {}]  # [the cache file's (path, mtime_ns), its rows]
+
+
+def cached_episodes(tv: int) -> list[dict]:
+    """A TMDB show's episodes as kept (``show_episodes``), without asking TMDB: read again when the file changes."""
+    path = _episodes_path()
+    try:
+        stamp = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return []
+    if _KEPT_EPISODES[0] != stamp:
+        _KEPT_EPISODES[:] = [stamp, _read_json(path, {})]
+    row = _KEPT_EPISODES[1].get(f"tv:{tv}")
+    return list(row.get("episodes") or []) if isinstance(row, dict) else []
+
+
+def tmdb_titles(aid: int, numbers: list[int]) -> dict[int, str]:
+    """TMDB's names of an AniList entry's episodes, matched as the check matches them (``placement``)."""
+    tv = _tmdb_show(aid)
+    if tv is None:
+        return {}
+    episodes = cached_episodes(tv)
+    placed = placement(aid, episodes) if episodes else None
+    if placed is None:
+        return {}
+    line, first = placed
+    found = {}
+    for number in numbers:
+        index = first + number - 1
+        name = line[index].get("name") if 0 <= index < len(line) else None
+        if isinstance(name, str) and name.strip():
+            found[number] = name.strip()
+    return found
+
+
 def label(episode: dict) -> str:
     return f"S{episode['season']:02d}E{episode['episode']:02d}"
 

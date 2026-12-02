@@ -162,8 +162,10 @@ async def run(*, max_batches: int = 4, layout: bool = True) -> dict[str, Any]:
         near = {other for aid in wanted for other, _kind, _form in anilist.relations(aid)} - wanted
         fetched += await anilist.ensure(near, refresh=False, max_batches=2)
         # Episodes on disk the streaming sites name none of: MyAnimeList's titles, a few pages a pass.
+        # Asked again weekly while any of their episodes on disk has no title, finished or not: asked while
+        # it aired, a season MyAnimeList named nothing of then waited 90 days after it ended (41 entries, Dec 2026).
         untitled = [
-            (int(mal), anilist.finished(aid))
+            (int(mal), False)
             for aid in sorted(on_disk)
             if (mal := anilist.media(aid).get("mal_id")) and anilist.untitled(aid)
         ]

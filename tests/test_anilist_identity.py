@@ -189,3 +189,30 @@ def test_the_names_of_an_entry(table):
     assert frieren.english == "Frieren: Beyond Journey's End"
     stone = table.anime[1001]
     assert stone.name == stone.title == "Dr. Stone: Science Future"  # no English title: the romaji
+
+
+def test_a_number_alone_is_no_episode_title() -> None:
+    from bankai.metadata import anilist
+
+    for title in ("Episode 5", "Ep. 12", "Folge 3", "Épisode 7", "第5話", "#4", "", "TBA"):
+        assert anilist._placeholder(title), title
+    for title in ("The Journey's End", "Episode of Sabo", "5 Centimeters"):
+        assert not anilist._placeholder(title), title
+
+
+def test_tmdb_names_an_episode_neither_streaming_nor_myanimelist_does(monkeypatch) -> None:
+    from bankai.metadata import anilist, jikan
+    from bankai.web import anime_verify
+
+    monkeypatch.setattr(anilist, "media", lambda aid: {"streaming": {}, "airing": {}, "mal_id": 9, "status": "FINISHED"})
+    monkeypatch.setattr(anilist, "episode_count", lambda aid: 3)
+    monkeypatch.setattr(jikan, "titles", lambda mal: {1: "From MyAnimeList", 2: "Episode 2"})
+    asked: list = []
+
+    def tmdb(aid, numbers):
+        asked.append(numbers)
+        return {2: "From TMDB", 3: "Episode 3"}
+
+    monkeypatch.setattr(anime_verify, "tmdb_titles", tmdb)
+    assert [title for _n, title, _a in anilist.episodes(4242)] == ["From MyAnimeList", "From TMDB", None]
+    assert asked == [[2, 3]]  # only what the others named not

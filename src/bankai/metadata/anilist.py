@@ -549,8 +549,15 @@ def _own_numbers(numbered: dict, count: int) -> dict[int, str]:
 _PLACEHOLDER_TITLES = frozenset({"untitled", "tba", "tbd", "to be announced"})
 
 
+# "Episode 5", "Ep. 5", "Folge 5", "Épisode 5", "第5話": a number, no title -- the next source is asked.
+_NUMBER_ONLY = re.compile(r"(?:episode|ep\.?|folge|[ée]pisode|episodio|#)\s*\d+|第\s*\d+\s*[話话集]", re.I)
+
+
 def _placeholder(title: object) -> bool:
-    return not isinstance(title, str) or title.strip().casefold() in _PLACEHOLDER_TITLES
+    if not isinstance(title, str):
+        return True
+    text = title.strip()
+    return not text or text.casefold() in _PLACEHOLDER_TITLES or bool(_NUMBER_ONLY.fullmatch(text))
 
 
 _SHARED_STREAMING: tuple[int, dict[int, int]] | None = None
@@ -605,13 +612,25 @@ def episodes(anilist_id: object) -> list[tuple[int, str | None, str | None]]:
     # it is taken as it is: an airing show's runs ahead of AniList's count (One
     # Piece, 1180 against 1168), which _own_numbers would read as another
     # entry's list and drop whole.
-    mal = jikan.titles(kept["mal_id"]) if kept.get("mal_id") else {}
+    mal = {
+        number: title
+        for number, title in (jikan.titles(kept["mal_id"]) if kept.get("mal_id") else {}).items()
+        if not _placeholder(title)
+    }
     last = count or max([*airing, *streaming], default=0)
     if not finished(anilist_id):
         # While it airs the count lags: AniList gives none for One Piece, and
         # the offline database's 1168 left episodes 1169-1178 on disk untitled.
         last = max([last, *airing, *streaming, *mal])
-    return [(n, streaming.get(n) or mal.get(n), airing.get(n)) for n in range(1, last + 1)]
+    # Where neither names one, TMDB's (the episode check's copy of its show, matched by air dates: no request
+    # here). MyAnimeList often has none for a month or two after a season ends; TMDB usually has them.
+    lacking = [n for n in range(1, last + 1) if n not in streaming and n not in mal]
+    tmdb: dict[int, str] = {}
+    if lacking and str(anilist_id).isdigit():
+        from bankai.web import anime_verify
+
+        tmdb = {n: t for n, t in anime_verify.tmdb_titles(int(anilist_id), lacking).items() if not _placeholder(t)}
+    return [(n, streaming.get(n) or mal.get(n) or tmdb.get(n), airing.get(n)) for n in range(1, last + 1)]
 
 
 def untitled(anilist_id: object) -> bool:
