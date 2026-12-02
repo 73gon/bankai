@@ -2557,3 +2557,45 @@ def test_the_background_check_takes_entries_never_looked_at_first(monkeypatch, t
     assert erai.hevc_progress == {}
     # Looked at a moment ago: not again until a week has passed.
     assert asyncio.run(erai.check_hevc_upgrades())["checked"] == 0
+
+
+def test_the_catalogues_live_in_a_file_of_their_own() -> None:
+    """12.5 MB of the 21 MB state: written apart, only when changed, and found where they always were."""
+    from bankai.web import erai
+
+    state = erai._load_state()
+    state["backfill"]["catalog_1080"] = {"show|1|1": {"info_hash": "a" * 40, "id": 1, "title": "Show - 01"}}
+    state.setdefault("series_catalogs", {})["anilist:5"] = {"complete": True, "catalog_1080": {"k": {"info_hash": "b" * 40}}, "catalog_720": {}}
+    erai._save_state(state)
+    on_disk = json.loads(erai._state_path().read_text(encoding="utf-8"))
+    assert "catalog_1080" not in on_disk["backfill"] and "catalog_1080" not in on_disk["series_catalogs"]["anilist:5"]
+    assert on_disk["series_catalogs"]["anilist:5"]["complete"] is True
+    # The caller's state keeps them.
+    assert state["backfill"]["catalog_1080"]
+
+    again = erai._load_state()
+    assert again["backfill"]["catalog_1080"] == state["backfill"]["catalog_1080"]
+    assert again["series_catalogs"]["anilist:5"]["catalog_1080"] == {"k": {"info_hash": "b" * 40}}
+    assert set(erai._catalog_entries(again)) == {"a" * 40, "b" * 40}
+
+    # Unchanged catalogues: their file is left alone.
+    stamp = erai._catalogs_path().stat().st_mtime_ns
+    again["last_poll"] = 123
+    erai._save_state(again)
+    assert erai._catalogs_path().stat().st_mtime_ns == stamp
+    # A load's catalogue is its own: adding to it changes no other load's.
+    again["backfill"]["catalog_1080"]["new|1|1"] = {"info_hash": "c" * 40}
+    assert "new|1|1" not in erai._load_state()["backfill"]["catalog_1080"]
+    erai._save_state(again)
+    assert "new|1|1" in erai._load_state()["backfill"]["catalog_1080"]
+
+
+def test_a_state_written_before_the_split_still_reads() -> None:
+    from bankai.web import erai
+
+    old = erai._default_state()
+    old["backfill"]["catalog_1080"] = {"x": {"info_hash": "d" * 40}}
+    erai._state_path().parent.mkdir(parents=True, exist_ok=True)
+    erai._state_path().write_text(json.dumps(old), encoding="utf-8")
+    erai._catalogs_path().unlink(missing_ok=True)
+    assert erai._load_state()["backfill"]["catalog_1080"] == {"x": {"info_hash": "d" * 40}}

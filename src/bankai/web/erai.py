@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import functools
 import html
 import json
@@ -1375,6 +1376,74 @@ def _default_state() -> dict[str, Any]:
     }
 
 
+# The release catalogues (Nyaa's Erai-raws releases by show, ``catalog_1080`` / ``catalog_720`` in the backfill
+# and in each series catalogue) live in a file of their own: 12.5 MB of the 21 MB state, read by every one of its
+# readers (0.8 s a read) though few look at them, and written only when a crawl adds to them. ``_load_state``
+# puts them back where they always were; the file is parsed again only when it changed, and each load gets
+# its own dict of each catalogue (rows are replaced, never changed in place, by whoever adds to them).
+_CATALOG_KEYS = ("catalog_1080", "catalog_720")
+_CATALOGS_READ: tuple[tuple[str, int, int], dict[str, Any]] | None = None
+# The catalogues file this process last wrote (or found), and its sha1.
+_CATALOGS_WRITTEN: tuple[str, str] | None = None
+
+
+def _catalogs_path() -> Path:
+    return _state_path().with_name("erai_catalogs.json")
+
+
+def _read_catalogs() -> dict[str, Any] | None:
+    global _CATALOGS_READ
+    path = _catalogs_path()
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    stamp = (str(path), stat.st_mtime_ns, stat.st_size)
+    if _CATALOGS_READ is None or _CATALOGS_READ[0] != stamp:
+        try:
+            _CATALOGS_READ = (stamp, json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return None
+    return _CATALOGS_READ[1]
+
+
+def _attach_catalogs(raw: dict[str, Any]) -> None:
+    catalogs = _read_catalogs()
+    if not catalogs:
+        return
+    indexes = [("backfill", raw.get("backfill"))] + [
+        (f"series:{key}", index) for key, index in (raw.get("series_catalogs") or {}).items()
+    ]
+    for name, index in indexes:
+        kept = catalogs.get(name)
+        if not isinstance(index, dict) or not isinstance(kept, dict):
+            continue
+        for key in _CATALOG_KEYS:
+            # Written by an older bankai into the state itself: that one is the newer.
+            if key in kept and key not in index:
+                index[key] = dict(kept[key])
+
+
+def _split_catalogs(state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The state as written (without the catalogues) and the catalogues, by index; ``state`` is left as it is."""
+    catalogs: dict[str, Any] = {}
+    out = dict(state)
+    backfill = state.get("backfill")
+    if isinstance(backfill, dict):
+        catalogs["backfill"] = {key: backfill[key] for key in _CATALOG_KEYS if key in backfill}
+        out["backfill"] = {key: value for key, value in backfill.items() if key not in _CATALOG_KEYS}
+    series = {}
+    for key, index in (state.get("series_catalogs") or {}).items():
+        if isinstance(index, dict):
+            catalogs[f"series:{key}"] = {name: index[name] for name in _CATALOG_KEYS if name in index}
+            series[key] = {name: value for name, value in index.items() if name not in _CATALOG_KEYS}
+        else:
+            series[key] = index
+    if "series_catalogs" in state:
+        out["series_catalogs"] = series
+    return out, catalogs
+
+
 def _load_state() -> dict[str, Any]:
     with _STATE_LOCK:
         path = _state_path()
@@ -1384,6 +1453,8 @@ def _load_state() -> dict[str, Any]:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
             return _default_state()
+        if isinstance(raw, dict):
+            _attach_catalogs(raw)
         state = _default_state()
         backfill = dict(state["backfill"])
         state.update(raw if isinstance(raw, dict) else {})
@@ -1489,13 +1560,31 @@ def _save_state(state: dict[str, Any]) -> None:
         cycle = base is not None and base.get("id") == id(state)
         if cycle:
             _merge_changes_made_elsewhere(state, base)
+        global _CATALOGS_WRITTEN
         path = _state_path()
         path.parent.mkdir(parents=True, exist_ok=True)
+        written, catalogs = _split_catalogs(state)
+        # The catalogues first (a reader between the two writes finds new catalogues beside the old state,
+        # never a state missing them), and only when their text changed: most saves leave them as they were,
+        # and an unchanged file keeps every reader's parsed copy (``_read_catalogs``) valid.
+        text = json.dumps(catalogs, ensure_ascii=False, separators=(",", ":"))
+        target = _catalogs_path()
+        if _CATALOGS_WRITTEN is None or _CATALOGS_WRITTEN[0] != str(target):
+            try:
+                _CATALOGS_WRITTEN = (str(target), hashlib.sha1(target.read_bytes()).hexdigest())
+            except OSError:
+                _CATALOGS_WRITTEN = (str(target), "")
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        if digest != _CATALOGS_WRITTEN[1] or not target.exists():
+            tmp = target.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(target)
+            _CATALOGS_WRITTEN = (str(target), digest)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
         # Compact: indented, the file was 25 MB and took 0.46 s to read back
         # -- on every page, every cycle step. Compact it is 20 MB and 0.25 s.
         tmp.write_text(
-            json.dumps(state, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+            json.dumps(written, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
         tmp.replace(path)
         if cycle:
