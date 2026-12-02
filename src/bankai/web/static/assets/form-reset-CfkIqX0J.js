@@ -1,1 +1,0 @@
-import{cQ as s}from"./index-jFPalLQe.js";function f(){const[o,c]=s.useState(0),n=s.useCallback(e=>{const t=e==null?void 0:e.closest("form");if(!t)return;const r=()=>c(u=>u+1);return t.addEventListener("reset",r),()=>t.removeEventListener("reset",r)},[]);return[o,n]}export{f as u};
