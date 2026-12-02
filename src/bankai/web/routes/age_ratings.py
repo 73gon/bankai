@@ -11,17 +11,34 @@ from typing import Any
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
     HTTPException = ctx["HTTPException"]
+    snaps = ctx["snaps"]
+    snapshots_mod = ctx["snapshots_mod"]
+    from starlette.requests import Request
 
-    @app.get("/api/age-ratings")
-    async def age_ratings_overview() -> dict:
+    async def _age_ratings_payload() -> dict:
+        from bankai.web import age_ratings
+
+        return await age_ratings.plan()
+
+    # 0.4-0.7 s a visit (Jellyfin asked each time): kept built, rebuilt when bankai's rating files change or
+    # every few minutes for what changes in Jellyfin; any change through the API rebuilds it.
+    snaps.add(
+        "age_ratings",
+        _age_ratings_payload,
+        inputs=ctx["_anime_state_files"]("age_ratings.json", "anime_collections.json", "anime_files.json"),
+        tags={"genres"},
+        min_interval=5.0,
+        max_age=300.0,
+    )
+
+    @app.get("/api/age-ratings", response_model=None)
+    async def age_ratings_overview(request: Request):
         """Every anime collection and show with the FSK rating bankai would give it, where from
         (TMDB's German rating, an estimate from another country's, by hand), and what it has now."""
         import httpx
 
-        from bankai.web import age_ratings
-
         try:
-            return await age_ratings.plan()
+            return snapshots_mod.response(await snaps["age_ratings"].get(), request)
         except httpx.HTTPError as exc:
             raise HTTPException(status_code=502, detail=f"Jellyfin or TMDB: {exc}") from exc
 

@@ -3981,7 +3981,8 @@ def create_app() -> Any:
     ) -> dict:
         from bankai.backend import list_series_episodes
 
-        result = await list_series_episodes(show, season=season, site=site)
+        # Asked of the streaming site each time (0.5 s): kept like the search listings.
+        result = await _kept_listing(("series", show, season, site), lambda: list_series_episodes(show, season=season, site=site))
         if result is None:
             return {"found": False, "site": None, "episodes": []}
         return {
