@@ -296,7 +296,8 @@ async def _find_releases(
         for aid in entries:
             for name in sorted(names[aid]):
                 await search(nyaa, f'"{name}"', 3)
-        reached = candidates()
+        # In a thread: matching every release read is seconds of work (the server froze 22 s on it).
+        reached = await asyncio.to_thread(candidates)
         for aid in entries:
             unreached = sorted(episode for a, episode in wanted if a == aid and (a, episode) not in reached)
             for episode in unreached[:_EPISODE_SEARCHES]:

@@ -4815,6 +4815,9 @@ async def _reconcile_releases() -> dict[str, int]:
             # Every torrent of the category is some job's until it is filed (web/torrent_ties):
             # one nobody has is taken up here and filed by the loop below, or cleared, or counted.
             unowned: list[str] = []
+            # The title index built in a thread when it is stale: _tie_orphans reads it with cached_index(), and
+            # building it there -- on the event loop -- froze the whole server for 20 s (Nov 2026, three times).
+            await anilist.index()
             for tie in _tie_orphans(state, torrents):
                 if tie.action == "adopt" and _adopt_orphan(state, tie):
                     log.info("Taken up to be filed (%s): %s", tie.why, tie.title[:90])
@@ -4939,7 +4942,8 @@ async def _reconcile_releases() -> dict[str, int]:
                     # release it has already recorded, and a publishing job is
                     # only spawned once the download is complete. The record
                     # carries the magnet, so the reconciler re-adds it itself.
-                    if _episode_already_published(state, release, published):
+                    # In a thread: it looks at library files on G:, where one stat can take a minute.
+                    if await asyncio.to_thread(_episode_already_published, state, release, published):
                         # Published before the reconciler existed. Re-downloading
                         # would spend the same scarce disk twice on a file that
                         # is already sitting in the library.
