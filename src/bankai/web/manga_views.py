@@ -597,13 +597,27 @@ async def series_detail(anilist_id: int) -> dict[str, Any]:
     return {**detail, "graph": await graph(anilist_id)}
 
 
+# nyaa's answer per query, kept 90 s like the anime search's listings: the same search again (back on the page,
+# a typo fixed back) asked nyaa again. What each row matches and its status are worked out afresh every time.
+_SEARCHED: dict[str, tuple[float, Any]] = {}
+_SEARCH_KEEP_SECONDS = 90.0
+
+
 async def search(query: str) -> list[dict[str, Any]]:
     """nyaa's English literature searched by hand, each release read and matched where it can be."""
     followed = manga_series.followed()
     index = releases_mod.title_index(followed)
     headers = {"User-Agent": get_settings().scraper.user_agent}
-    async with httpx.AsyncClient(base_url="https://nyaa.si", headers=headers, timeout=30, follow_redirects=True) as client:
-        entries = await releases_mod.feed(client, query.strip())
+    key = query.strip().casefold()
+    kept = _SEARCHED.get(key)
+    if kept is not None and time.monotonic() - kept[0] < _SEARCH_KEEP_SECONDS:
+        entries = kept[1]
+    else:
+        async with httpx.AsyncClient(base_url="https://nyaa.si", headers=headers, timeout=30, follow_redirects=True) as client:
+            entries = await releases_mod.feed(client, query.strip())
+        for old_key in [k for k, (at, _e) in _SEARCHED.items() if time.monotonic() - at >= _SEARCH_KEEP_SECONDS]:
+            _SEARCHED.pop(old_key, None)
+        _SEARCHED[key] = (time.monotonic(), entries)
     known = releases_mod.releases()
     rows = []
     for entry in entries:

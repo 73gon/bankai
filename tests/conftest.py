@@ -248,3 +248,16 @@ def _no_kept_vpn_status():
     app_mod._forget_vpn_status()
     yield
     app_mod._forget_vpn_status()
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_search_results():
+    """Torrent and manga searches are kept 90 s (web.direct._FOUND, web.manga_views._SEARCHED): never from one test
+    into another."""
+    from bankai.web import direct, manga_views
+
+    direct._FOUND.clear()
+    manga_views._SEARCHED.clear()
+    yield
+    direct._FOUND.clear()
+    manga_views._SEARCHED.clear()

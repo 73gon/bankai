@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -180,20 +181,19 @@ def _row(candidate: Any) -> dict[str, Any]:
     }
 
 
-async def search(
-    query: str,
-    *,
-    kind: str,
-    quality: str | None = None,
-    title_filters: str | None = None,
-    exclude_filters: str | None = None,
-    min_seeders: int = 0,
-) -> dict[str, Any]:
-    """Prowlarr's releases for a query in Movies or TV, filtered, the most seeded first."""
+# What Prowlarr and AvistaZ found per query, kept 90 s: 2.5-3.5 s a search, asked again for every filter changed
+# and every search repeated (Dec 2026). The filters below run on the kept rows each time.
+_FOUND: dict[tuple[str, str], tuple[float, list, str | None]] = {}
+_FOUND_KEEP_SECONDS = 90.0
+
+
+async def _found(query: str, kind: str) -> tuple[list, str | None]:
+    key = (query.casefold(), kind)
+    kept = _FOUND.get(key)
+    if kept is not None and time.monotonic() - kept[0] < _FOUND_KEEP_SECONDS:
+        return list(kept[1]), kept[2]
     from bankai.torrent.prowlarr import ProwlarrClient
 
-    if kind not in CATEGORIES:
-        raise ValueError("kind must be movie or show")
     client = ProwlarrClient()
     try:
         try:
@@ -211,6 +211,26 @@ async def search(
     except Exception as exc:  # noqa: BLE001 -- Prowlarr's rows still show
         log.warning("AvistaZ search failed: %s", exc)
         problem = problem or f"AvistaZ could not be searched: {exc}"
+    if candidates:  # an empty answer (an indexer down) is asked again next time
+        for old_key in [k for k, kept_row in _FOUND.items() if time.monotonic() - kept_row[0] >= _FOUND_KEEP_SECONDS]:
+            _FOUND.pop(old_key, None)
+        _FOUND[key] = (time.monotonic(), candidates, problem)
+    return list(candidates), problem
+
+
+async def search(
+    query: str,
+    *,
+    kind: str,
+    quality: str | None = None,
+    title_filters: str | None = None,
+    exclude_filters: str | None = None,
+    min_seeders: int = 0,
+) -> dict[str, Any]:
+    """Prowlarr's releases for a query in Movies or TV, filtered, the most seeded first."""
+    if kind not in CATEGORIES:
+        raise ValueError("kind must be movie or show")
+    candidates, problem = await _found(query, kind)
     include, exclude = split_terms(title_filters), split_terms(exclude_filters)
     # Indexers match loosely: "Modern Family S02" brings season 8 too.
     wanted_season = guess(query)["season"] if kind == "show" else None

@@ -1193,7 +1193,9 @@ def create_app() -> Any:
         active = _active_titles()
         staged: set[str] = set()
         try:
-            for entry in media_mod.scan_library():
+            # Names alone are needed: from the held tree, not a walk of staging over 9p (0.3 s every 3 s of
+            # browsing Discover).
+            for entry in media_mod.scan_library(held=True):
                 if kind == "movie" and entry.kind == "movie":
                     staged.update(_title_membership_keys(entry.name))
                 elif kind == "show" and entry.kind == "episode":

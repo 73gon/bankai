@@ -551,7 +551,7 @@ def test_discover_search_marks_titles_already_added(
     monkeypatch.setattr("bankai.web.jobs.snapshot", lambda: [{"title": "Queued Movie (2024)"}])
     monkeypatch.setattr(
         "bankai.web.media.scan_library",
-        lambda: [SimpleNamespace(kind="movie", name="Staged Movie (2023)", series=None)],
+        lambda held=False: [SimpleNamespace(kind="movie", name="Staged Movie (2023)", series=None)],
     )
     monkeypatch.setattr(
         "bankai.web.media.scan_server",
