@@ -845,7 +845,8 @@ def _jobs_by_hash() -> dict[str, Any]:
     return found
 
 
-def _outcome(row: dict[str, Any], jobs_by_hash: dict[str, Any] | None = None) -> tuple[str, str | None] | None:
+def _outcome(row: dict[str, Any], jobs_by_hash: dict[str, Any] | None = None,
+             erai_releases: dict[str, Any] | None = None) -> tuple[str, str | None] | None:
     """How a queued release's download ended: ("done", None), ("failed", why), or None while it runs (or nothing
     says yet). Its job, by the id kept when it was queued -- archived jobs too --, else the Replace download the
     release reconciler drives for its torrent (``erai`` state, by info hash)."""
@@ -864,7 +865,9 @@ def _outcome(row: dict[str, Any], jobs_by_hash: dict[str, Any] | None = None) ->
         if job.status in {"failed", "cancelled"}:
             return "failed", bgjobs.failure_reason(job) or job.status
         return None
-    release = erai._load_state()["releases"].get(str(row.get("info_hash") or row["id"]).casefold())
+    # Read once per settle by the caller: the reconciler's state is 20 MB, 0.8 s a read.
+    releases = erai_releases if erai_releases is not None else erai._load_state()["releases"]
+    release = releases.get(str(row.get("info_hash") or row["id"]).casefold())
     status = (release or {}).get("status")
     # Filed, or its episodes were in the library already / taken by another release since.
     if status in {"done", "existing", "duplicate", "replaced"}:
@@ -884,9 +887,14 @@ def settle(*, deep: bool = True) -> int:
     ended = {}
     # ``deep``: every job read for its torrent (seconds; the pass) -- a page load asks the quick ways only.
     jobs = _jobs_by_hash() if queued and deep else {}
+    if not queued:
+        return 0
+    from bankai.web import erai
+
+    erai_releases = erai._load_state()["releases"]
     for row in queued:
         try:
-            outcome = _outcome(row, jobs)
+            outcome = _outcome(row, jobs, erai_releases)
         except Exception as exc:  # noqa: BLE001 -- asked again on the next look
             log.info("German release %s not settled: %r", row["id"], exc)
             continue

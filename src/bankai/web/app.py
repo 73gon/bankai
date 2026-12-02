@@ -1903,14 +1903,31 @@ def create_app() -> Any:
 
     # -- Anime German dubs: releases with German audio the anime library lacks (web/anime_german.py) -----
 
-    @app.get("/api/anime/german")
-    async def anime_german_review() -> dict:
-        """The German-dubbed anime releases waiting for a word: a card per AniList entry, and the unmatched ones."""
+    from bankai.cli import bgjobs as bgjobs_mod
+
+    async def _anime_german_payload() -> dict:
         from bankai.web import anime_german
 
-        # Downloads ended since: done ones leave, failed ones come back with why.
-        await asyncio.to_thread(lambda: anime_german.settle(deep=False))
         return await asyncio.to_thread(anime_german.review)
+
+    # 1-2 s a build, reading the library's folders on G: (which can stall for minutes while qBittorrent
+    # writes): kept built, rebuilt as the review, the file index or the track inventory change.
+    snaps.add(
+        "anime_german",
+        _anime_german_payload,
+        inputs=snapshots_mod.file_stamps(
+            lambda: [bgjobs_mod.jobs_root().parent / name for name in ("anime_german.json", "anime_files.json", "track_inventory.json")]
+        ),
+        tags={"anime"},
+        min_interval=5.0,
+        max_age=300.0,
+    )
+
+    @app.get("/api/anime/german", response_model=None)
+    async def anime_german_review(request: Request):
+        """The German-dubbed anime releases waiting for a word: a card per AniList entry, and the unmatched ones.
+        Ended downloads are settled by the scheduler every few minutes (``anime_german.settle``)."""
+        return snapshots_mod.response(await snaps["anime_german"].get(), request)
 
     @app.post("/api/anime/german/refresh")
     async def anime_german_refresh() -> dict:
@@ -7575,7 +7592,10 @@ def create_app() -> Any:
     if STATIC_DIR.is_dir() and (STATIC_DIR / "index.html").exists():
         assets = STATIC_DIR / "assets"
         if assets.is_dir():
-            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+            from bankai.web.static_assets import AssetFiles
+
+            # Hash-named: cached for good, gzipped (web.static_assets).
+            app.mount("/assets", AssetFiles(directory=assets), name="assets")
 
         # The page names the hash-named bundles, so the page itself must never
         # be served from the browser's cache: a deploy then showed the old

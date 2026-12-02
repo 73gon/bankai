@@ -125,8 +125,16 @@ _LOCK = asyncio.Lock()
 last_error: dict[str, object] = {}
 
 
+_STORE_FOR: dict[Path, Path] = {}
+
+
 def _media_store() -> Path:
-    return bgjobs.jobs_root().parent / "anime_metadata" / "anilist_media.json"
+    # Called on every media() -- 14,000 times for one German dub review --: the joins done once per state folder.
+    root = bgjobs.jobs_root()
+    found = _STORE_FOR.get(root)
+    if found is None:
+        found = _STORE_FOR[root] = root.parent / "anime_metadata" / "anilist_media.json"
+    return found
 
 
 def media_all() -> dict[int, dict]:

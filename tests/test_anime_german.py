@@ -266,7 +266,7 @@ def test_a_pack_s_files_are_each_their_episode(overlord) -> None:
 def test_a_queued_release_leaves_when_its_download_ends(known, monkeypatch: pytest.MonkeyPatch) -> None:
     """Done: off the page; failed: back in the review with why; running: still queued."""
     outcomes = {"a": ("done", None), "b": ("failed", "no seeders"), "c": None}
-    monkeypatch.setattr(german, "_outcome", lambda row, jobs=None: outcomes[row["id"]])
+    monkeypatch.setattr(german, "_outcome", lambda row, *_rest: outcomes[row["id"]])
     german._write({"releases": {
         "a": _release("a", "Frieren S01 GerDub", 1, status="queued"),
         "b": _release("b", "Half Dubbed S01 German Dub", 3, status="queued"),

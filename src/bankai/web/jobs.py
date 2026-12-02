@@ -530,6 +530,8 @@ _GENRE_SYNC_SECONDS = 3600.0
 _MAS_FOLLOW_SECONDS = 600.0
 # German-dubbed films and shows on the indexers (see mas_releases), kept for review.
 _MAS_REVIEW_SECONDS = 1800.0
+# German releases whose download ended are settled this often (web.anime_german.settle).
+GERMAN_SETTLE_SECONDS = 300.0
 # German-dubbed anime the library lacks (web.anime_german): every source read, for review.
 _ANIME_GERMAN_SECONDS = 1800.0
 
@@ -1204,6 +1206,9 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     _pass_due("mas_review", next_mas_review)
     next_anime_german = time.monotonic() + 300.0
     anime_german_task: asyncio.Future | None = None
+    # German releases whose download ended leave the review (web.anime_german.settle): every few minutes.
+    next_german_settle = time.monotonic() + 60.0
+    german_settle_task: asyncio.Future | None = None
     _pass_due("anime_german", next_anime_german)
     next_uploaders = time.monotonic() + 150.0
     uploaders_task: asyncio.Future | None = None
@@ -1356,6 +1361,11 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
 
             mas_review_task = asyncio.ensure_future(mas_releases.discover())
             _pass_task("mas_review", mas_review_task)
+        if time.monotonic() >= next_german_settle and (german_settle_task is None or german_settle_task.done()):
+            next_german_settle = time.monotonic() + GERMAN_SETTLE_SECONDS
+            from bankai.web import anime_german
+
+            german_settle_task = asyncio.ensure_future(asyncio.to_thread(anime_german.settle))
         if _due("anime_german", next_anime_german) and (anime_german_task is None or anime_german_task.done()):
             next_anime_german = time.monotonic() + interval("anime_german")
             _pass_due("anime_german", next_anime_german)

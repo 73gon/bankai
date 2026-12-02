@@ -182,13 +182,23 @@ def _save(data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+_LEFT: dict[str, Any] = {}
+
+
 def status() -> dict[str, Any]:
     """Today's counts, and what is left in the library."""
     from bankai.web import track_cleanup
 
     inventory = track_cleanup.load_inventory()
-    left_names = sum(1 for path, entry in inventory.items() if path.casefold().endswith(".mkv") and renames(entry, entry.get("scope") or ""))
-    left_extras = sum(1 for entry in inventory.values() if unwanted(entry))
+    # Counted again only when the inventory changed: over 8,000 files it is a second's work.
+    key = track_cleanup._stamp("track_inventory.json")
+    if _LEFT.get("key") != key:
+        _LEFT.update(
+            key=key,
+            names=sum(1 for path, entry in inventory.items() if path.casefold().endswith(".mkv") and renames(entry, entry.get("scope") or "")),
+            extras=sum(1 for entry in inventory.values() if unwanted(entry)),
+        )
+    left_names, left_extras = _LEFT["names"], _LEFT["extras"]
     with _LOCK:
         today = _today()
     return {**today, "files_to_rename": left_names, "files_with_extras": left_extras,
