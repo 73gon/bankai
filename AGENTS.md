@@ -249,8 +249,12 @@ down hung the next test waiting on it.
 
 Architecture notes for the code itself:
 
-- `web/app.py`'s `create_app` holds the endpoints that are not yet in `web/routes/<area>.py`; a routes module's
-  `register(app, ctx)` runs where its endpoints stood, taking what it shares from `create_app`'s locals.
+- `web/app.py`'s `create_app` holds the endpoints that are not yet in `web/routes/<area>.py` (13 areas moved Dec 2026:
+  settings, ui_prefs, health, direct, mas_review, mas_library, review, media_stream, genres, age_ratings, tracks,
+  encode, manga). A routes module's `register(app, ctx)` runs where its endpoints stood, takes what it shares from
+  `create_app`'s locals (`ctx`) and returns what later code uses of its own. Routes modules have **no**
+  `from __future__ import annotations`: FastAPI reads the endpoints' types, which are names local to `register`
+  (as strings it could not resolve them, and request bodies became query parameters -- 422s).
 - The anime release state (`erai_automation.json`) keeps the Erai catalogues in `erai_catalogs.json`; `erai._load_state`
   puts them back (`_attach_catalogs`). Read-only callers use `erai.state_for_reading()`.
 - Slow tabs answer from snapshots (`web/snapshots.py`); nothing that may touch G: runs on the event loop
