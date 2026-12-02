@@ -2599,3 +2599,22 @@ def test_a_state_written_before_the_split_still_reads() -> None:
     erai._state_path().write_text(json.dumps(old), encoding="utf-8")
     erai._catalogs_path().unlink(missing_ok=True)
     assert erai._load_state()["backfill"]["catalog_1080"] == {"x": {"info_hash": "d" * 40}}
+
+
+def test_a_save_that_changes_nothing_leaves_the_file_alone() -> None:
+    """Saved every 20 s by the reconciler, mostly unchanged: every reader parsed 8 MB again."""
+    from bankai.web import erai
+
+    state = erai._load_state()
+    state["last_poll"] = 1.0
+    erai._save_state(state)
+    stamp = erai._state_path().stat().st_mtime_ns
+    erai._save_state(erai._load_state())
+    assert erai._state_path().stat().st_mtime_ns == stamp
+    # Another process wrote meanwhile: never masked, the save is written.
+    other = json.loads(erai._state_path().read_text(encoding="utf-8"))
+    other["last_poll"] = 2.0
+    erai._state_path().write_text(json.dumps(other), encoding="utf-8")
+    state["last_poll"] = 1.0
+    erai._save_state(state)
+    assert json.loads(erai._state_path().read_text(encoding="utf-8"))["last_poll"] == 1.0

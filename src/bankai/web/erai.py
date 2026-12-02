@@ -1384,6 +1384,8 @@ def _default_state() -> dict[str, Any]:
 # its own dict of each catalogue (rows are replaced, never changed in place, by whoever adds to them).
 _CATALOG_KEYS = ("catalog_1080", "catalog_720")
 _CATALOGS_READ: tuple[tuple[str, int, int], dict[str, Any]] | None = None
+# The state file this process last wrote: (path, sha1, mtime_ns, size).
+_STATE_WRITTEN: tuple[str, str, int, int] | None = None
 # The catalogues file this process last wrote (or found), and its sha1.
 _CATALOGS_WRITTEN: tuple[str, str] | None = None
 
@@ -1581,13 +1583,25 @@ def _save_state(state: dict[str, Any]) -> None:
             tmp.write_text(text, encoding="utf-8")
             tmp.replace(target)
             _CATALOGS_WRITTEN = (str(target), digest)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        global _STATE_WRITTEN
         # Compact: indented, the file was 25 MB and took 0.46 s to read back
         # -- on every page, every cycle step. Compact it is 20 MB and 0.25 s.
-        tmp.write_text(
-            json.dumps(written, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-        )
-        tmp.replace(path)
+        text = json.dumps(written, ensure_ascii=False, separators=(",", ":"))
+        digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        # The reconciler saves every 20 s, mostly what is there already; every reader then parsed the 8 MB
+        # again. Left alone when the text is what this process last wrote and nobody has written since
+        # (the file's time and size as it left them), so another process's write is never masked.
+        try:
+            now = path.stat()
+            same = _STATE_WRITTEN == (str(path), digest, now.st_mtime_ns, now.st_size)
+        except OSError:
+            same = False
+        if not same:
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(path)
+            stat = path.stat()
+            _STATE_WRITTEN = (str(path), digest, stat.st_mtime_ns, stat.st_size)
         if cycle:
             # What is on disk now is the base the next save merges against.
             base["sections"] = {name: copy.deepcopy(state.get(name) or {}) for name in _MERGED_SECTIONS}
