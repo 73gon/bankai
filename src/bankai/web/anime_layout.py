@@ -341,7 +341,9 @@ def _exact_folders(root: Path, target: Path, done: set[Path]) -> None:
                 )
             except OSError:
                 return
-            if actual is not None and actual.name != part:
+            # Only where the disk takes one name for the other (NTFS): elsewhere the folder of the new case is
+            # another, made by the move, and renaming the old one took the moving file's folder from under it.
+            if actual is not None and actual.name != part and wanted.exists() and _same_file(actual, wanted):
                 _rename(actual, wanted)
         current = wanted
 
@@ -365,8 +367,11 @@ def repair_folder_case(folders: Iterable[str]) -> int:
             if name is None or child.name == name:
                 continue
             target = root / name
-            if target.exists() and not _same_file(child, target):
-                continue  # a folder of its own, on a disk that tells case apart
+            if not (target.exists() and _same_file(child, target)):
+                # A disk that tells case apart: the folder of the new name is another (or none), and the
+                # layout's moves put the files there by their own. Renamed here, the index -- still naming the
+                # old folder -- found none of them (the files stayed, nothing moved).
+                continue
             _rename(child, target)
             fixed += 1
     return fixed

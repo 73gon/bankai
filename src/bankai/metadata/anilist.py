@@ -31,6 +31,7 @@ import httpx
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.metadata import jikan, offline
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -119,7 +120,7 @@ _MEDIA: tuple[float, dict[int, dict]] | None = None
 _MEDIA_CHECKED = 0.0
 _MEDIA_RECHECK_SECONDS = 1.0
 _MEDIA_PATH: Path | None = None
-_LOCK = asyncio.Lock()
+_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # The last time AniList could not be asked and what it said, for the dashboard;
 # cleared by the next answer. Without it a refused pass reads as "nothing to do".
 last_error: dict[str, object] = {}

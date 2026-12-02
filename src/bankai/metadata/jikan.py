@@ -26,6 +26,7 @@ import httpx
 
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -43,7 +44,7 @@ _KEEP_AIRING = 7 * 86400
 _KEEP_FINISHED = 90 * 86400
 
 _STORE: tuple[float, dict[int, dict]] | None = None
-_LOCK = asyncio.Lock()
+_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # The last time Jikan could not be asked and why, for the dashboard; cleared by the next answer.
 last_error: dict[str, object] = {}
 

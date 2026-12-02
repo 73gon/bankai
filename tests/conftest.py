@@ -221,3 +221,20 @@ def _no_snapshot_warming(monkeypatch):
     """The web app's background warming would build every tab in each test's app."""
     monkeypatch.setenv("BANKAI_WARM_SNAPSHOTS", "0")
     monkeypatch.delenv("BANKAI_ANIME_WORKER", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _close_pytest_asyncio_s_spare_loop():
+    """pytest-asyncio 0.23 ends every async test by installing a fresh event loop it never closes
+    (``_provide_clean_event_loop``). Left to the garbage collector, each one raised a ResourceWarning -- an
+    error here -- in whichever test it was collected in, and its socket pair, closed by the collector, could
+    take a live loop's wake-up descriptor with it: tests failed and hung by turns (Dec 2026). Autouse, so set
+    up before pytest-asyncio's loop and torn down after it: the spare loop is closed here."""
+    import asyncio
+
+    yield
+    policy = asyncio.get_event_loop_policy()
+    loop = getattr(getattr(policy, "_local", None), "_loop", None)
+    if loop is not None and not loop.is_running() and not loop.is_closed():
+        loop.close()
+        policy.set_event_loop(None)

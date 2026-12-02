@@ -30,6 +30,7 @@ from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.metadata import anilist, animelists, jikan, offline, tmdb
+from bankai.loop_lock import LoopLock
 from bankai.web import (
     age_ratings,
     anime_artwork,
@@ -43,7 +44,7 @@ from bankai.web import (
 
 log = get_logger(__name__)
 
-_LOCK = asyncio.Lock()
+_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # 2: placeholder episode titles ("Untitled") are no longer written into NFO files.
 # 3: artwork from TMDB beside AniList's: backdrop, thumb, logo, banner, Specials poster.
 _LAYOUT_VERSION = 5  # 5: tvshow.nfo carries the TMDB show id whenever known (4: season names), Dec 2026

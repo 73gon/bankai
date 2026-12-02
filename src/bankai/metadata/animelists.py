@@ -22,6 +22,7 @@ import httpx
 
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -29,7 +30,7 @@ _URL = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-fu
 _TTL = 7 * 86400
 
 _LOADED: tuple[float, dict[int, dict]] | None = None
-_REFRESH_LOCK = asyncio.Lock()
+_REFRESH_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
 def _store() -> Path:

@@ -34,6 +34,7 @@ import httpx
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -85,7 +86,7 @@ def kinds(category: str) -> set[str]:
     return found
 
 _LOADED: tuple[float, dict] | None = None
-_LOCK = asyncio.Lock()
+_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
 def _store() -> Path:

@@ -41,6 +41,7 @@ from selectolax.parser import HTMLParser
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.web import erai_site
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -76,7 +77,7 @@ _LAST_REQUEST = 0.0
 _UNREACHABLE_UNTIL = 0.0
 # directory -> (read at, sub-folders, files)
 _LISTINGS: dict[str, tuple[float, list[str], list[str]]] = {}
-_LOCK = asyncio.Lock()
+_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # What the library pass is at, for the dashboard's scheduler card while it runs.
 progress: dict[str, Any] = {}
 

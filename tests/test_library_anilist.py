@@ -129,7 +129,7 @@ def test_a_collection_is_one_card_with_a_tab_per_season_and_one_for_the_specials
     assert (show["anilist_id"], show["anilist_ids"]) == (S1, [S1, S2, S3, S3P2, OVA])
     assert (show["collection_id"], show["collection_name_custom"]) == (1, False)
     tabs = {row["season_number"]: row["season"] for row in show["episodes"]}
-    assert tabs == {1: "Season 1", 2: "Season 2", 3: "Season 3", 4: "S4 · Season 3 Part 2", 5: "Specials"}
+    assert tabs == {1: "Season 1", 2: "Season 2", 3: "Season 3", 4: "Season 3 Part 2", 5: "Specials"}
     assert show["season_anilist"]["4"] == [{"anilist_id": S3P2, "title": "Attack on Titan Season 3 Part 2"}]
     assert show["season_anilist"]["5"] == [{"anilist_id": OVA, "title": "Attack on Titan OVA"}]
     assert (show["poster_url"], show["year"], show["source_title"]) == ("https://img/aot.jpg", 2013, "Shingeki no Kyojin")

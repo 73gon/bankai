@@ -26,6 +26,7 @@ import httpx
 
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
+from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 
@@ -41,7 +42,7 @@ _NO_PICTURE = ("no_pic", "noimage", "placeholder")
 
 _LOADED: tuple[float, dict[int, dict]] | None = None
 _CROSS: tuple[float, dict[int, int]] | None = None
-_REFRESH_LOCK = asyncio.Lock()
+_REFRESH_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
 def _store() -> Path:
