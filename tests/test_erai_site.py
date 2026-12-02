@@ -276,3 +276,19 @@ def test_a_history_page_past_the_end_ends_the_backfill_instead_of_being_asked_ag
 )
 def test_the_listing_filter_reads_what_a_release_is_from_its_category(category, expected):
     assert erai_site.kinds(category) == expected
+
+
+def test_a_merge_that_changes_nothing_writes_nothing(monkeypatch) -> None:
+    """The index is 20 MB: a feed page of releases it knew rewrote it all, on the event loop."""
+    from bankai.web import erai_site
+
+    row = {"hash": "a" * 40, "title": "[Erai-raws] Show - 01 [1080p]", "published": 1.0}
+    assert erai_site._merge([dict(row)]) == 1
+    writes: list[int] = []
+    real = erai_site._save
+    monkeypatch.setattr(erai_site, "_save", lambda index: writes.append(1) or real(index))
+    assert erai_site._merge([dict(row)]) == 0 and writes == []
+    erai_site._merge([], complete=False)
+    assert writes == [] if erai_site.load().get("complete") is False else writes == [1]
+    erai_site._merge([{**row, "title": "[Erai-raws] Show - 01v2 [1080p]"}])
+    assert writes and erai_site.lookup("a" * 40)["title"].endswith("01v2 [1080p]")

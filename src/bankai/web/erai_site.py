@@ -232,17 +232,27 @@ def _merge(rows: list[dict[str, Any]], **changes: Any) -> int:
         index = load()
         known = index["releases"]
         new = 0
+        changed = False
         for row in rows:
             row = dict(row)
             info_hash = row.pop("hash")
             new += info_hash not in known
-            known[info_hash] = row
+            if known.get(info_hash) != row:
+                known[info_hash] = row
+                changed = True
         for key, value in changes.items():
             if key in {"shows", "searches", "pages"}:
-                index.setdefault(key, {}).update(value)
-            else:
+                section = index.setdefault(key, {})
+                if any(section.get(name) != item for name, item in value.items()):
+                    section.update(value)
+                    changed = True
+            elif index.get(key) != value:
                 index[key] = value
-        _save(index)
+                changed = True
+        # The index is 20 MB: written only when something in it changed (a feed page of releases it knew,
+        # most pages, wrote it all again).
+        if changed:
+            _save(index)
     return new
 
 
@@ -335,7 +345,8 @@ async def _refresh() -> dict[str, Any]:
         async with _client() as client:
             for number in range(1, _NEWEST_PAGES + 1):
                 rows = await _page(client, "/feed/", **({"paged": number} if number > 1 else {}))
-                new = _merge(rows)
+                # In a thread: reading and writing the 20 MB index held the event loop a second each time.
+                new = await asyncio.to_thread(_merge, rows)
                 added += new
                 if not rows or not new:
                     break
@@ -351,9 +362,11 @@ async def _refresh() -> dict[str, Any]:
                 if not rows:
                     complete = True
                     break
-                added += _merge(rows)
+                added += await asyncio.to_thread(_merge, rows)
                 page += 1
-        _merge([], backfill_next=page, complete=complete, updated_at=time.time(), last_error=None)
+        await asyncio.to_thread(
+            lambda: _merge([], backfill_next=page, complete=complete, updated_at=time.time(), last_error=None)
+        )
     known = len(load()["releases"])
     if added:
         log.info("Erai-raws: %d releases added (%d known)", added, known)
@@ -416,7 +429,7 @@ async def search(term: str) -> int:
         # Not remembered: asked again next time, not an hour from now.
         log.debug("Erai-raws search for %r failed: %s", key, type(exc).__name__)
         return 0
-    return _merge(rows, searches={key: time.time()})
+    return await asyncio.to_thread(lambda: _merge(rows, searches={key: time.time()}))
 
 
 async def empty_show(name: str) -> str | None:
