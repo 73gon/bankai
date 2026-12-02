@@ -134,14 +134,29 @@ def on_their_way(state: dict[str, Any]) -> set[tuple[int, int]]:
     return found
 
 
+# ``available`` for one release state and one version of the checks file: releases_for asks it once per show,
+# and each ask re-read the 2 MB file and walked the state -- 272 shows, 9 s for "Download all available".
+_AVAILABLE: list[Any] = [None, None, None]  # [checks file stamp, the state itself (kept: its id is never reused), result]
+
+
 def available(state: dict[str, Any]) -> dict[tuple[int, int], dict[str, Any]]:
     """The missing episodes a release with German was found for, not yet queued: the library's "N available"."""
+    try:
+        stat = _checks_path().stat()
+        key = (str(_checks_path()), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        key = None
+    if key is not None and _AVAILABLE[0] == key and _AVAILABLE[1] is state:
+        return _AVAILABLE[2]
     busy = on_their_way(state)
-    return {
+    found = {
         key: row
         for key, row in checked().items()
         if row.get("info_hash") and not row.get("queued_at") and key not in busy
     }
+    if key is not None:
+        _AVAILABLE[:] = [key, state, found]
+    return found
 
 
 def _aired_missing(aid: int, have: set[int]) -> list[int]:

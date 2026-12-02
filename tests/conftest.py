@@ -238,3 +238,13 @@ def _close_pytest_asyncio_s_spare_loop():
     if loop is not None and not loop.is_running() and not loop.is_closed():
         loop.close()
         policy.set_event_loop(None)
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_vpn_status():
+    """The VPN state is kept 10 s (web.app._vpn_status): never from one test into another."""
+    from bankai.web import app as app_mod
+
+    app_mod._forget_vpn_status()
+    yield
+    app_mod._forget_vpn_status()

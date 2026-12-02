@@ -77,12 +77,26 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
 
         return {"discarded": await asyncio.to_thread(manga_releases.blacklist, anilist_id)}
 
-    @app.get("/api/manga/layout")
-    async def manga_layout_plan() -> dict:
-        """What laying the manga out by collection would move and rename; nothing moves. With the runs done."""
+    async def _manga_layout_payload() -> dict:
         from bankai.web import manga_layout
 
         return {**await asyncio.to_thread(manga_layout.plan), "journals": await asyncio.to_thread(manga_layout.journals)}
+
+    # The manga library's banner asks it on every visit: 1.6-5 s of folder stats over 9p. Kept built like the
+    # library (rebuilt when bankai's manga files change, and once a minute for what changes on disk alone).
+    snaps.add(
+        "manga_layout",
+        _manga_layout_payload,
+        inputs=lambda: (_manga_files(), int(time.time() // 60)),
+        tags={"manga"},
+        min_interval=5.0,
+        max_age=120.0,
+    )
+
+    @app.get("/api/manga/layout", response_model=None)
+    async def manga_layout_plan(request: Request):
+        """What laying the manga out by collection would move and rename; nothing moves. With the runs done."""
+        return snapshots_mod.response(await snaps["manga_layout"].get(), request)
 
     @app.post("/api/manga/layout/apply")
     async def manga_layout_apply() -> dict:

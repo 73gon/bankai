@@ -207,8 +207,24 @@ def _gluetun_vpn_status() -> dict:
     }
 
 
+# The VPN's state, asked of gluetun (or the laptop) at most every 10 s: every page's sidebar asks it, and each
+# ask took 150 ms, now and then seconds. Connecting or disconnecting through bankai forgets it at once.
+_VPN_KEEP_SECONDS = 10.0
+_VPN_SEEN: dict[str, Any] = {"at": 0.0, "value": None}
+
+
 def _vpn_status() -> dict:
-    return _gluetun_vpn_status() if get_settings().vpn.control_url else _laptop_vpn_status()
+    now = time.monotonic()
+    source = get_settings().vpn.control_url or ""
+    if _VPN_SEEN["value"] is not None and _VPN_SEEN.get("source") == source and now - _VPN_SEEN["at"] < _VPN_KEEP_SECONDS:
+        return _VPN_SEEN["value"]
+    value = _gluetun_vpn_status() if source else _laptop_vpn_status()
+    _VPN_SEEN.update(at=time.monotonic(), value=value, source=source)
+    return value
+
+
+def _forget_vpn_status() -> None:
+    _VPN_SEEN.update(at=0.0, value=None, source=None)
 
 
 def _laptop_vpn_status() -> dict:
@@ -2253,6 +2269,8 @@ def create_app() -> Any:
         await asyncio.to_thread(anime_thumbs.regenerate)
         return {"ok": True}
 
+    _thumb_previews: dict[tuple, tuple[float, bytes]] = {}
+
     @app.get("/api/anime/thumbs/preview", response_model=None)
     async def anime_thumbs_preview(
         mode: str = Query("percent", pattern="^(percent|time)$"),
@@ -2284,7 +2302,21 @@ def create_app() -> Any:
             finally:
                 target.unlink(missing_ok=True)
 
-        at, data = await asyncio.to_thread(grab)
+        # The settings page asks the same frame on every visit: kept (a few), as long as the file is unchanged.
+        try:
+            stat = await asyncio.to_thread(video.stat)
+            cache_key = (str(video), stat.st_mtime_ns, mode, percent, time_seconds, width)
+        except OSError:
+            cache_key = None
+        kept = _thumb_previews.get(cache_key) if cache_key else None
+        if kept is not None:
+            at, data = kept
+        else:
+            at, data = await asyncio.to_thread(grab)
+            if at is not None and cache_key:
+                _thumb_previews[cache_key] = (at, data)
+                while len(_thumb_previews) > 8:
+                    _thumb_previews.pop(next(iter(_thumb_previews)))
         if at is None:
             raise HTTPException(status_code=422, detail="no frame could be taken from " + video.name)
         return Response(
@@ -3007,7 +3039,17 @@ def create_app() -> Any:
         """
         from bankai.web import anime_missing
 
-        listing = await _anime_library_payload(episodes=True)
+        # The library's kept snapshot holds every show's episodes (its drawers): read from it, not built anew
+        # (2 s), and "Download all available" listed in 13-16 s with the per-show re-reads below.
+        await snaps["anime_library"].get()
+        drawers = dict(_drawers.get("by_name") or {})
+        if drawers:
+            def unpack() -> dict:
+                return {"shows": [show for raw, _gz, _tag in drawers.values() for show in json.loads(raw)["shows"]]}
+
+            listing = await asyncio.to_thread(unpack)
+        else:
+            listing = await _anime_library_payload(episodes=True)
         state = await asyncio.to_thread(erai_mod.state_for_reading)
         blocked = erai_mod._policy_anilist_ids(await asyncio.to_thread(erai_mod._load_policies))
         upgrading = erai_mod.upgrading_episodes(state)
@@ -3780,6 +3822,7 @@ def create_app() -> Any:
 
     @app.post("/api/vpn/connect")
     def vpn_connect() -> dict:
+        _forget_vpn_status()
         if get_settings().vpn.control_url:
             # gluetun reconnects by itself, so "connect" asks it to bring the
             # tunnel back up now rather than at its next health check.
