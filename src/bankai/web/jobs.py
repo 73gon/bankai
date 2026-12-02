@@ -53,7 +53,53 @@ _ROW_CACHE_LOCK = threading.Lock()
 # Completed jobs never change again.  Cache their parsed log/progress row by
 # metadata + log revision so the queue does not re-read hundreds of historical
 # logs on every poll.  Running jobs naturally miss whenever their log grows.
-_ROW_CACHE: dict[str, tuple[tuple[object, ...], dict]] = {}
+_ROW_CACHE: dict[str, tuple[str, dict]] = {}  # job id -> (its revision as JSON text, the row)
+# The rows kept on disk too (``job_rows.json``): held in memory alone, the first Dashboard after a restart read
+# all 500 jobs' logs again -- 9-15 s before it showed (Dec 2026).
+_ROWS_STATE: dict[str, Any] = {"loaded": None, "dirty": False, "saved_at": 0.0}
+_ROWS_SAVE_SECONDS = 30.0
+
+
+def _rows_store() -> Path:
+    return bgjobs.jobs_root().parent / "job_rows.json"
+
+
+def _load_rows() -> None:
+    """The kept rows into the cache, once per state folder."""
+    path = _rows_store()
+    if _ROWS_STATE["loaded"] == path:
+        return
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    with _ROW_CACHE_LOCK:
+        if _ROWS_STATE["loaded"] != path:
+            _ROW_CACHE.clear()
+        for job_id, (revision, row) in (raw.items() if isinstance(raw, dict) else []):
+            _ROW_CACHE.setdefault(str(job_id), (str(revision), row))
+        _ROWS_STATE["loaded"] = path
+
+
+def _revision_text(revision: tuple[object, ...]) -> str:
+    """A revision as kept: JSON text, the same read back from disk as worked out now."""
+    return json.dumps(list(revision), default=str)
+
+
+def _save_rows(*, force: bool = False) -> None:
+    """The cache to disk when it changed, at most every 30 s."""
+    if not _ROWS_STATE["dirty"] or (not force and time.monotonic() - _ROWS_STATE["saved_at"] < _ROWS_SAVE_SECONDS):
+        return
+    with _ROW_CACHE_LOCK:
+        rows = {job_id: [revision, row] for job_id, (revision, row) in _ROW_CACHE.items()}
+        _ROWS_STATE.update(dirty=False, saved_at=time.monotonic())
+    try:
+        path = _rows_store()
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:
+        log.info("job rows not kept: %s", exc)
 _ANIME_STORAGE_CACHE_SECONDS = 15.0
 _ANIME_STORAGE_STALE_SECONDS = 120.0
 _ANIME_CACHE_LOCK = threading.Lock()
@@ -1713,9 +1759,10 @@ def _display_row(job) -> dict:
     revision = _job_revision(job)
     job_id = str(getattr(job, "id", ""))
     if revision is not None:
+        _load_rows()
         with _ROW_CACHE_LOCK:
             cached = _ROW_CACHE.get(job_id)
-        if cached and cached[0] == revision:
+        if cached and cached[0] == _revision_text(revision):
             return dict(cached[1])
 
     snap = bgjobs.progress_snapshot(job)
@@ -1758,7 +1805,8 @@ def _display_row(job) -> dict:
     }
     if revision is not None:
         with _ROW_CACHE_LOCK:
-            _ROW_CACHE[job_id] = (revision, dict(row))
+            _ROW_CACHE[job_id] = (_revision_text(revision), dict(row))
+            _ROWS_STATE["dirty"] = True
     return row
 
 
@@ -1772,6 +1820,8 @@ def _prune_row_cache(live_ids: set[str]) -> None:
     whole web UI stopped answering. The snapshot already holds the live ids.
     """
     with _ROW_CACHE_LOCK:
+        if set(_ROW_CACHE) - live_ids:
+            _ROWS_STATE["dirty"] = True
         for stale_id in set(_ROW_CACHE) - live_ids:
             _ROW_CACHE.pop(stale_id, None)
 
@@ -1862,6 +1912,7 @@ def snapshot(*, anime_only: bool = False) -> list[dict]:
             if row["id"] in pending_args:
                 row["anilist_id"] = bgjobs.argument_value(pending_args[row["id"]], "--anilist-id")
     out.sort(key=lambda r: r["started_at"], reverse=True)
+    _save_rows()
     return out
 
 
