@@ -1045,7 +1045,8 @@ def create_app() -> Any:
                 registry = _app.state.snapshots
 
                 async def keep_ready() -> None:
-                    await registry.warm()
+                    # The Dashboard is where one lands after a restart: built first, with the sidebar's counts.
+                    await registry.warm(first=("dashboard_recent", "dashboard", "sidebar_counts"))
                     await registry.refresher()
 
                 snapshot_task = asyncio.create_task(keep_ready())

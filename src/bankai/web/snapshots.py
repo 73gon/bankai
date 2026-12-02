@@ -227,9 +227,11 @@ class Registry:
             if wanted is None or snapshot.tags & wanted:
                 snapshot.invalidate()
 
-    async def warm(self) -> None:
-        """Build everything once, one at a time, so the first visits are quick."""
-        for snapshot in self:
+    async def warm(self, first: Iterable[str] = ()) -> None:
+        """Build everything once, one at a time, so the first visits are quick -- ``first`` before the rest:
+        the page one lands on after a restart, not the order the code happens to define them in."""
+        ahead = [self._snapshots[name] for name in first if name in self._snapshots]
+        for snapshot in [*ahead, *(other for other in self if other not in ahead)]:
             with suppress(Exception):
                 await snapshot.get()
             snapshot.asked_at = 0.0  # warming is not someone looking
