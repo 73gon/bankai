@@ -737,7 +737,10 @@ def candidates(scope: str | None = None) -> list[tuple[str, str, dict]]:
         if miss and miss.get("size") == entry.get("size") and now - float(miss.get("at") or 0) < _RETRY_SECONDS:
             continue
         out.append((path, library, change))
-    out.sort(key=lambda item: (-item[2]["bytes"], item[0]))
+    # A file with a track no player here can read is broken in Jellyfin now (its subtitles one track off): first.
+    # Then most space first.
+    inventory = load_inventory()
+    out.sort(key=lambda item: (not unreadable_subtitles(inventory.get(item[0]) or {}), -item[2]["bytes"], item[0]))
     return out
 
 
