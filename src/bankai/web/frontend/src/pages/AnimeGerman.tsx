@@ -7,6 +7,7 @@ import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
+import { useProgressive } from '@/lib/progressive';
 import { Button, Card, Empty, EmptyDescription, EmptyMedia, EmptyTitle, Spinner, Tabs, TabsList, TabsTab } from '@zonsh/ui';
 
 type Show = 'all' | 'missing' | 'no_german';
@@ -123,6 +124,8 @@ export default function AnimeGerman() {
     const all = review?.titles ?? [];
     return { all: all.length, missing: all.filter((t) => t.state === 'missing').length, no_german: all.filter((t) => t.state === 'no_german').length };
   }, [review]);
+  // 165 cards rendered at once took a second before anything showed: the first at once, the rest just after.
+  const shownTitles = useProgressive(titles);
 
   return (
     <div className='flex flex-col gap-6'>
@@ -168,7 +171,7 @@ export default function AnimeGerman() {
       ) : (
         <>
           <div className='flex flex-col gap-3'>
-            {titles.map((title) => (
+            {shownTitles.map((title) => (
               <TitleCard
                 key={title.anilist_id}
                 title={title}
@@ -287,7 +290,7 @@ function TitleCard({
   const more = title.releases.length - shown.length;
   const name = title.name ?? title.romaji ?? `AniList ${title.anilist_id}`;
   return (
-    <Card className='flex-row gap-4 p-4'>
+    <Card className='offscreen-skip flex-row gap-4 p-4'>
       <AnimePoster url={title.cover} title={name} className='w-20 shrink-0 self-start' />
       <div className='flex min-w-0 flex-1 flex-col gap-3'>
         <div className='flex flex-wrap items-start justify-between gap-2'>

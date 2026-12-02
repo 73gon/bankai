@@ -5,6 +5,7 @@ import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
+import { useProgressive } from '@/lib/progressive';
 import {
   Button, Card, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   Empty, EmptyDescription, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
@@ -169,6 +170,8 @@ export default function MasReview() {
       .filter((title) => title.releases.length > 0),
     [review, kind, gone],
   );
+  // Its cards rendered at once took half a second before anything showed: the first at once, the rest just after.
+  const shownTitles = useProgressive(titles);
   const unmatched = useMemo(
     () => (review?.unmatched ?? []).filter((release) => !gone.has(release.id) && (kind === 'all' || release.kind === kind)),
     [review, kind, gone],
@@ -210,8 +213,8 @@ export default function MasReview() {
       ) : (
         <>
           <div className='flex flex-col gap-3'>
-            {titles.map((title) => (
-              <Card key={title.key} className='flex-row gap-4 p-4'>
+            {shownTitles.map((title) => (
+              <Card key={title.key} className='offscreen-skip flex-row gap-4 p-4'>
                 <AnimePoster url={title.poster_url} title={title.name} className='w-20 shrink-0 self-start' />
                 <div className='flex min-w-0 flex-1 flex-col gap-3'>
                   <div className='flex flex-wrap items-start justify-between gap-2'>

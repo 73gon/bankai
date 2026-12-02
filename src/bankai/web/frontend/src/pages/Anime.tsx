@@ -626,6 +626,9 @@ export default function Anime() {
   // The fields as typed are kept too: back on the tab, nothing has to be typed again.
   useEffect(() => store({ ...drafts, source }), [drafts, source]);
 
+  // AnimeZ's login answer only matters to AnimeZ: as a dependency for every source it fetched nyaa's listing
+  // a second time when it arrived (two 1 s requests on opening the page).
+  const animezGate = source === 'animez' ? animezReady : true;
   useEffect(() => {
     discoverView = { ...searched, source };
     if (source === 'erai' || (source === 'animez' && animezReady === false)) return;
@@ -650,7 +653,7 @@ export default function Anime() {
     return () => {
       cancelled = true;
     };
-  }, [source, view, page, animezReady]);
+  }, [source, view, page, animezGate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => (result ? sorted(result.items, sort) : []), [result, sort]);
   const aliases = useMemo(

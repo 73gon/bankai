@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from typing import Any
 
 from bankai.logging import get_logger
 from bankai.queue.models import MediaKind
@@ -87,11 +88,27 @@ def get_status(name: str, *, year: int | None = None) -> dict | None:
     return None
 
 
+# One Filmpalast client for every check, per event loop: a new one each (a new TLS setup, tens of ms of CPU)
+# for every film a Discover page showed -- created before waiting their turn -- took seconds of the server's CPU
+# per page (Dec 2026).
+_BACKENDS: dict[Any, FilmpalastBackend] = {}
+
+
+def _backend() -> FilmpalastBackend:
+    loop = asyncio.get_running_loop()
+    backend = _BACKENDS.get(loop)
+    if backend is None:
+        for old in [other for other in _BACKENDS if other.is_closed()]:
+            _BACKENDS.pop(old, None)
+        backend = _BACKENDS[loop] = FilmpalastBackend()
+    return backend
+
+
 async def _check(name: str, *, year: int | None = None) -> None:
     key = _key(name, year)
-    backend = FilmpalastBackend()
     try:
         async with _SEM:
+            backend = _backend()
             results = await backend.search(name, kind=MediaKind.MOVIE, limit=8)
             matches = [
                 result
@@ -117,7 +134,6 @@ async def _check(name: str, *, year: int | None = None) -> None:
         log.debug("availability check failed for %r: %s", name, exc)
         _CACHE[key] = {"status": "unknown", "url": None, "mirrors": 0, "ts": time.time()}
     finally:
-        await backend.aclose()
         _INFLIGHT.discard(key)
 
 

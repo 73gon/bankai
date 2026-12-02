@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 from array import array
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -2043,6 +2043,23 @@ def create_app() -> Any:
     # ------------------------------------------------------------------
     # Anime (Nyaa-only direct downloads)
     # ------------------------------------------------------------------
+    # Listings asked of nyaa and nekobt, kept 90 s by everything that shapes them: the search page fetched the
+    # same listing on every visit and source switch (1 s from nyaa, up to 9 s from nekobt). What the library has
+    # of each row is marked afresh on every answer.
+    _listings: dict[tuple, tuple[float, Any]] = {}
+    _LISTING_SECONDS = 90.0
+
+    async def _kept_listing(key: tuple, fetch: Callable[[], Awaitable[Any]]) -> Any:
+        now = time.monotonic()
+        kept = _listings.get(key)
+        if kept is not None and now - kept[0] < _LISTING_SECONDS:
+            return kept[1]
+        value = await fetch()
+        _listings[key] = (time.monotonic(), value)
+        for stale in [k for k, (at, _v) in _listings.items() if time.monotonic() - at >= _LISTING_SECONDS]:
+            _listings.pop(stale, None)
+        return value
+
     @app.get("/api/anime")
     async def anime_search(
         q: str = Query(""),
@@ -2055,15 +2072,18 @@ def create_app() -> Any:
         min_seeders: int = Query(0, ge=0),
     ) -> dict:
         try:
-            result = await anime_mod.search(
-                q,
-                category=category,
-                page=page,
-                quality=quality,
-                publisher=publisher,
-                title_filters=title_filters,
-                description_filters=description_filters,
-                min_seeders=min_seeders,
+            result = await _kept_listing(
+                ("nyaa", q, category, page, quality, publisher, title_filters, description_filters, min_seeders),
+                lambda: anime_mod.search(
+                    q,
+                    category=category,
+                    page=page,
+                    quality=quality,
+                    publisher=publisher,
+                    title_filters=title_filters,
+                    description_filters=description_filters,
+                    min_seeders=min_seeders,
+                ),
             )
         except anime_mod.RateLimited as exc:
             # Said as what it is, with when to try again, not as a failure of bankai's.
@@ -2097,13 +2117,16 @@ def create_app() -> Any:
         from bankai.web import nekobt
 
         try:
-            result = await nekobt.search(
-                q, page=page, quality=quality, publisher=publisher, title_filters=title_filters,
-                description_filters=description_filters,
-                subtitles=[code for code in (subtitles or "").split(",") if code.strip()],
-                audio=[code for code in (audio or "").split(",") if code.strip()],
-                batch=batch,
-                min_seeders=min_seeders,
+            result = await _kept_listing(
+                ("nekobt", q, page, quality, publisher, title_filters, description_filters, subtitles, audio, batch, min_seeders),
+                lambda: nekobt.search(
+                    q, page=page, quality=quality, publisher=publisher, title_filters=title_filters,
+                    description_filters=description_filters,
+                    subtitles=[code for code in (subtitles or "").split(",") if code.strip()],
+                    audio=[code for code in (audio or "").split(",") if code.strip()],
+                    batch=batch,
+                    min_seeders=min_seeders,
+                ),
             )
         except Exception as exc:
             log.warning("nekobt search failed: %s", exc)
