@@ -6,7 +6,7 @@ corrected was not the others. Polish them here.
 
 - ``SEASON_EPISODE``: "S04E29", "S01.E03", "S2 E5" -- a season and the episode within it.
 - German as a language: ``GERMAN_CODES`` (a track's tag, whole words of a title or a file's qualifier --
-  never a substring: "Audio Description" holds "de", AGENTS.md 11), ``is_german`` / ``names_german``.
+  never a substring: "Audio Description" holds "de", docs/agents/dub-pipeline.md, 11), ``is_german`` / ``names_german``.
 - German audio in a release's name: ``german_audio_named`` ("German DL", "German Dub", "GerDub",
   "Deutsch" -- never "German Subbed" or "GerSub" alone), ``mentions_german`` (German named at all).
 - German audio in a description: ``audio_languages`` (a MediaInfo's audio tracks, short and full form),

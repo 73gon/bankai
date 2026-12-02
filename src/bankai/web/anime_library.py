@@ -425,7 +425,7 @@ def probe_streams(path: Path) -> dict | None:
 
 
 def _names_german(names: list[str] | None) -> bool:
-    """Whole words only: "Audio Description" is not "de" (see AGENTS.md, 11)."""
+    """Whole words only: "Audio Description" is not "de" (see docs/agents/dub-pipeline.md, 11)."""
     return any(names_german(str(name)) for name in names or [])
 
 
