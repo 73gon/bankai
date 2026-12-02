@@ -219,8 +219,12 @@ def _run(name: str) -> Any:
         return browser_audio.convert_next() or {"idle": "Nothing to do now"}
     from bankai.web import track_names
 
-    # Tracks taken out first; then a file's tracks named in their own language (web.track_names).
-    return track_cleanup.clean_next() or track_names.rename_next() or {"idle": "Nothing to take out or rename now"}
+    # A file's tracks taken out, and another's named in their own language (web.track_names) -- both each turn:
+    # behind a removal queue that never empties (150 files a day) renaming never came (Dec 2026). A rename is the
+    # file's header alone, seconds; it never takes a file with removals waiting.
+    cleaned = track_cleanup.clean_next()
+    renamed = track_names.rename_next()
+    return cleaned or renamed or {"idle": "Nothing to take out or rename now"}
 
 
 def _recover() -> None:
