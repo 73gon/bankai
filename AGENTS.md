@@ -259,6 +259,13 @@ Architecture notes for the code itself:
   puts them back (`_attach_catalogs`). Read-only callers use `erai.state_for_reading()`.
 - Slow tabs answer from snapshots (`web/snapshots.py`); nothing that may touch G: runs on the event loop
   (`web/loop_watch.py` logs every thread's stack after 20 s of a stuck loop).
+- Big JSON stores are written only when their text changed (the release state, the Erai catalogues, the Erai-raws
+  index `erai_site.json`): an unchanged save used to make every reader parse megabytes again. Keep new stores so.
+  Never hand work that takes `erai._STATE_LOCK` to a thread while the event loop's thread holds it (an RLock,
+  re-entrant per thread): it deadlocks -- the reconciler holds it through its pass.
+- Manga folder caches survive restarts (`manga_folder_stats.json`, `manga_contents_folders.json`): a folder unchanged
+  since its archives were checked is trusted without a stat per book; `manga_library.forget` drops a folder bankai
+  changed.
 
 ---
 
