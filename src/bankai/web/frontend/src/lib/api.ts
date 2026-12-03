@@ -15,10 +15,6 @@ export interface UpdateStatus {
   unavailable_reason: string | null;
 }
 
-export interface ApiError {
-  detail: string;
-}
-
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
@@ -2510,9 +2506,6 @@ export const api = {
   /** A whole collection merged into another. */
   mergeMangaCollection: (into: number, other: number) =>
     request<MangaLayoutPlan>('/api/manga/collections/merge', { method: 'POST', body: JSON.stringify({ collection_id: into, other_id: other }) }),
-  /** An entry out of its collection by hand: it never joins one on its own again. */
-  excludeFromMangaCollection: (anilistId: number) =>
-    request<MangaLayoutPlan>('/api/manga/collections/exclude', { method: 'POST', body: JSON.stringify({ anilist_id: anilistId }) }),
   /** Download a series' plan as it stands now: the fewest waiting releases that bring all they offer. */
   takeMangaPlan: (anilistId: number) =>
     request<{ approved: string[] }>(`/api/manga/series/${anilistId}/plan`, { method: 'POST' }),
@@ -2707,9 +2700,6 @@ export const api = {
         ),
       },
     ),
-  /** A show's files checked next by the episode check, whatever their results say. */
-  verifyAnimeShow: (key: string) =>
-    request<{ ok: boolean; queued: number }>('/api/anime/library/verify', { method: 'POST', body: JSON.stringify({ key }) }),
   /** The user's word: these files are the episodes they are filed as (``right``), or that taken back. */
   confirmAnimeEpisodes: (paths: string[], right = true) =>
     request<{ ok: boolean; changed: number }>('/api/anime/library/verify/confirm', { method: 'POST', body: JSON.stringify({ paths, right }) }),
@@ -2941,7 +2931,6 @@ export const api = {
       `/api/media/videoclip/cache?path=${encodeURIComponent(path)}&segment=${segment}&height=${height}${audio == null ? '' : `&audio=${audio}`}`,
     ),
 
-  setDelay: (path: string, delay_ms: number) => request('/api/review/delay', { method: 'POST', body: JSON.stringify({ path, delay_ms }) }),
   repack: (path: string, delay_ms: number, opts?: { atempo?: number; track_index?: number | null }) =>
     request<{ ok: boolean; message: string; delay_ms: number }>('/api/review/repack', {
       method: 'POST',
@@ -2965,16 +2954,6 @@ export const api = {
   }) =>
     request<{ background: boolean }>('/api/review/replace-torrent', { method: 'POST', body: JSON.stringify(body) }),
   transfer: (path: string) => request('/api/review/transfer', { method: 'POST', body: JSON.stringify({ path }) }),
-  approveBatch: (paths: string[]) =>
-    request<{ approved: any[]; count: number; errors: any[] }>('/api/review/approve-batch', {
-      method: 'POST',
-      body: JSON.stringify({ paths }),
-    }),
-  transferBatch: (paths: string[]) =>
-    request<{ transferred: any[]; count: number; skipped: any[]; errors: any[] }>('/api/review/transfer-batch', {
-      method: 'POST',
-      body: JSON.stringify({ paths }),
-    }),
 
   masLibrary: async (includeEpisodes = false, rescan = false) => {
     type Library = { movies: MasMovie[]; shows: MasShow[] };

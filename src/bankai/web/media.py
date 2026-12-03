@@ -21,7 +21,6 @@ from bankai.logging import get_logger
 log = get_logger(__name__)
 
 _VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts"}
-from bankai.release_names import GERMAN_CODES as _GERMAN_TAGS  # noqa: E402
 _WORKING_MEDIA_MARKERS = (".replace.", ".repack.", ".partial.", ".tmp.")
 
 

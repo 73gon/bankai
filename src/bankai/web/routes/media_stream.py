@@ -6,6 +6,7 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 """
 
 
+import mimetypes
 from typing import Any
 
 
@@ -14,7 +15,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         Request,
         _parse_range,
         media_mod,
-        mimetypes,
     )
     FileResponse = ctx["FileResponse"]
     HTTPException = ctx["HTTPException"]

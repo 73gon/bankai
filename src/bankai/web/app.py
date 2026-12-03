@@ -12,7 +12,6 @@ import functools
 import hashlib
 import json
 import math
-import mimetypes
 import os
 import re
 import subprocess
@@ -37,7 +36,6 @@ from bankai.config import (
     MangaSettings,
     SelectorSettings,
     get_settings,
-    reset_settings_cache,
 )
 from bankai.logging import get_logger
 from bankai.processor.extractor import normalize_stream_url
@@ -743,10 +741,6 @@ class PathRequest(BaseModel):
     path: str
 
 
-class PathsRequest(BaseModel):
-    paths: list[str]
-
-
 class TorrentChoiceRequest(BaseModel):
     candidate_id: str | None = None
     candidate: TorrentCandidateRequest | None = None
@@ -989,7 +983,6 @@ def create_app() -> Any:
         Response,
         StreamingResponse,
     )
-    from fastapi.staticfiles import StaticFiles
 
     @asynccontextmanager
     async def _lifespan(_app: Any):
@@ -1726,8 +1719,6 @@ def create_app() -> Any:
 
     # -- Anime German dubs: releases with German audio the anime library lacks (web/anime_german.py) -----
 
-    from bankai.cli import bgjobs as bgjobs_mod
-
     async def _anime_german_payload() -> dict:
         from bankai.web import anime_german
 
@@ -1842,7 +1833,6 @@ def create_app() -> Any:
     async def anime_german_plan(ident: str) -> dict:
         """What Replace would do with a German release, for the Replace dialog to show and confirm: its
         magnet, the library files without German it replaces, the episodes not on disk it fills."""
-        from bankai.metadata import anilist
         from bankai.web import anime_german
 
         row = await asyncio.to_thread(anime_german.release, ident)

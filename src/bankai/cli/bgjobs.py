@@ -601,14 +601,6 @@ def _extract_final_path(path: Path) -> str | None:
     return None
 
 
-def _log_looks_failed(path: Path) -> bool:
-    for line in reversed(_read_log_tail(path)):
-        low = line.lower()
-        if "workererror" in low or "traceback" in low or "error:" in low:
-            return True
-    return False
-
-
 # job dir -> (identity of its meta.json and log, the job as last read)
 _JOB_CACHE: dict[str, tuple[tuple, BgJob]] = {}
 

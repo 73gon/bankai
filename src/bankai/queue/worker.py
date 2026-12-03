@@ -119,11 +119,6 @@ class Dispatcher:
         """Hint that new jobs may be available; wake the polling loop."""
         self._wake.set()
 
-    def request_cancel(self, job_id: int) -> None:
-        token = self._cancel_tokens.get(job_id)
-        if token is not None:
-            token.set()
-
     async def run(self) -> None:
         """Main loop. Returns when :meth:`stop` is called and tasks drain."""
         log.info(

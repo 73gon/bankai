@@ -199,16 +199,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         affected = {m for row in rows for m in row.members}
         return await _manga_regroup(lambda store: manga_collections.merge(store, cid, other), affected)
 
-    @app.post("/api/manga/collections/exclude")
-    async def manga_collection_exclude(req: dict) -> dict:
-        """An entry out of its collection by hand: ``{"anilist_id": n}``; it never joins one on its own again."""
-        from bankai.web import manga_collections
-
-        aid = _manga_aid(req)
-        row = manga_collections.load().collection_of(aid)
-        affected = set(row.members) if row else {aid}
-        return await _manga_regroup(lambda store: manga_collections.exclude(store, aid), affected)
-
     @app.post("/api/manga/series/{anilist_id}/plan")
     async def manga_series_plan(anilist_id: int) -> dict:
         """Download a series' plan as it stands now: the fewest waiting releases that bring all they offer."""

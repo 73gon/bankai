@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import datetime
-import threading
 import time
 from dataclasses import asdict, dataclass
 
@@ -28,11 +27,6 @@ _CACHE: dict[str, tuple[float, list[DiscoverItem]]] = {}
 _PERSON_CACHE: dict[str, tuple[float, list[PersonSuggestion]]] = {}
 _DETAIL_CACHE: dict[str, tuple[float, TitleDetails]] = {}
 _TOTALS: dict[str, int | None] = {}
-# Keys currently being refreshed in the background (stale-while-revalidate),
-# so we never launch duplicate refreshes for the same key.
-_REFRESHING: set[str] = set()
-_REFRESH_LOCK = threading.Lock()
-_REFRESH_TASKS: set[asyncio.Task[None]] = set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,42 +319,6 @@ async def browse_page(kind: str, *, page: int, page_size: int = 50) -> DiscoverP
     return DiscoverPage(items, page, page_size, total, end < total if total is not None else len(items) == page_size)
 
 
-async def trending(kind: str, *, limit: int = 60) -> list[DiscoverItem]:
-    """What is watched this week."""
-    if not is_configured():
-        return []
-    cache_key = f"trending:{kind}:{limit}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-    async with titles.client() as http:
-        items, _total = await _rows(http, f"trending/{titles.section(kind)}/week", kind, 0, limit, language="en-US")
-    _cache_put(cache_key, items)
-    return items
-
-
-async def new_releases(kind: str, *, limit: int = 24) -> list[DiscoverItem]:
-    """Popular titles first released in the last four months."""
-    if not is_configured():
-        return []
-    cache_key = f"new:{kind}:{limit}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-    today = datetime.date.today()
-    since = (today - datetime.timedelta(days=120)).isoformat()
-    field = "primary_release_date" if kind == "movie" else "first_air_date"
-    async with titles.client() as http:
-        items, _total = await _rows(
-            http, f"discover/{titles.section(kind)}", kind, 0, limit,
-            sort_by="popularity.desc", language="en-US", include_adult="false",
-            **{f"{field}.gte": since, f"{field}.lte": today.isoformat(), "vote_count.gte": 10},
-        )
-    items = [DiscoverItem(**{**asdict(item), "is_new": True}) for item in items]
-    _cache_put(cache_key, items)
-    return items
-
-
 async def title_details(tmdb_id: int, *, kind: str) -> TitleDetails:
     """A title's English and German names and its release date (a show's first airing)."""
     if not is_configured() or not tmdb_id:
@@ -436,84 +394,3 @@ _UNRELEASED_HINTS = (
 # ---------------------------------------------------------------------------
 # Merged Discover feed with stale-while-revalidate
 # ---------------------------------------------------------------------------
-
-
-async def _build_feed(kind: str) -> list[DiscoverItem]:
-    """Merge new-releases + browse into the deduped Discover feed."""
-    new = await new_releases(kind)
-    browse = await trending(kind)
-    merged: list[DiscoverItem] = []
-    seen: set = set()
-    for it in [*new, *browse]:
-        key = (it.tmdb_id, it.name.casefold())
-        if key in seen:
-            continue
-        seen.add(key)
-        merged.append(it)
-    return merged
-
-
-async def discover_feed(kind: str) -> tuple[list[DiscoverItem], bool]:
-    """Return the Discover feed, fresh or stale-while-revalidate.
-
-    * Warm + fresh cache  -> returned immediately (fresh=True).
-    * Warm + stale cache  -> returned immediately (fresh=False) and a
-      background refresh is kicked off so the next visit is current.
-    * Cold cache          -> fetched synchronously once.
-    """
-    key = f"feed:{kind}"
-    ttl = get_settings().web.cache_ttl_seconds
-    hit = _CACHE.get(key)
-    if hit is not None:
-        age = time.time() - hit[0]
-        if age < ttl:
-            return hit[1], True
-        _schedule_refresh(kind)
-        return hit[1], False
-    items = await _build_feed(kind)
-    _CACHE[key] = (time.time(), items)
-    return items, True
-
-
-def _schedule_refresh(kind: str) -> None:
-    """Refresh ``feed:<kind>`` in the background (deduped)."""
-    key = f"feed:{kind}"
-    with _REFRESH_LOCK:
-        if key in _REFRESHING:
-            return
-        _REFRESHING.add(key)
-
-    async def _run() -> None:
-        try:
-            items = await _build_feed(kind)
-            _CACHE[key] = (time.time(), items)
-        except Exception as exc:  # pragma: no cover - background best effort
-            log.debug("discover refresh failed for %s: %s", kind, exc)
-        finally:
-            with _REFRESH_LOCK:
-                _REFRESHING.discard(key)
-
-    try:
-        loop = asyncio.get_running_loop()
-        task = loop.create_task(_run())
-        _REFRESH_TASKS.add(task)
-        task.add_done_callback(_REFRESH_TASKS.discard)
-    except RuntimeError:
-        threading.Thread(target=lambda: asyncio.run(_run()), daemon=True).start()
-
-
-def prewarm() -> None:
-    """Populate the Discover cache on startup so the first visit is instant."""
-    if not is_configured():
-        return
-
-    def _warm() -> None:
-        for kind in ("movie", "show"):
-            try:
-                items = asyncio.run(_build_feed(kind))
-                _CACHE[f"feed:{kind}"] = (time.time(), items)
-                log.info("prewarmed discover feed: %s (%d items)", kind, len(items))
-            except Exception as exc:  # pragma: no cover
-                log.debug("discover prewarm failed for %s: %s", kind, exc)
-
-    threading.Thread(target=_warm, daemon=True).start()

@@ -8,6 +8,8 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 
 from typing import Any
 
+from bankai.config import reset_settings_cache
+
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
     from bankai.web.app import (  # noqa: F401 -- app.py's own names, as the code used them there
@@ -26,7 +28,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         media_mod,
         os,
         re,
-        reset_settings_cache,
         suppress,
         webjobs,
     )

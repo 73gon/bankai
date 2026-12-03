@@ -102,10 +102,6 @@ class StateRepository:
         row = cur.fetchone()
         return media.model_copy(update={"id": row["id"], "created_at": row["created_at"]})
 
-    def get_media(self, media_id: int) -> Media | None:
-        row = self._conn.execute("SELECT * FROM media WHERE id = ?", (media_id,)).fetchone()
-        return _row_to_media(row) if row else None
-
     # ---- sources -----------------------------------------------------------
 
     def add_source(self, source: Source) -> Source:

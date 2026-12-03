@@ -23,7 +23,6 @@ from typing import Any
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.metadata import tmdb_titles
-from bankai.metadata.tmdb_titles import Episode
 from bankai.processor.naming import sanitise
 from bankai.torrent.matcher import parse_se
 from bankai.web import anime, anime_collections, discover, erai
@@ -67,11 +66,6 @@ def _persistent_entry(key: str) -> tuple[Any, float] | None:
     if not isinstance(hit, dict) or "value" not in hit:
         return None
     return hit["value"], time.time() - float(hit.get("saved_at", 0))
-
-
-def _persistent_get(key: str):
-    entry = _persistent_entry(key)
-    return entry[0] if entry is not None and entry[1] < _PERSISTENT_TTL_SECONDS else None
 
 
 def _refresh_later(key: str, fetch: Callable[[], Awaitable[Any]]) -> None:
@@ -287,12 +281,6 @@ async def _fetch_show(tmdb_id: int) -> dict:
     _CACHE[key] = (time.time(), value)
     _persistent_put(key, value)
     return value
-
-
-async def episode_roster(tmdb_id: int) -> list[Episode]:
-    """A TMDB show's episodes, for the Movies & Shows library."""
-    info = await show_info(tmdb_id)
-    return [Episode(**row) for row in info.get("episodes") or [] if isinstance(row, dict)]
 
 
 # Probing is cheap per file -- ffprobe reads headers, not the stream -- but the

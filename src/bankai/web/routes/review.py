@@ -15,7 +15,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         DelayRequest,
         Path,
         PathRequest,
-        PathsRequest,
         ReplaceTorrentRequest,
         TorrentCandidateRequest,
         _review_transfer_kind,
@@ -25,12 +24,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
     )
     HTTPException = ctx["HTTPException"]
     _safe_path = ctx["_safe_path"]
-
-    @app.post("/api/review/delay")
-    def review_delay(req: DelayRequest) -> dict:
-        p = _safe_path(req.path)
-        state = review_mod.set_delay(str(p), req.delay_ms)
-        return review_mod.to_dict(state)
 
     @app.post("/api/review/repack")
     def review_repack(req: DelayRequest) -> dict:
@@ -113,21 +106,6 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         state = review_mod.set_repack(str(p), "repacking", percent=0.0, kind="torrent")
         return {**review_mod.to_dict(state), "background": True, "job": job}
 
-    @app.post("/api/review/approve-batch")
-    def review_approve_batch(req: PathsRequest) -> dict:
-        approved: list[dict] = []
-        errors: list[dict] = []
-        for raw in req.paths:
-            try:
-                p = _safe_path(raw)
-            except HTTPException as exc:
-                errors.append({"path": raw, "detail": str(exc.detail)})
-                continue
-            review_mod.set_sync_user_approved(str(p))
-            state = review_mod.set_stage(str(p), "approved")
-            approved.append(review_mod.to_dict(state))
-        return {"approved": approved, "count": len(approved), "errors": errors}
-
     @app.post("/api/review/transfer")
     def review_transfer(req: PathRequest) -> dict:
         p = _safe_path(req.path)
@@ -139,36 +117,5 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         job = webjobs.enqueue(kind="transfer", title=f"Transfer {p.name}", args=args)
         review_mod.set_transfer(str(p), "transferring", percent=0.0)
         return {"transfer": job}
-
-    @app.post("/api/review/transfer-batch")
-    def review_transfer_batch(req: PathsRequest) -> dict:
-        """Transfer every approved path (or all approved files when omitted)."""
-        targets: list[Path] = []
-        errors: list[dict] = []
-        if req.paths:
-            for raw in req.paths:
-                try:
-                    targets.append(_safe_path(raw))
-                except HTTPException as exc:
-                    errors.append({"path": raw, "detail": str(exc.detail)})
-        else:
-            for path_str, state in review_mod.all_states().items():
-                if state.stage == "approved":
-                    try:
-                        targets.append(_safe_path(path_str))
-                    except HTTPException:
-                        continue
-        jobs: list[dict] = []
-        skipped: list[dict] = []
-        for p in targets:
-            state = review_mod.get_state(str(p))
-            if state.stage not in {"approved", "transferred"}:
-                skipped.append({"path": str(p), "stage": state.stage})
-                continue
-            kind = _review_transfer_kind(p, state)
-            args = ["transfer-run", str(p), "--kind", kind]
-            jobs.append(webjobs.enqueue(kind="transfer", title=f"Transfer {p.name}", args=args))
-            review_mod.set_transfer(str(p), "transferring", percent=0.0)
-        return {"transferred": jobs, "count": len(jobs), "skipped": skipped, "errors": errors}
 
     return {}

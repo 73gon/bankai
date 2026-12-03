@@ -611,11 +611,6 @@ def torrent_info_hash(magnet: str | None, data: bytes | None) -> str | None:
     return hashlib.sha1(data[start:end]).hexdigest().lower()
 
 
-async def _fetch_torrent_info_hash(url: str) -> str | None:
-    """Resolve a torrent download URL to its info-hash (hex)."""
-    return torrent_info_hash(*(await fetch_torrent(url)))
-
-
 def _bencode_end(data: bytes, pos: int) -> int | None:
     """Return the index just past the bencoded value starting at ``pos``."""
     if pos >= len(data):
