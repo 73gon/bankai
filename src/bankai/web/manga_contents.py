@@ -23,6 +23,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.web import manga_names
 
@@ -122,10 +123,7 @@ def _load() -> dict[str, list]:
 
 def _save() -> None:
     path = _store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(_load(), separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, _load(), separators=(",", ":"))
 
 
 def chapters(paths: list[Path], *, budget: int | None = None) -> dict[str, list[tuple[float, int | None]]]:
@@ -204,10 +202,7 @@ def _folders() -> dict[str, int]:
 
 def _save_folders() -> None:
     path = _folders_store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(_folders(), separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, _folders(), separators=(",", ":"))
 
 
 @dataclasses.dataclass(frozen=True)

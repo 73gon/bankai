@@ -31,6 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_text
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 
@@ -100,10 +101,7 @@ def _save() -> None:
         payload = json.dumps(_TREES)
     path = _store_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(payload, encoding="utf-8")
-        tmp.replace(path)
+        write_text(path, payload)
     except OSError as exc:
         log.warning("Could not save the library walk: %s", exc)
 

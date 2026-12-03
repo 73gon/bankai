@@ -20,6 +20,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 
@@ -93,12 +94,8 @@ def _read() -> dict[str, Pairs]:
 
 def _write(rows: dict[str, Pairs]) -> None:
     global _CACHE
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     data = {rel: [list(pair) for pair in pairs] for rel, pairs in sorted(rows.items())}
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(_path(), data, ensure_ascii=False, separators=(",", ":"))
     _CACHE = None
 
 

@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -76,10 +76,7 @@ def _load() -> dict[str, dict]:
 def _save(rows: dict[str, dict]) -> None:
     global _LOADED
     path = _store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows, ensure_ascii=False)
     _LOADED = None
 
 
@@ -235,10 +232,7 @@ async def ensure_genres(items: list[tuple[str, int | str]], *, at_once: int = 8)
     if found:
         merged = {**_genre_rows(), **found}
         path = _genre_store()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, merged, ensure_ascii=False)
         _GENRES_LOADED = None
     return len(found)
 
@@ -315,10 +309,7 @@ async def ensure_content_ratings(ids: list[int | str], *, at_once: int = 8) -> i
     if found:
         merged = {**_ratings_rows(), **found}
         path = _ratings_store()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, merged, ensure_ascii=False)
         _RATINGS_LOADED = None
     return len(found)
 

@@ -48,3 +48,32 @@ def test_network_is_a_rate_between_two_reads_with_totals_and_the_busiest_second(
     assert second["peak_per_second"] == 2000.0
     netdev(5100, 1600, at=103.0)
     assert system_usage._network()["peak_per_second"] == 2000.0
+
+
+def test_a_failed_gpu_read_keeps_the_last_good_one(monkeypatch):
+    """Under heavy load nvidia-smi ran past its time and the Dashboard said there was no GPU (Dec 2026)."""
+    from bankai.web import system_usage as usage
+
+    answers = iter([[{"name": "RTX"}], None])
+    monkeypatch.setattr(usage, "_read_gpus", lambda: next(answers))
+    monkeypatch.setattr(usage, "_GPU", (0.0, None, 0.0, False))
+    usage._refresh_gpus()
+    assert usage._GPU[1] == [{"name": "RTX"}]
+    usage._refresh_gpus()
+    assert usage._GPU[1] == [{"name": "RTX"}]  # kept: read well moments ago
+    monkeypatch.setattr(usage, "_GPU", (0.0, [{"name": "RTX"}], usage.time.monotonic() - 999, False))
+    monkeypatch.setattr(usage, "_read_gpus", lambda: None)
+    usage._refresh_gpus()
+    assert usage._GPU[1] is None  # too old to show
+
+
+def test_the_dashboard_never_waits_on_nvidia_smi(monkeypatch):
+    from bankai.web import system_usage as usage
+
+    started = []
+    monkeypatch.setattr(usage, "_GPU", (0.0, [{"name": "kept"}], 0.0, False))
+    monkeypatch.setattr(usage.threading, "Thread", lambda **kw: type("T", (), {"start": lambda self: started.append(kw["target"])})())
+    assert usage._gpus() == [{"name": "kept"}]
+    assert started == [usage._refresh_gpus]
+    assert usage._gpus() == [{"name": "kept"}]  # a read is running: no second one
+    assert len(started) == 1

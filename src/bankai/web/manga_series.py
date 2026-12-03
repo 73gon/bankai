@@ -12,11 +12,11 @@ blacklist.
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.metadata import anilist
@@ -41,10 +41,7 @@ def _read() -> dict[str, dict[str, Any]]:
 
 def _write(rows: dict[str, dict[str, Any]]) -> None:
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows, ensure_ascii=False, separators=(",", ":"))
 
 
 def policies() -> dict[int, dict[str, Any]]:

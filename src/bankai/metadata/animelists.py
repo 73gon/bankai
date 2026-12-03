@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 from pathlib import Path
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
@@ -113,9 +113,7 @@ async def refresh(*, force: bool = False) -> bool:
         if not rows:
             return False
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows), encoding="utf-8")
-        tmp.replace(target)
+        write_json(target, rows)
         log.info("AniList-TMDB id list refreshed: %d entries", len(rows))
         return True
 

@@ -1,3 +1,4 @@
+import { usePolled } from '@/lib/polling';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpToLine, ChevronRight, Clock, Loader2, Shrink, X } from 'lucide-react';
 import { toast } from '@/lib/toast';
@@ -404,22 +405,9 @@ function ScopePanel({ library, scope, current, onQueued }: {
 
 /** Videos far bigger than anyone can see: ticked, queued, and encoded again one at a time. */
 export default function Encode() {
-  const [data, setData] = useState<EncodeOverview | null>(null);
   const [tab, setTab] = useState<TrackScopeName>('shows');
 
-  async function load() {
-    try {
-      setData(await api.encode());
-    } catch (error: any) {
-      toast.error(error.message);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 10000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const [data, , load] = usePolled<EncodeOverview>(() => api.encode(), 10000);
 
   return (
     <div className='flex flex-col gap-6'>

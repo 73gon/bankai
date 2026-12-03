@@ -20,12 +20,12 @@ wins over the automatic choice; "Automatic" forgets it.
 from __future__ import annotations
 
 import json
-import os
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.metadata import anilist, animelists, tmdb
@@ -75,10 +75,7 @@ def choose(cid: int, slot: str, url: str | None) -> None:
         else:
             rows.pop(str(cid), None)
         path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, rows, ensure_ascii=False)
 
 
 def _tmdb_on() -> bool:

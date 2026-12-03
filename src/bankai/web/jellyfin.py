@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import time
 import uuid
@@ -33,6 +32,7 @@ from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -83,10 +83,7 @@ def _load() -> list[dict[str, Any]]:
 
 def _save(rows: list[dict[str, Any]]) -> None:
     path = _queue_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows, ensure_ascii=False)
 
 
 def queue(paths: Iterable[Path], *, reprobe: bool = False) -> int:

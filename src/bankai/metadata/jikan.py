@@ -17,13 +17,13 @@ from __future__ import annotations
 import asyncio
 import html
 import json
-import os
 import re
 import time
 from pathlib import Path
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
@@ -81,10 +81,7 @@ def _save(rows: dict[int, dict], touched: set[int] | None = None) -> None:
         _STORE = None
         rows = {**_load(), **{key: rows[key] for key in touched if key in rows}}
     path = _store_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps({str(key): row for key, row in rows.items()}, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, {str(key): row for key, row in rows.items()}, ensure_ascii=False)
     _STORE = None
 
 

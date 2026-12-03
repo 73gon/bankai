@@ -30,6 +30,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 
 log = logging.getLogger(__name__)
@@ -64,9 +65,7 @@ def _load() -> list[dict]:
 def _save(rows: list[dict]) -> None:
     path = _store_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    write_json(path, rows, indent=1)
 
 
 def _update(move_id: str, **fields: Any) -> None:

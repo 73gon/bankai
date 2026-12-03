@@ -19,7 +19,6 @@ the side story pulled in -- is a block of Season 00 specials.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections import deque
 from collections.abc import Callable, Iterator
@@ -28,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.metadata import anilist, offline
 
 MAIN_LINE = frozenset({"SEQUEL", "PREQUEL"})
@@ -195,16 +195,12 @@ def _read() -> Store:
 
 
 def _write(store: Store) -> None:
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     data = {
         "next": store.next,
         "collections": {str(cid): row.as_dict() for cid, row in sorted(store.collections.items())},
         "alone": sorted(store.alone),
     }
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    write_json(_path(), data, ensure_ascii=False, indent=1)
 
 
 def load() -> Store:

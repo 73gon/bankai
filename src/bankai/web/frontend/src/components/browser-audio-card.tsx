@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { usePolled } from '@/lib/polling';
+import { useMemo, useState } from 'react';
 import { Clock, Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { api, type BrowserAudio, type BrowserAudioFile, type BrowserAudioTrack, type TrackScopeName } from '@/lib/api';
@@ -61,19 +62,12 @@ function TrackLine({ track }: { track: BrowserAudioTrack }) {
  * switched on for every library; ticked files can be tried first, even while it is off.
  */
 export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; label: string }) {
-  const [state, setState] = useState<BrowserAudio | null>(null);
   const [files, setFiles] = useState<BrowserAudioFile[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function load() {
-    try {
-      setState(await api.browserAudio());
-    } catch (error: any) {
-      toast.error(error.message);
-    }
-  }
+  const [state, , load] = usePolled<BrowserAudio>(() => api.browserAudio(), 15000);
 
   async function loadFiles() {
     try {
@@ -82,12 +76,6 @@ export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; labe
       toast.error(error.message);
     }
   }
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 15000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const preview = state?.scopes[scope];
   const totals = useMemo(() => {

@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import threading
 import time
 from pathlib import Path
 
+from bankai.atomic import write_json
 from bankai.logging import get_logger
 from bankai.web import discover
 from bankai.web.review import _state_root
@@ -53,9 +53,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     global _LOAD_CACHE
     p = _store()
-    tmp = p.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data))
-    tmp.replace(p)
+    write_json(p, data)
     try:
         stat = p.stat()
         _LOAD_CACHE = (str(p), stat.st_mtime_ns, stat.st_size, dict(data))

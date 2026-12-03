@@ -1,14 +1,14 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Search as SearchIcon, Loader2, Plus, Film, Tv, Link2, Check, UserRound } from 'lucide-react';
+import { Search as SearchIcon, Loader2, Plus, Link2, UserRound } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { api, type DiscoverItem, type DiscoverSearchBy, type PagedDiscover, type PersonSuggestion, type SearchResult, type EpisodeItem } from '@/lib/api';
-import { POSTER_IMG, posterSources } from '@/lib/posters';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
 import { Popover, PopoverContent } from '@zonsh/ui';
 import { StatusTag } from '@/components/status-tag';
+import { PosterCard } from '@/components/poster-card';
 import { Skeleton } from '@zonsh/ui';
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
@@ -16,7 +16,7 @@ import { Switch } from '@zonsh/ui';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Separator } from '@zonsh/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { GermanRelease } from '@/components/GermanRelease';
+import { linkAsResult, MovieSourceList, OwnMovieSource, queueGermanMovie, siteLabel, validStreamUrl } from '@/components/german-movie-source';
 import { FollowPanel, MovieTorrentPanel } from '@/components/EnglishTorrent';
 import { CATALOG_PAGE_SIZES, loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
 
@@ -58,36 +58,6 @@ function cleanSeriesTitle(s: string): string {
     .trim();
 }
 
-function siteLabel(site: string): string {
-  if (site === 'burningseries' || site === 'bs.to') return 'Burning Series';
-  if (site === 'filmpalast') return 'Filmpalast';
-  if (site === 'unknown' || site === 'custom') return 'Custom mirror';
-  return site;
-}
-
-function streamSiteFromUrl(raw: string): string {
-  try {
-    const host = new URL(raw).hostname.toLowerCase();
-    const isHost = (domain: string) => host === domain || host.endsWith(`.${domain}`);
-    if (isHost('filmpalast.to')) return 'filmpalast';
-    if (['burningseries.ac', 'bs.to', 'bs.cine.to'].some(isHost)) return 'burningseries';
-    if (isHost('aniworld.to')) return 'aniworld';
-    if (isHost('kinox.to')) return 'kinox';
-  } catch {
-    // The caller validates the full URL before queueing.
-  }
-  return 'unknown';
-}
-
-function validStreamUrl(raw: string): boolean {
-  try {
-    const url = new URL(raw.trim());
-    return (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname;
-  } catch {
-    return false;
-  }
-}
-
 function uniqueShowSources(results: SearchResult[]): SearchResult[] {
   const seen = new Set<string>();
   return results.filter((result) => {
@@ -95,50 +65,6 @@ function uniqueShowSources(results: SearchResult[]): SearchResult[] {
     seen.add(result.site);
     return true;
   });
-}
-
-function Poster({ item, onClick, priority = false, eager = false, showKind = false }: { item: DiscoverItem; onClick: () => void; priority?: boolean; eager?: boolean; showKind?: boolean }) {
-  const [err, setErr] = useState(false);
-  return (
-    <button
-      onClick={onClick}
-      className='poster-card group relative aspect-[2/3] overflow-hidden rounded-control bg-control-surface text-left ring-1 ring-border/40 focus-ring hover:ring-primary/50'
-    >
-      {item.poster_url && !err ? (
-        <img
-          {...posterSources(item.poster_url)}
-          sizes={eager ? '240px' : POSTER_IMG.sizes}
-          onError={() => setErr(true)}
-          className='h-full w-full object-cover'
-          loading={eager ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
-          decoding='async'
-        />
-      ) : (
-        <div className='flex h-full w-full items-center justify-center text-muted-foreground'>
-          {item.kind === 'movie' ? <Film className='h-8 w-8' /> : <Tv className='h-8 w-8' />}
-        </div>
-      )}
-      {item.added && (
-        <StatusTag
-          variant='success'
-          title='Already added to the queue or library.'
-          className='absolute right-2 top-2 gap-1 border-success/50 bg-card/95 shadow-lg backdrop-blur-sm'
-        >
-          <Check className='h-3 w-3' strokeWidth={3} /> Added
-        </StatusTag>
-      )}
-      <div className='absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent p-2.5 pt-8'>
-        <div className='line-clamp-2 text-xs font-medium text-foreground'>{item.name}</div>
-        {(item.year || showKind) && (
-          <div className='font-mono text-[10px] tabular-nums text-muted-foreground'>
-            {/* Films and shows in one grid: each says which it is. */}
-            {[showKind ? (item.kind === 'movie' ? 'Movie' : 'Show') : null, item.year].filter(Boolean).join(' · ')}
-          </div>
-        )}
-      </div>
-    </button>
-  );
 }
 
 export default function Search() {
@@ -387,9 +313,9 @@ export default function Search() {
     setCustomMode(false);
     setCustomUrls({});
     // A pasted stream link is used directly instead of searching.
-    if (selected.kind === 'movie' && /^https?:\/\/\S+$/i.test(term)) {
-      const site = streamSiteFromUrl(term);
-      setFilmResults([{ site, title: selected.name, year: selected.year ?? null, kind: 'movie', url: term }]);
+    const link = selected.kind === 'movie' ? linkAsResult(term, selected) : null;
+    if (link) {
+      setFilmResults([link]);
       return;
     }
     setLoadingFilm(true);
@@ -407,43 +333,8 @@ export default function Search() {
   async function queueMovie(r: SearchResult) {
     if (!selected) return;
     setBusy(r.url);
-    try {
-      let year = selected.year ?? undefined;
-      try {
-        await api.queueMovie({
-          title: selected.name,
-          german: german ?? undefined,
-          url: r.url,
-          site: r.site,
-          year,
-        });
-      } catch (err: any) {
-        if (err?.message === 'year_required') {
-          const entered = window.prompt(`Enter the release year for "${selected.name}":`, '');
-          const y = entered ? parseInt(entered.trim(), 10) : NaN;
-          if (!y || y < 1900 || y > 2100) {
-            toast.error('A valid release year is required to queue this movie.');
-            return;
-          }
-          year = y;
-          await api.queueMovie({
-            title: selected.name,
-            german: german ?? undefined,
-            url: r.url,
-            site: r.site,
-            year,
-          });
-        } else {
-          throw err;
-        }
-      }
-      toast.success(`Queued ${selected.name}${year ? ` (${year})` : ''}`);
-      setSelected(null);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setBusy(null);
-    }
+    if (await queueGermanMovie(selected, german, r)) setSelected(null);
+    setBusy(null);
   }
 
   async function loadEpisodes(r: SearchResult, s: string, showName?: string, preselectAll = false) {
@@ -490,22 +381,6 @@ export default function Search() {
     setSeason(String(s));
     setCustomUrls({});
     if (picked) loadEpisodes(picked, String(s), seriesTitle, !customMode);
-  }
-
-  function queueDirectMovie() {
-    if (!selected) return;
-    const url = directMovieUrl.trim();
-    if (!validStreamUrl(url)) {
-      toast.error('Paste a valid http(s) German source link.');
-      return;
-    }
-    void queueMovie({
-      site: streamSiteFromUrl(url),
-      title: selected.name,
-      year: selected.year ?? null,
-      kind: 'movie',
-      url,
-    });
   }
 
   function selectCustomSource() {
@@ -757,7 +632,7 @@ export default function Search() {
       ) : (
         <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
           {visibleItems.map((it, index) => (
-            <Poster
+            <PosterCard
               key={`${it.kind}-${it.tmdb_id}-${it.name}`}
               item={it}
               onClick={() => openTitle(it)}
@@ -859,28 +734,7 @@ export default function Search() {
               <EmptyDescription>Try another title or use the direct German source field below.</EmptyDescription>
             </Empty>
           ) : selected?.kind === 'movie' ? (
-            <div className='max-h-[55vh] space-y-2 overflow-auto pr-1'>
-              {filmResults.map((r) => (
-                <div key={`${r.site}-${r.url}`} className='rounded-control border border-field-edge'>
-                  <div className='flex items-center justify-between gap-3 p-3'>
-                    <div className='min-w-0'>
-                      <div className='flex items-center gap-2'>
-                        <span className='truncate font-medium text-foreground'>{r.title}</span>
-                        {r.year && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{r.year}</span>}
-                      </div>
-                      <StatusTag variant='muted' className='mt-1'>
-                        {siteLabel(r.site)}
-                      </StatusTag>
-                      <GermanRelease value={r.release_name} />
-                    </div>
-                    <Button size='sm' variant='secondary' onClick={() => queueMovie(r)} disabled={busy === r.url}>
-                      {busy === r.url ? <Loader2 className='h-4 w-4 animate-spin' /> : <Plus className='h-4 w-4' />}
-                      Queue
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <MovieSourceList results={filmResults} busyUrl={busy} onQueue={queueMovie} />
           ) : (
             // Show flow: choose a scraper source or provide one mirror URL per episode.
             <div className='space-y-3 rounded-control p-1'>
@@ -1065,36 +919,7 @@ export default function Search() {
           )}
 
           {selected?.kind === 'movie' && (
-            <div className='flex flex-col gap-3'>
-              <Separator label='or use your own source' />
-              <div className='flex flex-col gap-2 rounded-control surface-container p-3'>
-                <div className='flex items-center gap-2 text-sm font-medium text-foreground'>
-                  <Link2 className='size-4' /> Use your own German source
-                </div>
-                <p className='text-xs text-muted-foreground'>
-                  Paste a direct VOE, Vidmoly, Vinovo, Filmpalast, or other German video link. It will be used instead of the unavailable automatic result.
-                </p>
-                <div className='flex flex-col gap-2 sm:flex-row'>
-                  <Input
-                    type='url'
-                    value={directMovieUrl}
-                    onChange={(event) => setDirectMovieUrl(event.target.value)}
-                    onKeyDown={(event) => event.key === 'Enter' && queueDirectMovie()}
-                    placeholder='https://voe.sx/e/…'
-                    aria-label='Direct German movie source URL'
-                    className='flex-1'
-                  />
-                  <Button
-                    variant='secondary'
-                    onClick={queueDirectMovie}
-                    disabled={!directMovieUrl.trim() || busy === directMovieUrl.trim()}
-                  >
-                    {busy === directMovieUrl.trim() ? <Loader2 className='animate-spin' /> : <Plus data-icon='inline-start' />}
-                    Queue with link
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <OwnMovieSource film={selected} value={directMovieUrl} onChange={setDirectMovieUrl} busyUrl={busy} onQueue={queueMovie} />
           )}
           </TabsPanel>
           </Tabs>

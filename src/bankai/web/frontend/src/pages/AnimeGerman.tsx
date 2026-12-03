@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { usePolled } from '@/lib/polling';
+import { useMemo, useState } from 'react';
 import { AudioLines, Download, ExternalLink, Link2, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { api, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
@@ -27,7 +28,6 @@ const GERMAN_BY: Record<string, string> = {
  * download -- and Remove offers it no more. Releases no AniList entry answered for wait under Unmatched.
  */
 export default function AnimeGerman() {
-  const [review, setReview] = useState<Review | null>(null);
   const [show, setShow] = useState<Show>('all');
   const [size, setSize] = useState<Size>('all');
   const [looking, setLooking] = useState(false);
@@ -38,19 +38,7 @@ export default function AnimeGerman() {
   // A release being replaced: the Replace dialog shows what each of its files replaces, then queues it.
   const [replacing, setReplacing] = useState<{ release: AnimeGermanRelease; magnet: string; paths: string[]; missing: MagnetMissingEpisode[] } | null>(null);
 
-  async function load() {
-    try {
-      setReview(await api.animeGerman());
-    } catch (error: any) {
-      toast.error(error.message);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const [review, , load] = usePolled<Review>(() => api.animeGerman(), 60_000);
 
   function hide(ids: string[]) {
     setGone((current) => new Set([...current, ...ids]));

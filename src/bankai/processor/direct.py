@@ -19,6 +19,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -390,7 +391,6 @@ def _rejected_path() -> Path:
 def _reject(info_hash: str | None, release_title: str, reason: str) -> None:
     """Remember a release not to pick again (web.mas_follow.pick skips it), with why."""
     import json
-    import os
     import time
 
     if not info_hash:
@@ -402,10 +402,7 @@ def _reject(info_hash: str | None, release_title: str, reason: str) -> None:
         rows = {}
     rows = rows if isinstance(rows, dict) else {}
     rows[info_hash.casefold()] = {"release": release_title, "reason": reason, "at": time.time()}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows, ensure_ascii=False, indent=1)
 
 
 def _by_language(

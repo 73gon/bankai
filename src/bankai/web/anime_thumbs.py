@@ -25,6 +25,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -65,10 +66,7 @@ def _load_specs() -> dict:
 
 def _save_specs(rows: dict) -> None:
     path = _specs_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows)
 
 
 def current_spec(specs: dict | None = None) -> str:

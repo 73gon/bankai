@@ -8,12 +8,12 @@ runs in a process of its own: so a small file, replaced whole.
 from __future__ import annotations
 
 import json
-import os
 import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 
 _KEPT = 500
@@ -41,10 +41,7 @@ def record(paths: Iterable[str | Path], source: str) -> None:
         rows[str(path)] = {"at": now, "source": source}
     kept = dict(list(rows.items())[-_KEPT:])
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, kept, ensure_ascii=False)
 
 
 __all__ = ["load", "record"]

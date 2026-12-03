@@ -1,3 +1,4 @@
+import { usePolled } from '@/lib/polling';
 import { useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, Film, Link2, RefreshCw, Search, ShieldCheck, Trash2, Tv, UserPlus, Users, X } from 'lucide-react';
 import { api, type DiscoverItem, type MasReview as Review, type MasReviewRelease, type MasUploaders } from '@/lib/api';
@@ -25,17 +26,10 @@ type Kind = 'all' | 'movie' | 'show';
  */
 function UploadersButton() {
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState<MasUploaders | null>(null);
+  const [data, setData] = usePolled<MasUploaders>(() => api.masUploaders(), 15000, [], open);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    const load = () => api.masUploaders().then((next) => live && setData(next)).catch((error) => toast.error(error.message));
-    void load();
-    const timer = window.setInterval(load, 15000);
-    return () => { live = false; window.clearInterval(timer); };
-  }, [open]);
+
   async function act(run: () => Promise<MasUploaders>) {
     setBusy(true);
     try {
@@ -108,7 +102,6 @@ function UploadersButton() {
 }
 
 export default function MasReview() {
-  const [review, setReview] = useState<Review | null>(null);
   const [kind, setKind] = useState<Kind>('all');
   const [looking, setLooking] = useState(false);
   // Releases being linked by hand, and of which kind.
@@ -116,19 +109,7 @@ export default function MasReview() {
   // Hidden at once on Download or Remove, before the server has answered.
   const [gone, setGone] = useState<Set<string>>(new Set());
 
-  async function load() {
-    try {
-      setReview(await api.masReview());
-    } catch (error: any) {
-      toast.error(error.message);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const [review, , load] = usePolled<Review>(() => api.masReview(), 60_000);
 
   function hide(ids: string[]) {
     setGone((current) => new Set([...current, ...ids]));

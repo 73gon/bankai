@@ -33,6 +33,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.metadata import anilist, animelists
@@ -722,9 +723,7 @@ async def fetch_pictures(pictures: list[Picture]) -> int:
     jellyfin.queue(fresh)
     if fetched:
         path = _pictures_path()
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(sources, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, sources, ensure_ascii=False)
     return fetched
 
 

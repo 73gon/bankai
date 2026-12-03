@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import httpx
 from selectolax.parser import HTMLParser
 
+from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.web import erai_site
@@ -122,10 +123,7 @@ def _update(change: Callable[[dict[str, Any]], None]) -> None:
         data = load()
         change(data)
         path = _store()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, data, ensure_ascii=False, separators=(",", ":"))
 
 
 def reset() -> None:

@@ -31,7 +31,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
-import os
 import shutil
 import threading
 import time
@@ -41,6 +40,7 @@ from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -108,10 +108,7 @@ def _read() -> dict[str, Any]:
 
 def _write(state: dict[str, Any]) -> None:
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, state, ensure_ascii=False, separators=(",", ":"))
     # Two writes within one tick of the clock can leave the file's time as it was.
     global _RELEASES
     _RELEASES = None

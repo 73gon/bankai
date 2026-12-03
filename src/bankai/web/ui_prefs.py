@@ -9,11 +9,11 @@ holds it up; another device reads it on its next visit.
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 
 _LOCK = threading.Lock()
@@ -47,7 +47,4 @@ def save(key: str, value: Any) -> None:
         else:
             prefs[key] = value
         path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(prefs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, prefs, ensure_ascii=False, separators=(",", ":"))

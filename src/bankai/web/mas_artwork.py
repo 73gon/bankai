@@ -20,12 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import threading
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -88,10 +88,7 @@ def choose(kind: str, tmdb_id: int, slot: str, url: str | None) -> None:
         else:
             rows.pop(key, None)
         path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, rows, ensure_ascii=False, indent=1)
 
 
 def slot_names(kind: str, seasons: set[int]) -> list[str]:
@@ -214,9 +211,7 @@ async def apply(kind: str, tmdb_id: int, card: dict[str, Any]) -> int:
     if gone:
         with _LOCK:
             target = anime_layout._pictures_path()
-            tmp = target.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(sources, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(target)
+            write_json(target, sources, ensure_ascii=False)
         jellyfin.queue(gone)
     return await anime_layout.fetch_pictures(pictures)
 

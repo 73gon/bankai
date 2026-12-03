@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import threading
 import time
@@ -25,6 +24,7 @@ from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.metadata import anilist
@@ -85,10 +85,7 @@ def _save(rows: dict[tuple[int, int], dict[str, Any]]) -> None:
     for (aid, episode), row in sorted(rows.items()):
         out.setdefault(str(aid), {})[str(episode)] = row
     path = _checks_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, out, ensure_ascii=False)
 
 
 def _record(aid: int, found: dict[int, dict[str, Any]]) -> None:

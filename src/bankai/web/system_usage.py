@@ -20,9 +20,13 @@ _LOCK = threading.Lock()
 _LAST_CPU: tuple[int, int] | None = None
 _LAST_NET: tuple[float, int, int] | None = None
 _PEAK_NET = 0.0
-_GPU: tuple[float, list[dict[str, Any]] | None] = (0.0, None)
-# nvidia-smi takes a few hundred milliseconds; asked at most this often.
+# (last asked, the rows, when last read well, a read running)
+_GPU: tuple[float, list[dict[str, Any]] | None, float, bool] = (0.0, None, 0.0, False)
+_GPU_LOCK = threading.Lock()
+# nvidia-smi takes a few hundred milliseconds, far longer when the machine is short of memory.
 _GPU_SECONDS = 2.0
+_GPU_TIMEOUT = 30.0
+_GPU_KEEP_SECONDS = 120.0
 _GPU_FIELDS = (
     "name", "utilization.gpu", "utilization.encoder", "utilization.decoder",
     "memory.used", "memory.total", "temperature.gpu", "power.draw", "power.limit",
@@ -44,41 +48,68 @@ def _number(text: str) -> float | None:
         return None  # "[N/A]", "[Not Supported]"
 
 
-def _gpus() -> list[dict[str, Any]] | None:
-    """Each NVIDIA GPU's load, memory, temperature and power; None without one."""
-    global _GPU
-    if time.monotonic() - _GPU[0] < _GPU_SECONDS:
-        return _GPU[1]
+def _read_gpus() -> list[dict[str, Any]] | None:
+    """Each NVIDIA GPU's load, memory, temperature and power as nvidia-smi says now; None when it cannot."""
     binary = _nvidia_smi()
-    rows: list[dict[str, Any]] | None = None
-    if binary:
-        try:
-            out = subprocess.run(
-                [binary, "--query-gpu=" + ",".join(_GPU_FIELDS), "--format=csv,noheader,nounits"],
-                capture_output=True, text=True, timeout=5, check=True,
-            ).stdout
-            rows = []
-            for line in out.strip().splitlines():
-                cells = [cell.strip() for cell in line.split(",")]
-                if len(cells) != len(_GPU_FIELDS):
-                    continue
-                name, *numbers = cells
-                gpu, encoder, decoder, used, total, temperature, power, limit = (_number(cell) for cell in numbers)
-                rows.append({
-                    "name": name,
-                    "percent": gpu,
-                    "encoder_percent": encoder,
-                    "decoder_percent": decoder,
-                    # nvidia-smi says MiB.
-                    "memory_used": int(used * 2**20) if used is not None else None,
-                    "memory_total": int(total * 2**20) if total is not None else None,
-                    "temperature": temperature,
-                    "power_watts": power,
-                    "power_limit_watts": limit,
-                })
-        except (OSError, subprocess.SubprocessError):
-            rows = None
-    _GPU = (time.monotonic(), rows)
+    if not binary:
+        return None
+    try:
+        out = subprocess.run(
+            [binary, "--query-gpu=" + ",".join(_GPU_FIELDS), "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=_GPU_TIMEOUT, check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = []
+    for line in out.strip().splitlines():
+        cells = [cell.strip() for cell in line.split(",")]
+        if len(cells) != len(_GPU_FIELDS):
+            continue
+        name, *numbers = cells
+        gpu, encoder, decoder, used, total, temperature, power, limit = (_number(cell) for cell in numbers)
+        rows.append({
+            "name": name,
+            "percent": gpu,
+            "encoder_percent": encoder,
+            "decoder_percent": decoder,
+            # nvidia-smi says MiB.
+            "memory_used": int(used * 2**20) if used is not None else None,
+            "memory_total": int(total * 2**20) if total is not None else None,
+            "temperature": temperature,
+            "power_watts": power,
+            "power_limit_watts": limit,
+        })
+    return rows
+
+
+def _refresh_gpus() -> None:
+    global _GPU
+    try:
+        rows = _read_gpus()
+        with _GPU_LOCK:
+            asked, kept, good_at, _busy = _GPU
+            if rows is not None:
+                _GPU = (time.monotonic(), rows, time.monotonic(), False)
+            else:
+                # A failed read keeps the last good one a while: under heavy load nvidia-smi took 14 s
+                # (Dec 2026), and the Dashboard said there was no GPU.
+                still = kept if kept is not None and time.monotonic() - good_at < _GPU_KEEP_SECONDS else None
+                _GPU = (time.monotonic(), still, good_at, False)
+    except Exception:  # noqa: BLE001 -- never leave the refresh marked busy
+        with _GPU_LOCK:
+            _GPU = (time.monotonic(), _GPU[1], _GPU[2], False)
+
+
+def _gpus() -> list[dict[str, Any]] | None:
+    """The GPUs as last read, read again in the background when older than ``_GPU_SECONDS``: the
+    Dashboard never waits on nvidia-smi. None without a GPU (or before the first read finishes)."""
+    global _GPU
+    with _GPU_LOCK:
+        asked, rows, good_at, busy = _GPU
+        if busy or time.monotonic() - asked < _GPU_SECONDS:
+            return rows
+        _GPU = (asked, rows, good_at, True)
+    threading.Thread(target=_refresh_gpus, name="nvidia-smi", daemon=True).start()
     return rows
 
 

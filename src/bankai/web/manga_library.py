@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -66,10 +67,7 @@ def _read() -> dict[str, Any]:
 
 def _write(data: dict[str, Any]) -> None:
     path = _store_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, data, ensure_ascii=False, separators=(",", ":"))
 
 
 def _has_books(path: Path) -> bool:
@@ -303,10 +301,7 @@ def flush_stats() -> None:
         for folder, (stamp, found) in list(_stats_cache().items())
     }
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, rows, ensure_ascii=False, separators=(",", ":"))
         _STATS_FROM[1] = False
     except OSError as exc:
         log.warning("manga folder stats not kept: %s", exc)

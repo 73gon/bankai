@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import threading
 import time
 import uuid
@@ -20,7 +19,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -95,9 +96,7 @@ def _save_rows(*, force: bool = False) -> None:
         _ROWS_STATE.update(dirty=False, saved_at=time.monotonic())
     try:
         path = _rows_store()
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, rows, ensure_ascii=False, separators=(",", ":"), default=str)
     except OSError as exc:
         log.info("job rows not kept: %s", exc)
 _ANIME_STORAGE_CACHE_SECONDS = 15.0
@@ -270,9 +269,7 @@ def _load_pending() -> list[PendingJob]:
 def _save_pending(items: list[PendingJob]) -> None:
     p = _pending_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps([asdict(i) for i in items], indent=2))
-    tmp.replace(p)
+    write_json(p, [asdict(i) for i in items], indent=2)
 
 
 def _context_jobs() -> list | None:
@@ -664,10 +661,7 @@ def set_interval(name: str, seconds: float | None) -> float:
         else:
             overrides[name] = float(seconds)
         path = _intervals_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(overrides, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, overrides, indent=1)
     every = interval(name)
     row = _PASSES.get(name) or {}
     if row.get("due_at") and row.get("last_run"):
@@ -1080,9 +1074,7 @@ def tidy_failed_anime(*, now: float | None = None) -> dict[str, int]:
             result["retried"] += 1
             log.info("[queue] failed %s run again (%s, attempt %d)", job.title, code, tries + 1)
     path = _tidy_path()
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(attempts, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, attempts, ensure_ascii=False)
     return result
 
 

@@ -20,7 +20,6 @@ Kept by bankai in ``manga_collections.json``.
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 from collections.abc import Iterable, Iterator
@@ -28,6 +27,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bankai.atomic import write_json
 from bankai.metadata import anilist_manga as manga_meta
 from bankai.processor.naming import sanitise
 
@@ -101,16 +101,12 @@ def _read() -> Store:
 
 
 def _write(store: Store) -> None:
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     data = {
         "next": store.next,
         "collections": {str(cid): row.as_dict() for cid, row in sorted(store.collections.items())},
         "alone": sorted(store.alone),
     }
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    write_json(_path(), data, ensure_ascii=False, indent=1)
 
 
 def load() -> Store:

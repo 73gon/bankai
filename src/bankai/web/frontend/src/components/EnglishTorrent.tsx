@@ -1,3 +1,4 @@
+import { usePolled } from '@/lib/polling';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -448,7 +449,6 @@ export function TorrentPickerDialog({ open, onClose, query, download, title }: {
  * its Search season / Look now / Settings buttons are drawn into, beside Artwork and TMDB.
  */
 export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdbId: number; onChanged?: () => void; actions?: HTMLElement | null; cardKey?: string | null }) {
-  const [detail, setDetail] = useState<FollowDetail | null>(null);
   const [tab, setTab] = useState<string | null>(null);
   // Files ticked for Replace with magnet link (only with the library card they are on).
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -456,20 +456,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
   const [picker, setPicker] = useState<{ query: string; title: string; season: number; episodes: string[] } | null>(null);
   const [settings, setSettings] = useState(false);
 
-  async function load() {
-    try {
-      setDetail(await api.followDetail(tmdbId));
-    } catch (error: any) {
-      toast.error(error.message);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 30_000);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tmdbId]);
+  const [detail, , load] = usePolled<FollowDetail>(() => api.followDetail(tmdbId), 30_000, [tmdbId]);
 
   async function lookNow() {
     try {

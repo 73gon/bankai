@@ -981,7 +981,7 @@ def create_app() -> Any:
         FileResponse,
         HTMLResponse,
         Response,
-        StreamingResponse,
+        StreamingResponse,  # noqa: F401 -- handed to routes/media_stream.py through ctx
     )
 
     @asynccontextmanager

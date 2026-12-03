@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -345,9 +346,7 @@ def _run() -> None:
     try:
         result = scan()
         path = _cache_path()
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(result), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, result)
     except Exception:
         log.exception("disk usage scan failed")
     finally:

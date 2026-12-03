@@ -1,3 +1,4 @@
+import { useEvery } from '@/lib/polling';
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -263,11 +264,7 @@ export default function QBittorrent() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 3_000);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useEvery(refresh, 3_000);
 
   // Counted before the status filter is applied, so the dropdown keeps
   // showing what selecting each one would get you.

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import time
 from pathlib import Path
@@ -20,6 +19,7 @@ from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.metadata import anilist
@@ -107,10 +107,7 @@ def media(anilist_id: object) -> dict:
 def _save(rows: dict[int, dict]) -> None:
     global _MEDIA
     path = _store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps({str(key): row for key, row in rows.items()}, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, {str(key): row for key, row in rows.items()}, ensure_ascii=False)
     _MEDIA = None
 
 

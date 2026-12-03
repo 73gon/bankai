@@ -22,10 +22,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import os
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -66,10 +66,7 @@ def _load_fingerprints() -> dict[str, str]:
 
 def _save_fingerprints(rows: dict[str, str]) -> None:
     path = _fingerprints_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows)
 
 
 def fingerprints(layout: anime_layout.Layout, published: set[str]) -> dict[str, str]:

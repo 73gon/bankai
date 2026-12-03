@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -148,10 +149,7 @@ def _read(name: str) -> dict:
 
 def _write(name: str, data: dict) -> None:
     path = _path(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, data, ensure_ascii=False, separators=(",", ":"))
 
 
 def _stamp(name: str) -> tuple[int, int] | None:

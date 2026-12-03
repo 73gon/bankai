@@ -26,12 +26,12 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import os
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 
 LANGUAGES = ("en", "de")
@@ -352,10 +352,7 @@ def _read(name: str) -> dict[str, Any]:
 
 def _write(name: str, data: dict[str, Any]) -> None:
     path = _path(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, data, ensure_ascii=False, indent=1)
 
 
 def rules() -> dict[str, Any]:

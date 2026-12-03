@@ -9,11 +9,11 @@ takes it. Nothing happens while ``manga.openpanel_url`` is empty.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -34,10 +34,7 @@ def _kept_token() -> str:
 
 def _keep_token(token: str) -> None:
     path = _token_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps({"token": token}), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, {"token": token})
 
 
 def configured() -> bool:

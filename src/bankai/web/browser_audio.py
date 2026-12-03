@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.web import track_cleanup
@@ -225,10 +226,7 @@ def _state() -> dict[str, Any]:
 
 def _save(state: dict[str, Any]) -> None:
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, state, ensure_ascii=False, separators=(",", ":"))
 
 
 def set_enabled(on: bool) -> bool:

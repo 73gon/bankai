@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import time
 from contextlib import suppress
@@ -31,6 +30,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -121,10 +121,7 @@ def load() -> dict[str, Any]:
 def _save(index: dict[str, Any]) -> None:
     global _LOADED
     path = _store()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, index, ensure_ascii=False, separators=(",", ":"))
     _LOADED = None
 
 

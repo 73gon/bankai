@@ -1,4 +1,5 @@
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEvery } from '@/lib/polling';
+import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Ban, BookOpen, ChevronRight, Download, ExternalLink, Link2, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
@@ -330,11 +331,7 @@ export default function MangaReview({ blacklist = false }: { blacklist?: boolean
     }
   }, [blacklist]);
 
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 30000);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  useEvery(load, 30000, [load]);
 
   const act = useCallback<Act>(async (key, work, done) => {
     setBusy((current) => new Set(current).add(key));

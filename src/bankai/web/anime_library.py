@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import glob
 import json
-import os
 import re
 import subprocess
 import threading
@@ -20,6 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.metadata import tmdb_titles
@@ -110,10 +110,7 @@ def flush_persistent_cache() -> None:
         if not _PERSISTENT_DIRTY:
             return
         path = _persistent_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(_persistent_data(), ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, _persistent_data(), ensure_ascii=False)
         _PERSISTENT_DIRTY = False
 
 
@@ -328,10 +325,7 @@ def _load_codec_cache() -> dict[str, dict]:
 
 def _save_codec_cache(cache: dict[str, dict]) -> None:
     path = _codec_cache_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(cache), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, cache)
     global _CODEC_CACHE_STAMP
     _CODEC_CACHE_STAMP = _codec_cache_stamp()  # our own write needs no reading back
 

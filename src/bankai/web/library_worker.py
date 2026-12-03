@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 
@@ -181,13 +182,9 @@ def _write_heartbeat(*, draining: bool = False, stopped: bool = False, waiting: 
         **({"stopped": True} if stopped else {}),
     }
     path = _path("library_worker.json")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Per thread: the heartbeat thread and the main loop both write it, and one's replace took the
-    # other's file away mid-write ("heartbeat not written: [Errno 2]", Nov 2026).
-    tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    # write_json names its temporary file per thread: the heartbeat thread and the main loop both write it.
     try:
-        tmp.write_text(json.dumps(beat, default=str), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, beat, default=str)
     except OSError as exc:
         log.warning("library worker: heartbeat not written: %s", exc)
 

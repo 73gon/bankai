@@ -1,3 +1,4 @@
+import { useEvery } from '@/lib/polling';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { AudioLines, Captions, Clock, Loader2, Lock } from 'lucide-react';
 import { toast } from '@/lib/toast';
@@ -305,12 +306,8 @@ export default function Tracks() {
     }
   }
 
-  useEffect(() => {
-    void load();
-    // Reading the tracks and cleaning go on in the background: the counts follow.
-    const timer = window.setInterval(() => void load(), 15000);
-    return () => window.clearInterval(timer);
-  }, []);
+  // Reading the tracks and cleaning go on in the background: the counts follow.
+  useEvery(load, 15000);
 
   return (
     <div className='flex flex-col gap-6'>

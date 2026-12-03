@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import threading
 import time
@@ -32,6 +31,7 @@ from typing import Any
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.metadata import anilist, animelists, tmdb, tmdb_titles
@@ -78,10 +78,7 @@ def load() -> dict[str, Any]:
 def save(store: dict[str, Any]) -> None:
     global _LOADED
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(store, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, store, ensure_ascii=False, indent=1, sort_keys=True)
     _LOADED = None
 
 

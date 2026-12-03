@@ -16,13 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import threading
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.metadata.tmdb_titles import Episode
 from bankai.torrent.matcher import parse_se
@@ -260,10 +260,7 @@ def set_match(title: str, kind: str, item: dict[str, Any] | None) -> None:
                 "by_hand": True,
             }
         path = _matches_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, data, ensure_ascii=False, indent=1)
 
 
 async def _resolve(title: str, kind: str) -> dict:

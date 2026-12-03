@@ -32,6 +32,7 @@ from urllib.parse import urlencode, urljoin
 import httpx
 from selectolax.parser import HTMLParser
 
+from bankai.atomic import write_json, write_text
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -126,10 +127,7 @@ def _load_retry_requests() -> dict[str, dict]:
 def _save_retry_requests(requests: dict[str, dict]) -> None:
     with _STATE_LOCK:
         path = _state_path().with_name("erai_retry_requests.json")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(requests, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, requests, ensure_ascii=False)
 
 
 def _policy_path() -> Path:
@@ -148,10 +146,7 @@ def _load_policies() -> dict[str, dict[str, Any]]:
 def _save_policies(rows: dict[str, dict[str, Any]]) -> None:
     with _STATE_LOCK:
         path = _policy_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, rows, ensure_ascii=False, indent=2)
 
 
 def _series_policy(release_title: str) -> dict[str, Any] | None:
@@ -1325,10 +1320,7 @@ def save_anilist_mapping(release_title: str, anime: dict[str, Any], *, episode_o
             "anilist_episode_offset": int(episode_offset),
         }
         path = _state_path().with_name("erai_mappings.json")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(mappings, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        write_json(path, mappings, ensure_ascii=False, indent=2)
     return key
 
 
@@ -1579,9 +1571,7 @@ def _save_state(state: dict[str, Any]) -> None:
                 _CATALOGS_WRITTEN = (str(target), "")
         digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
         if digest != _CATALOGS_WRITTEN[1] or not target.exists():
-            tmp = target.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            tmp.replace(target)
+            write_text(target, text)
             _CATALOGS_WRITTEN = (str(target), digest)
         global _STATE_WRITTEN
         # Compact: indented, the file was 25 MB and took 0.46 s to read back
@@ -1597,9 +1587,7 @@ def _save_state(state: dict[str, Any]) -> None:
         except OSError:
             same = False
         if not same:
-            tmp = path.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            tmp.replace(path)
+            write_text(path, text)
             stat = path.stat()
             _STATE_WRITTEN = (str(path), digest, stat.st_mtime_ns, stat.st_size)
         if cycle:
@@ -2740,9 +2728,7 @@ def _record_hevc_checks(
     for (aid, episode), (at, hit) in rows.items():
         out.setdefault(str(aid), {})[str(episode)] = [at, hit]
     path = _hevc_checks_path()
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(out), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, out)
 
 
 def upgrading_episodes(state: dict[str, Any] | None = None) -> set[tuple[int, int]]:
@@ -2810,9 +2796,7 @@ def _store_hevc_plans(anilist_ids: list[int], plans: list[dict[str, Any]]) -> No
     for aid in anilist_ids:
         rows[str(aid)] = {"at": now, "plans": [plan for plan in plans if plan["anilist_id"] == aid]}
     path = _hevc_plans_path()
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(rows), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, rows)
 
 
 def stored_hevc_plans(anilist_ids: list[int]) -> list[dict[str, Any]] | None:
@@ -4779,10 +4763,7 @@ async def hold_downloads(*, hold: bool) -> int:
 
 def _save_held(held: set[str]) -> None:
     path = _held_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(sorted(held)), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, sorted(held))
 
 
 async def _reconcile_releases() -> dict[str, int]:
@@ -5370,10 +5351,7 @@ def _heartbeat_path() -> Path:
 
 
 def _write_json(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(value), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, value)
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:

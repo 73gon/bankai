@@ -18,6 +18,7 @@ from pathlib import Path
 
 import httpx
 
+from bankai.atomic import write_json
 from bankai.cli import bgjobs
 
 _LOCK = threading.RLock()
@@ -44,10 +45,7 @@ def _read() -> dict:
 
 def _write(row: dict) -> None:
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json(path, row, ensure_ascii=False)
 
 
 def _patch(**fields: object) -> dict:
