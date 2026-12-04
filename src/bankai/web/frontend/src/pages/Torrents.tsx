@@ -406,10 +406,6 @@ export default function Torrents() {
   return (
     <div className='flex h-full min-h-0 flex-col gap-4 overflow-hidden'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex flex-wrap items-baseline gap-2'>
-          <h1 className='font-heading text-2xl font-light tracking-tight'>Torrents</h1>
-          <span className='text-sm text-muted-foreground'>— Any release Prowlarr finds, downloaded as it is into the folder you pick.</span>
-        </div>
         <Button variant='secondary' onClick={() => setFromMagnet(true)}>
           <Magnet data-icon='inline-start' /> From magnet or .torrent
         </Button>

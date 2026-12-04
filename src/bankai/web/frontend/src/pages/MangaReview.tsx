@@ -412,14 +412,6 @@ export default function MangaReview({ blacklist = false }: { blacklist?: boolean
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex flex-col gap-1'>
-        <h1 className='font-heading text-3xl font-light'>{blacklist ? 'Manga blacklist' : 'Manga review'}</h1>
-        <p className='text-sm text-muted-foreground'>
-          {blacklist
-            ? 'Series bankai never looks for again. Restored, the releases blacklisting discarded wait for review once more.'
-            : 'Manga and light novels found on nyaa for the series you follow. Nothing downloads by itself: check each match, then download it or discard it. A discarded release is never offered again; a blacklisted series is never looked for again.'}
-        </p>
-      </div>
 
       <div className='flex flex-wrap items-center gap-2'>
         <InputGroup className='w-full max-w-sm'>

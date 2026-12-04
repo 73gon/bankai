@@ -118,15 +118,6 @@ export default function AnimeGerman() {
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex max-w-3xl flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>German dubs</h1>
-          <p className='text-sm text-muted-foreground'>
-            Anime released with German audio that the library does not have in German, found on nekobt, AnimeZ, the indexers
-            and nyaa every half hour — by the audio the source lists, the release&apos;s name, or its description. Nothing is
-            downloaded until you say so: an anime you have without German is replaced episode by episode, one you do not have
-            is downloaded into the library.
-          </p>
-        </div>
         <div className='flex flex-wrap items-center gap-2'>
           <Tabs value={show} onValueChange={(value) => setShow(value as Show)}>
             <TabsList>

@@ -785,10 +785,6 @@ export default function Anime() {
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
-        <div className='flex flex-wrap items-baseline gap-2'>
-          <h1 className='font-heading text-2xl font-light tracking-tight'>Search</h1>
-          <span className='text-sm text-muted-foreground'>— Browse releases and download them filed by their AniList entry.</span>
-        </div>
         <ToggleGroup aria-label='Source' value={[source]} onValueChange={(values) => { if (values[0]) switchSource(values[0] as SearchSource); }}>
           <ToggleGroupItem value='nyaa'>nyaa.si</ToggleGroupItem>
           <ToggleGroupItem value='nekobt'>nekobt.to</ToggleGroupItem>

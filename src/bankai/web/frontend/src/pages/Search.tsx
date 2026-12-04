@@ -444,20 +444,6 @@ export default function Search() {
 
   return (
     <div className='space-y-6'>
-      <header className='flex items-baseline gap-2'>
-        <h1 className='shrink-0 font-heading text-3xl font-light'>Search</h1>
-        <span className='text-sm text-muted-foreground'>—{' '}
-          {kind === 'all'
-            ? 'Find a movie or show on TMDB, then match it to a German stream source.'
-            : kind === 'show'
-            ? 'Find a show on TMDB, then match it to a German stream source.'
-            : searchBy === 'person'
-              ? 'Find movies by cast or crew on TMDB, then match one to a German stream source.'
-              : searchBy === 'studio'
-                ? 'Find movies from a studio or production company on TMDB.'
-                : 'Find a movie on TMDB, then match it to a German stream source.'}
-        </span>
-      </header>
 
       <div className='flex flex-wrap items-center gap-3'>
         <Tabs

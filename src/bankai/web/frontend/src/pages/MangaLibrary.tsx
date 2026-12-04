@@ -1188,13 +1188,6 @@ export default function MangaLibrary() {
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex flex-col gap-1'>
-        <h1 className='font-heading text-3xl font-light'>Manga library</h1>
-        <p className='text-sm text-muted-foreground'>
-          Your manga and light novels, in the folders OpenPanel reads: a folder per series, "Vol 01.cbz" inside. Followed are the series
-          bankai looks for: AniList's links to the anime in your library, what is in your folders, and what you follow from Search.
-        </p>
-      </div>
       {pending > 0 && (
         // Nothing moves on its own: the collections' folders wait for a word.
         <div className='flex flex-wrap items-center gap-3 rounded-control surface-container px-4 py-3 text-sm'>

@@ -389,10 +389,6 @@ export default function QBittorrent() {
     // over the last few rows.
     <div className='flex h-full min-h-0 flex-col gap-4'>
       <header className='flex flex-wrap items-start justify-between gap-3'>
-        <div>
-          <h1 className='font-heading text-2xl font-light'>qBittorrent</h1>
-          <p className='mt-1 text-sm text-muted-foreground'>All downloads from the configured qBittorrent server. Updated every 3 seconds.</p>
-        </div>
         <Button variant='secondary' disabled={refreshing} onClick={() => void refresh(true)}>
           <RefreshCw data-icon='inline-start' className={cn(refreshing && 'animate-spin')} />
           Refresh

@@ -533,10 +533,6 @@ export default function Server() {
   return (
     <div className='-mx-(--page-gutter) -mb-6 flex h-full min-h-0 flex-col md:overflow-hidden'>
       <header className='flex flex-wrap items-center justify-between gap-3 px-(--page-gutter) pb-4'>
-        <div className='flex items-baseline gap-2'>
-          <h1 className='font-heading text-3xl font-light'>Library</h1>
-          <span className='text-sm text-muted-foreground'>— What lives on the media drives. Drag a title onto another folder to move it.</span>
-        </div>
         <div className='flex gap-2'>
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder='Search titles…' className='w-64' />
           <Button variant='secondary' onClick={() => load(true)} disabled={rescanning}>

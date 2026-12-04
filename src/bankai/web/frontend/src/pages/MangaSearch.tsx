@@ -51,13 +51,6 @@ export default function MangaSearch() {
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>Manga search</h1>
-          <p className='text-sm text-muted-foreground'>
-            nyaa’s English literature, searched by hand. Downloading a release here approves it at once; to have bankai look for a series by
-            itself, follow it.
-          </p>
-        </div>
         <Button variant='secondary' onClick={() => setFollow(query.trim() || ' ')}>
           <Star data-icon='inline-start' /> Follow a series
         </Button>

@@ -563,7 +563,6 @@ export default function Dashboard() {
     // Edge to edge (Nov 2026): the page's gutter given back, square panels that are part of the page;
     // headings keep the gutter so they line up with what is inside the panels.
     <div className='-mx-(--page-gutter) flex flex-col gap-4'>
-      <h1 className='px-(--page-gutter) font-heading text-2xl font-light'>Dashboard</h1>
 
       {!data ? (
         <Skeleton shape='card' className='h-10' />

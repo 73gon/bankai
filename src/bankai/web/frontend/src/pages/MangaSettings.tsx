@@ -102,10 +102,6 @@ export default function MangaSettings() {
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>Settings</h1>
-          <p className='text-sm text-muted-foreground'>Where manga and light novels go, how bankai looks for them, and OpenPanel.</p>
-        </div>
         <div className='flex flex-wrap gap-2'>
           <Button variant='secondary' onClick={() => void lookNow()} disabled={busy || !status?.enabled || looking}>
             <RefreshCw data-icon='inline-start' className={cn(looking && 'animate-spin')} /> Look now

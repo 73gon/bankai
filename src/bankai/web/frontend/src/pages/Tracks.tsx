@@ -311,12 +311,6 @@ export default function Tracks() {
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex flex-col gap-1'>
-        <h1 className='font-heading text-3xl font-light'>Tracks</h1>
-        <p className='text-sm text-muted-foreground'>
-          Every audio and subtitle language in the libraries. Switch off what you never need; each library keeps its own choice.
-        </p>
-      </div>
       {scopes === null ? <Skeleton className='h-96 w-full' /> : (
         <Tabs value={tab} onValueChange={(value) => setTab(value as TrackScopeName)} className='gap-4'>
           <TabsList>

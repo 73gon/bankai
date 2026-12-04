@@ -411,14 +411,6 @@ export default function Encode() {
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex flex-col gap-1'>
-        <h1 className='font-heading text-3xl font-light'>Encode</h1>
-        <p className='text-sm text-muted-foreground'>
-          Videos far bigger than anyone can see, encoded again on the graphics card: about half the size, the same picture, and they play
-          on anything that plays HEVC. HEVC stays HEVC, H.264 becomes HEVC; every audio track, subtitle, HDR10 and Dolby Vision is kept, and
-          each file replaces its original only once it is checked.
-        </p>
-      </div>
       {data === null ? <Skeleton className='h-96 w-full' /> : (
         <>
           <QueueCard data={data} onChanged={() => void load()} />

@@ -279,10 +279,6 @@ export default function Discover() {
 
   return (
     <div className='space-y-6'>
-      <header className='flex items-baseline gap-2'>
-        <h1 className='font-heading text-3xl font-light'>Discover</h1>
-        <span className='text-sm text-muted-foreground'>— Popular titles from TMDB.</span>
-      </header>
 
       <Tabs
         value={kind}

@@ -263,12 +263,6 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>{blacklist ? 'Blacklist' : 'Held for review'}</h1>
-          <p className='text-sm text-muted-foreground'>{blacklist
-            ? 'Shows here are ignored permanently until you restore them.'
-            : 'One card per AniList entry, which is one season or cour. A decision applies to that entry only.'}</p>
-        </div>
         {!blacklist && <Button variant='secondary' onClick={() => void retryAll()} disabled={pending.has('all') || items.length === 0}>
           <RefreshCw data-icon='inline-start' /> Recheck everything
         </Button>}

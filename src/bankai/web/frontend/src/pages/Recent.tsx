@@ -275,10 +275,6 @@ export default function Recent() {
 
   return (
     <div className='flex flex-col gap-6'>
-      <header className='flex flex-wrap items-baseline gap-2'>
-        <h1 className='font-heading text-3xl font-light'>Filmpalast</h1>
-        <span className='text-sm text-muted-foreground'>— Browse German new releases, movies, shows, and top titles.</span>
-      </header>
 
       <div className='flex flex-wrap items-center gap-3'>
         <form className='flex min-w-80 max-w-2xl flex-1 gap-2' onSubmit={searchFilmpalast}>

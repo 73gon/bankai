@@ -347,10 +347,6 @@ export default function AnimeSettings() {
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>Settings</h1>
-          <p className='text-sm text-muted-foreground'>The Erai-raws automation, its sources, storage and pictures.</p>
-        </div>
         <div className='flex flex-wrap gap-2'>
           <Button variant='secondary' onClick={() => void runNow()} disabled={busy || !status?.enabled}>
             <Play data-icon='inline-start' /> Run now

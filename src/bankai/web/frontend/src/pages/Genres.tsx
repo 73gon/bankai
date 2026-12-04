@@ -403,15 +403,6 @@ export default function Genres() {
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end justify-between gap-3'>
-        <div className='flex max-w-3xl flex-col gap-1'>
-          <h1 className='font-heading text-3xl font-light'>Genres</h1>
-          <p className='text-sm text-muted-foreground'>
-            bankai's own genres, written into Jellyfin's normal Genres field so every app shows them. Movies and series get them from
-            their TMDB / TVDB genres and keywords, anime from AniList; the order is their priority, specific before broad, since apps
-            often show only three. Movies and series are written a few dozen an hour (Genres locked, so Jellyfin keeps them);
-            anime through their tvshow.nfo.
-          </p>
-        </div>
         <div className='flex flex-wrap items-center gap-2'>
           {draft && (
             <div className='flex items-center gap-2' title='Jellyfin keeps one name per genre for every user and app: this is the language bankai writes. The Titles tab shows the names in it too.'>
