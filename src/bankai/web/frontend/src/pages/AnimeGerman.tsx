@@ -10,6 +10,7 @@ import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
+import { timeAgo } from '@/lib/utils';
 import {
   Button, Empty, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTab,
@@ -192,7 +193,7 @@ export default function AnimeGerman() {
               <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' />
               <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' align='right' />
               <SortHeader label='Source' column='source' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
-              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
+              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} />
               <TableHead><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
@@ -321,7 +322,7 @@ function ReleaseRow({
       <TableCell className='w-10 py-1'>
         <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-8 rounded-sm' />
       </TableCell>
-      <TableCell className='max-w-56 py-1.5'>
+      <TableCell className='max-w-52 py-1.5 2xl:max-w-64'>
         {anime ? (
           <div className='min-w-0'>
             <div className='flex items-center gap-1.5'>
@@ -339,7 +340,7 @@ function ReleaseRow({
           <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>
         )}
       </TableCell>
-      <TableCell className='max-w-[18rem] py-1.5'>
+      <TableCell className='max-w-[15rem] py-1.5 2xl:max-w-[22rem]'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (
@@ -355,8 +356,8 @@ function ReleaseRow({
       <TableCell numeric className='py-1.5 text-xs'>{row.seeders}</TableCell>
       <TableCell numeric className='hidden py-1.5 text-xs 2xl:table-cell'>{row.leechers}</TableCell>
       <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground 2xl:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
-      <TableCell className='hidden whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground 2xl:table-cell'>
-        {new Date(row.found_at * 1000).toLocaleDateString([], { day: '2-digit', month: '2-digit' })}
+      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground' title={new Date(row.found_at * 1000).toLocaleString()}>
+        {timeAgo(row.found_at)}
       </TableCell>
       <TableCell className='py-1.5'>
         <div className='flex items-center justify-end gap-1'>
