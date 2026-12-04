@@ -225,14 +225,15 @@ export default function MasReview() {
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
           <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
             <TableRow>
+              <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} />
               <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} />
               <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} />
               <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' />
               <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Indexer' column='indexer' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} />
+              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' align='right' />
+              <SortHeader label='Indexer' column='indexer' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
+              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
               <TableHead><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
@@ -284,7 +285,10 @@ function ReviewRow({
   const titleText = `${row.name}${row.year ? ` (${row.year})` : ''}`;
   return (
     <TableRow className='data-row'>
-      <TableCell className='max-w-64 py-1.5'>
+      <TableCell className='w-10 py-1'>
+        <AnimePoster url={row.match?.poster_url ?? null} title={row.name} className='w-8 rounded-sm' />
+      </TableCell>
+      <TableCell className='max-w-56 py-1.5'>
         <div className='flex items-center gap-2'>
           {row.kind === 'movie' ? <Film className='size-3.5 shrink-0 text-muted-foreground' /> : <Tv className='size-3.5 shrink-0 text-muted-foreground' />}
           <div className='min-w-0'>
@@ -309,7 +313,7 @@ function ReviewRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className='max-w-[20rem] py-1.5'>
+      <TableCell className='max-w-[18rem] py-1.5'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (
@@ -319,9 +323,9 @@ function ReviewRow({
       <TableCell className='py-1.5 font-mono text-xs'>{row.resolution ?? '–'}</TableCell>
       <TableCell numeric className='py-1.5 text-xs'>{formatSize(row.size_bytes)}</TableCell>
       <TableCell numeric className='py-1.5 text-xs'>{row.seeders}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs'>{row.leechers}</TableCell>
-      <TableCell className='whitespace-nowrap py-1.5 text-xs text-muted-foreground'>{row.indexer ?? '–'}</TableCell>
-      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground'>
+      <TableCell numeric className='hidden py-1.5 text-xs 2xl:table-cell'>{row.leechers}</TableCell>
+      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground 2xl:table-cell'>{row.indexer ?? '–'}</TableCell>
+      <TableCell className='hidden whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground 2xl:table-cell'>
         {new Date(row.found_at * 1000).toLocaleDateString([], { day: '2-digit', month: '2-digit' })}
       </TableCell>
       <TableCell className='py-1.5'>
