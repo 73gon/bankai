@@ -47,6 +47,9 @@ _HEARTBEAT_SECONDS = 2.0
 _STALE_SECONDS = 60.0
 _TURN_SECONDS = 3.0
 _ENCODE_SECONDS = 60.0
+# Track renames per turn of the track_clean pass, and how long a turn may spend on them (each is seconds).
+_RENAMES_PER_TURN = 25
+_RENAME_SECONDS = 180.0
 # The files whose change makes a pass due at once.
 _INPUTS = {
     "encode": ("encode_queue.json",),
@@ -216,11 +219,20 @@ def _run(name: str) -> Any:
         return browser_audio.convert_next() or {"idle": "Nothing to do now"}
     from bankai.web import track_names
 
-    # A file's tracks taken out, and another's named in their own language (web.track_names) -- both each turn:
+    # A file's tracks taken out, and others named in their own language (web.track_names) -- both each turn:
     # behind a removal queue that never empties (150 files a day) renaming never came (Dec 2026). A rename is the
-    # file's header alone, seconds; it never takes a file with removals waiting.
+    # file's header alone, seconds; it never takes a file with removals waiting. A batch of them per turn: one
+    # removal of a film rewrites the whole file (up to an hour on G:), and one rename an hour got 19 files a day.
     cleaned = track_cleanup.clean_next()
-    renamed = track_names.rename_next()
+    renamed = None
+    started = time.monotonic()
+    for _ in range(_RENAMES_PER_TURN):
+        result = track_names.rename_next()
+        if result is None:
+            break
+        renamed = renamed or result
+        if time.monotonic() - started > _RENAME_SECONDS:
+            break
     return cleaned or renamed or {"idle": "Nothing to take out or rename now"}
 
 

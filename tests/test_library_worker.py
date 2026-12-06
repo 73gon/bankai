@@ -126,3 +126,21 @@ def test_one_process_has_the_passes_and_the_worker_waits_for_it(monkeypatch):
         assert worker.claim(wait=True) is True
         assert time.monotonic() - started >= 1.0
     worker._release()
+
+
+def test_a_turn_of_track_cleanup_renames_a_batch_beside_one_removal(monkeypatch):
+    # One removal of a film takes up to an hour: one rename a turn behind it got 19 files a day (Dec 2026).
+    from bankai.web import track_names
+
+    left = [{"path": f"/g/{n}.mkv", "renamed": 3} for n in range(40)]
+    monkeypatch.setattr(track_cleanup, "clean_next", lambda: {"path": "/g/Iron Man 2.mkv", "audio": 1})
+    monkeypatch.setattr(track_names, "rename_next", lambda: left.pop(0) if left else None)
+    result = library_worker._run("track_clean")
+    assert result["path"] == "/g/Iron Man 2.mkv"
+    assert len(left) == 40 - library_worker._RENAMES_PER_TURN
+
+    left[:] = left[:3]
+    monkeypatch.setattr(track_cleanup, "clean_next", lambda: None)
+    assert library_worker._run("track_clean")["path"] == "/g/25.mkv"
+    assert left == []
+    assert library_worker._run("track_clean") == {"idle": "Nothing to take out or rename now"}
