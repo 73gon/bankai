@@ -119,7 +119,7 @@ def test_a_downloaded_release_whose_episodes_another_took_over_may_be_taken_agai
 
 def test_a_release_without_german_never_quietly_replaces_files_that_have_it(library, monkeypatch):
     monkeypatch.setattr(erai.erai_site, "lookup", lambda info_hash: {"name": BATCH, "subs": ["us"]})
-    monkeypatch.setattr(erai, "_has_german", lambda path: path.name.endswith(("S04E13.mkv", "S04E14.mkv")))
+    monkeypatch.setattr(erai, "_has_german", lambda path, **_: path.name.endswith(("S04E13.mkv", "S04E14.mkv")))
 
     plan = erai._replacement_plan("anilist:1002", "a" * 40)
     assert (plan["german"], plan["replaces_german"]) == (False, 2)

@@ -130,7 +130,7 @@ export default function AnimeGerman() {
     const work = inBatches(go, async (row) => {
       if ((row.replaces?.length ?? 0) > 0) {
         const plan = await api.animeGermanPlan(row.id);
-        await api.animeReplaceMagnet(plan.paths, plan.magnet, false, plan.missing);
+        await api.animeReplaceMagnet(plan.paths, plan.magnet, false, plan.missing, undefined, true);
         await api.animeGermanQueued(row.id).catch(() => undefined);
       } else {
         await api.animeGermanDownload(row.id);
@@ -315,7 +315,7 @@ export default function AnimeGerman() {
           const target = replacing;
           if (!target) return { ok: false };
           try {
-            const result = await api.animeReplaceMagnet(target.paths, magnet, force, target.missing, assignments);
+            const result = await api.animeReplaceMagnet(target.paths, magnet, force, target.missing, assignments, true);
             const replaced = result.episodes.length - result.episodes_to_fill;
             const parts = [
               replaced > 0 && `${replaced} episode${replaced === 1 ? '' : 's'} to be replaced`,

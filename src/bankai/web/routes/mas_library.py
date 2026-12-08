@@ -182,6 +182,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             return await erai_mod.replace_from_magnet(
                 paths, str(req.get("magnet") or ""), lose_german=bool(req.get("lose_german")), missing=missing,
                 assignments=[row for row in req.get("assignments") or [] if isinstance(row, dict)] or None,
+                german_dub=bool(req.get("german_dub")),
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

@@ -2770,9 +2770,10 @@ export const api = {
   /** `missing`: ticked anime episodes with no file, filled from the torrent. */
   magnetPreview: (magnet: string, paths: string[], scope: 'anime' | 'show' | 'movie', missing: MagnetMissingEpisode[] = []) =>
     request<MagnetPreview>('/api/magnet/preview', { method: 'POST', body: JSON.stringify({ magnet, paths, scope, missing }) }),
-  animeReplaceMagnet: (paths: string[], magnet: string, loseGerman = false, missing: MagnetMissingEpisode[] = [], assignments?: MagnetAssignment[]) =>
+  /** ``germanDub``: the torrent is a German dub -- only files with German audio need ``loseGerman``. */
+  animeReplaceMagnet: (paths: string[], magnet: string, loseGerman = false, missing: MagnetMissingEpisode[] = [], assignments?: MagnetAssignment[], germanDub = false) =>
     request<{ ok: boolean; queued: string; anilist_title: string; episodes: number[]; files_to_replace: number; episodes_to_fill: number }>('/api/anime/replace-magnet', {
-      method: 'POST', body: JSON.stringify({ paths, magnet, lose_german: loseGerman, missing, assignments }),
+      method: 'POST', body: JSON.stringify({ paths, magnet, lose_german: loseGerman, missing, assignments, german_dub: germanDub }),
     }),
   /** Replace ticked Movies & Shows files (episodes, or a film's file) with a magnet link's torrent. */
   /** Uploaders followed for German audio their release names do not say (web/uploaders.py). */

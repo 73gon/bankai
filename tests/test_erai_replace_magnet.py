@@ -47,7 +47,7 @@ def test_one_magnet_replaces_ticked_episodes_of_several_entries_by_the_library_n
         return SimpleNamespace(id=aid, name=f"Part {aid}", episodes=16)
 
     monkeypatch.setattr(anime_files, "of", lambda path: files.get(Path(path), []))
-    monkeypatch.setattr(erai, "_has_german", lambda path: False)
+    monkeypatch.setattr(erai, "_has_german", lambda path, **_: False)
     monkeypatch.setattr(erai.anilist, "index", index)
     monkeypatch.setattr(erai.anilist, "anime", anime)
     monkeypatch.setattr(erai, "_load_state", lambda: {"releases": {}, "canonical": {}})
@@ -77,7 +77,7 @@ def test_files_with_german_are_replaced_only_when_that_is_confirmed(tmp_path, mo
     path = tmp_path / "Show - S01E03.mkv"
     path.write_bytes(b"x")
     monkeypatch.setattr(anime_files, "of", lambda p: [(7, 3)])
-    monkeypatch.setattr(erai, "_has_german", lambda p: True)
+    monkeypatch.setattr(erai, "_has_german", lambda p, **_: True)
     with pytest.raises(ValueError, match="German"):
         asyncio.run(erai.replace_from_magnet([str(path)], MAGNET))
 
@@ -115,7 +115,7 @@ def test_one_batch_replaces_the_episode_on_disk_and_fills_the_missing_ones(tmp_p
         return SimpleNamespace(id=aid, name="Show", episodes=12)
 
     monkeypatch.setattr(anime_files, "of", lambda path: [(5, 1)] if Path(path) == on_disk else [])
-    monkeypatch.setattr(erai, "_has_german", lambda path: False)
+    monkeypatch.setattr(erai, "_has_german", lambda path, **_: False)
     monkeypatch.setattr(erai.anilist, "index", index)
     monkeypatch.setattr(erai.anilist, "anime", anime)
     monkeypatch.setattr(erai, "_load_state", lambda: {"releases": {}, "canonical": {}})
@@ -161,7 +161,7 @@ def test_a_matching_adjusted_by_hand_takes_each_file_as_its_picked_episode(tmp_p
 
     monkeypatch.setattr(anime_files, "of", lambda path: [(119661, 1)] if Path(path) == on_disk else [])
     monkeypatch.setattr(anime_files, "library_episodes", lambda aids: ({119661: {1: [on_disk]}}, {}))
-    monkeypatch.setattr(erai, "_has_german", lambda path: False)
+    monkeypatch.setattr(erai, "_has_german", lambda path, **_: False)
     monkeypatch.setattr(erai.anilist, "index", index)
     monkeypatch.setattr(erai.anilist, "anime", anime)
     monkeypatch.setattr(erai, "_load_state", lambda: {"releases": {}, "canonical": {}})
@@ -207,3 +207,22 @@ def test_the_preview_shows_which_torrent_files_fill_missing_episodes():
     assert by_episode[1]["replaces"] == "Show - S01E01.mkv" and not by_episode[1]["fills"]
     assert by_episode[2]["replaces"] == "S01E02" and by_episode[2]["fills"]
     assert by_episode[3]["replaces"] is None
+
+
+def test_a_german_dub_replaces_files_with_german_subtitles_alone_without_asking(tmp_path, monkeypatch):
+    """SPY x FAMILY's episodes, Japanese audio and German subtitles, refused the German dubs meant for them."""
+    from bankai.web import anime_library
+
+    path = tmp_path / "Show - S01E17.mkv"
+    path.write_bytes(b"x")
+    monkeypatch.setattr(anime_library, "_load_codec_cache", lambda: {str(path): {"subtitle_langs": ["ger"], "audio_langs": ["jpn"]}})
+    monkeypatch.setattr(anime_library, "has_german_subtitles", lambda cached: True)
+    monkeypatch.setattr(anime_library, "has_german_audio", lambda cached: False)
+    monkeypatch.setattr(anime_library, "german_sidecar", lambda p: None)
+    assert erai._has_german(path) is True
+    assert erai._has_german(path, audio_only=True) is False
+
+    monkeypatch.setattr(anime_library, "has_german_audio", lambda cached: True)
+    monkeypatch.setattr(anime_files, "of", lambda p: [(7, 17)])
+    with pytest.raises(ValueError, match="German audio"):
+        asyncio.run(erai.replace_from_magnet([str(path)], MAGNET, german_dub=True))

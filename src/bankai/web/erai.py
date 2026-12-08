@@ -3131,8 +3131,13 @@ def superseded(state: dict[str, Any], info_hash: str, release: dict[str, Any] | 
     return bool(holders) and info_hash.casefold() not in holders
 
 
-def _has_german(path: Path) -> bool:
-    """A library file that can be watched in German: German subtitles (in it or beside it) or a German dub."""
+def _has_german(path: Path, *, audio_only: bool = False) -> bool:
+    """A library file that can be watched in German: German subtitles (in it or beside it) or a German dub.
+
+    ``audio_only``: a German dub alone counts -- for a replacement that brings German audio itself, where
+    the old file's German subtitles are no loss (SPY x FAMILY's Crunchyroll episodes, German subtitles and
+    Japanese audio, refused the German dub releases meant for them, Dec 2026).
+    """
     from bankai.web.anime_library import (
         _load_codec_cache,
         german_sidecar,
@@ -3141,6 +3146,8 @@ def _has_german(path: Path) -> bool:
     )
 
     cached = _load_codec_cache().get(str(path)) or {}
+    if audio_only:
+        return bool(has_german_audio(cached))
     return bool(has_german_subtitles(cached) or has_german_audio(cached) or german_sidecar(path))
 
 
@@ -3409,7 +3416,7 @@ def magnet_parts(magnet: str) -> tuple[str, str]:
 
 async def replace_from_magnet(
     paths: list[str], magnet: str, *, lose_german: bool = False, missing: list[dict[str, Any]] | None = None,
-    assignments: list[dict[str, Any]] | None = None,
+    assignments: list[dict[str, Any]] | None = None, german_dub: bool = False,
 ) -> dict[str, Any]:
     """Replace library episodes picked by hand with a magnet link's torrent (Replace with magnet link).
 
@@ -3428,6 +3435,9 @@ async def replace_from_magnet(
     torrent), anilist_id, anilist_episode}, one a file. Those files and no others are taken
     (``--file-map``), each as the episode picked for it; the library files of those episodes are
     what is replaced, the episodes with none are filled. ``paths`` and ``missing`` are not read then.
+
+    ``german_dub``: the torrent is a German dub (Anime -> German dubs): only files with German audio need the
+    confirmation, German subtitles alone go without asking.
     """
     from bankai.torrent.matcher import parse_se
     from bankai.torrent.qbittorrent import QBittorrentClient
@@ -3487,9 +3497,10 @@ async def replace_from_magnet(
         raise ValueError("tick the episodes to replace or download")
     if len(seasons) > 1 and not picks:
         raise ValueError("pick episodes of one season at a time: a season pack is one torrent")
-    german = sum(1 for row in files if _has_german(Path(row["path"])))
+    german = sum(1 for row in files if _has_german(Path(row["path"]), audio_only=german_dub))
     if german and not lose_german:
-        raise ValueError(f"{german} of the files can be watched in German; confirm to replace them anyway")
+        what = "have German audio" if german_dub else "can be watched in German"
+        raise ValueError(f"{german} of the files {what}; confirm to replace them anyway")
     await anilist.index()
     entries = sorted({aid for aid, _number in mapping.values()})
     anime = await anilist.anime(mapping[min(mapping)][0])
