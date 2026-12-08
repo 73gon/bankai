@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, Replace } from 'lucide-react';
-import { api, type AnimeGermanRelease, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
+import { Download, Replace, SlidersHorizontal } from 'lucide-react';
+import { api, type AnimeGermanRelease, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
+import { AdjustTable, assignmentsOf, initialPicks, pickedTwice, type Pick } from '@/components/MagnetReplaceDialog';
 import { formatSize } from '@/components/library/library-page';
 import { StatusTag } from '@/components/status-tag';
 import { QueueTick } from '@/components/queue/queue-page';
@@ -11,6 +12,8 @@ import {
 /** A release of the batch and what it would do, once known. */
 export type BatchRelease = AnimeGermanRelease & { name: string };
 export type BatchPlan = { magnet: string; paths: string[]; missing: MagnetMissingEpisode[] };
+/** A release's matching opened for adjusting: the library's episodes to pick from, and each file's pick. */
+type Adjusting = { state: 'loading' } | { state: 'ready'; preview: MagnetPreview; picks: Record<string, Pick> } | { state: 'failed'; error: string };
 type Check =
   | { state: 'asking' }
   | { state: 'ready'; plan?: BatchPlan; preview?: MagnetPreview }
@@ -129,16 +132,41 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
   /** Releases left out: the same episodes as another ticked one. */
   doubled: number;
   onClose: () => void;
-  onQueue: (chosen: { release: BatchRelease; plan?: BatchPlan }[]) => void;
+  onQueue: (chosen: { release: BatchRelease; plan?: BatchPlan; assignments?: MagnetAssignment[] }[]) => void;
 }) {
   const [checks, setChecks] = useState<Record<string, Check>>({});
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [adjusting, setAdjusting] = useState<Record<string, Adjusting>>({});
+
+  // The matching opened for adjusting: the preview again, with the episodes of the seasons to pick from.
+  async function openAdjust(release: BatchRelease) {
+    const result = checks[release.id];
+    if (result?.state !== 'ready' || !result.plan) return;
+    setAdjusting((current) => ({ ...current, [release.id]: { state: 'loading' } }));
+    try {
+      const preview = await api.magnetPreview(result.plan.magnet, result.plan.paths, 'anime', result.plan.missing, true);
+      if (!preview.targets?.length) throw new Error('the library has no episodes of its seasons to pick from');
+      setAdjusting((current) => ({ ...current, [release.id]: { state: 'ready', preview, picks: initialPicks(preview) } }));
+    } catch (error: any) {
+      setAdjusting((current) => ({ ...current, [release.id]: { state: 'failed', error: String(error?.message ?? error) } }));
+    }
+  }
+
+  function pick(releaseId: string, file: string, change: Partial<Pick>) {
+    setAdjusting((current) => {
+      const one = current[releaseId];
+      if (one?.state !== 'ready') return current;
+      const before = one.picks[file] ?? { on: false, target: '' };
+      return { ...current, [releaseId]: { ...one, picks: { ...one.picks, [file]: { ...before, ...change } } } };
+    });
+  }
 
   useEffect(() => {
     if (!releases) return;
     let alive = true;
     setChecks(Object.fromEntries(releases.map((release) => [release.id, { state: 'asking' } as Check])));
     setChosen(new Set());
+    setAdjusting({});
     releases.forEach((release) => {
       void check(release, () => alive)
         .catch((error: any): Check => ({ state: 'failed', error: String(error?.message ?? error) }))
@@ -154,6 +182,15 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
   const list = releases ?? [];
   const asking = list.filter((release) => checks[release.id]?.state === 'asking').length;
   const picked = list.filter((release) => chosen.has(release.id));
+  // An adjusted matching goes as it was set; one with no file taken, or an episode picked twice, holds the queue.
+  const assignmentsFor = (id: string) => {
+    const one = adjusting[id];
+    return one?.state === 'ready' ? assignmentsOf(one.picks) : undefined;
+  };
+  const blocked = picked.filter((release) => {
+    const assignments = assignmentsFor(release.id);
+    return assignments !== undefined && (assignments.length === 0 || pickedTwice(assignments).size > 0);
+  });
 
   return (
     <Dialog open={releases !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -199,9 +236,41 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
                         </>
                       )}
                     </div>
-                    {result.state === 'ready' && result.preview && (
-                      <div className='mt-1.5'><FilePairs release={release} preview={result.preview} /></div>
-                    )}
+                    {result.state === 'ready' && result.preview && (() => {
+                      const one = adjusting[release.id];
+                      if (one?.state === 'ready') {
+                        const assignments = assignmentsOf(one.picks);
+                        return (
+                          <div className='mt-1.5 flex max-h-[28rem] flex-col gap-1.5'>
+                            <AdjustTable
+                              files={(one.preview.files ?? []).filter((file) => file.why !== 'not a video')}
+                              targets={one.preview.targets ?? []}
+                              picks={one.picks}
+                              twice={pickedTwice(assignments)}
+                              onPick={(file, change) => pick(release.id, file, change)}
+                            />
+                            <div>
+                              <Button size='sm' variant='ghost' onClick={() => setAdjusting((current) => { const next = { ...current }; delete next[release.id]; return next; })}>
+                                Back to the automatic matching
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className='mt-1.5 flex flex-col gap-1'>
+                          <FilePairs release={release} preview={result.preview} />
+                          {replace && result.plan && (
+                            <div className='flex items-center gap-2'>
+                              <Button size='sm' variant='secondary' disabled={one?.state === 'loading'} onClick={() => void openAdjust(release)}>
+                                {one?.state === 'loading' ? <Spinner className='size-3.5' /> : <SlidersHorizontal data-icon='inline-start' />} Adjust the matching
+                              </Button>
+                              {one?.state === 'failed' && <span className='text-xs text-destructive'>{one.error}</span>}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </li>
               );
@@ -211,10 +280,11 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
         <DialogFooter>
           <Button variant='secondary' onClick={onClose}>Cancel</Button>
           <Button
-            disabled={picked.length === 0}
+            disabled={picked.length === 0 || blocked.length > 0}
+            title={blocked.length ? 'An adjusted matching takes no file, or picks an episode twice' : undefined}
             onClick={() => onQueue(picked.map((release) => {
               const result = checks[release.id];
-              return { release, plan: result?.state === 'ready' ? result.plan : undefined };
+              return { release, plan: result?.state === 'ready' ? result.plan : undefined, assignments: assignmentsFor(release.id) };
             }))}
           >
             {picked.every((release) => (release.replaces?.length ?? 0) > 0) && picked.length > 0 ? <Replace data-icon='inline-start' /> : <Download data-icon='inline-start' />}

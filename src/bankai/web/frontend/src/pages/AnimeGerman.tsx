@@ -2,7 +2,7 @@ import { usePolled } from '@/lib/polling';
 import { useMemo, useState, type MouseEvent } from 'react';
 import { Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X } from 'lucide-react';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
-import { api, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
+import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
@@ -131,16 +131,17 @@ export default function AnimeGerman() {
     setBatch({ releases: go, doubled });
   }
 
-  function queueChecked(chosen: { release: BatchRelease; plan?: BatchPlan }[]) {
+  function queueChecked(chosen: { release: BatchRelease; plan?: BatchPlan; assignments?: MagnetAssignment[] }[]) {
     setBatch(null);
     picks.clear();
     const ids = chosen.map((one) => one.release.id);
     const replacing = chosen.filter((one) => (one.release.replaces?.length ?? 0) > 0).length;
     hide(ids);
-    const work = inBatches(chosen, async ({ release, plan }) => {
+    const work = inBatches(chosen, async ({ release, plan, assignments }) => {
       if ((release.replaces?.length ?? 0) > 0) {
         const use = plan ?? (await api.animeGermanPlan(release.id));
-        await api.animeReplaceMagnet(use.paths, use.magnet, false, use.missing, undefined, true);
+        // Adjusted in the check: those files, each as the episode picked for it.
+        await api.animeReplaceMagnet(use.paths, use.magnet, false, use.missing, assignments, true);
         await api.animeGermanQueued(release.id).catch(() => undefined);
       } else {
         await api.animeGermanDownload(release.id);

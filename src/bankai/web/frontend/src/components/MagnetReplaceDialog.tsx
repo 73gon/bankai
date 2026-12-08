@@ -55,26 +55,10 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
       setPicks({});
       return;
     }
-    // The automatic matches taken; the other videos preset to the episode their name says, not taken.
-    const byLabel = new Map(targets.map((target) => [target.label, target.key]));
-    const next: Record<string, Pick> = {};
-    for (const file of data.files ?? []) {
-      if (file.why === 'not a video') continue;
-      next[file.path] = { on: Boolean(file.target), target: file.target ?? byLabel.get(codeOf(file.name) ?? '') ?? '' };
-    }
-    setPicks(next);
+    setPicks(initialPicks(data));
   }, [data, adjustable, targets]);
-  const assignments = useMemo<MagnetAssignment[]>(() => Object.entries(picks)
-    .filter(([, pick]) => pick.on && pick.target)
-    .map(([file, pick]) => {
-      const [aid, episode] = pick.target.split(':').map(Number);
-      return { file, anilist_id: aid, anilist_episode: episode };
-    }), [picks]);
-  const twice = useMemo(() => {
-    const seen = new Map<string, number>();
-    assignments.forEach((row) => seen.set(`${row.anilist_id}:${row.anilist_episode}`, (seen.get(`${row.anilist_id}:${row.anilist_episode}`) ?? 0) + 1));
-    return new Set([...seen.entries()].filter(([, n]) => n > 1).map(([key]) => key));
-  }, [assignments]);
+  const assignments = useMemo(() => assignmentsOf(picks), [picks]);
+  const twice = useMemo(() => pickedTwice(assignments), [assignments]);
   const filling = missing.length;
   const heading = count && filling
     ? `Replace ${count} ${what}${count === 1 ? '' : 's'} and download ${filling} with a magnet link or .torrent`
@@ -175,10 +159,38 @@ function useMagnetPreview(magnet: string, paths: string[], scope: 'anime' | 'sho
   return result;
 }
 
-type Pick = { on: boolean; target: string };
+export type Pick = { on: boolean; target: string };
 
 /** "S02E14" in a file's name. */
-function codeOf(name: string): string | null {
+/** The automatic matches taken; the other videos preset to the episode their name says, not taken. */
+export function initialPicks(data: MagnetPreview): Record<string, Pick> {
+  const byLabel = new Map((data.targets ?? []).map((target) => [target.label, target.key]));
+  const next: Record<string, Pick> = {};
+  for (const file of data.files ?? []) {
+    if (file.why === 'not a video') continue;
+    next[file.path] = { on: Boolean(file.target), target: file.target ?? byLabel.get(codeOf(file.name) ?? '') ?? '' };
+  }
+  return next;
+}
+
+/** The ticked files, each with the episode picked for it: what the server takes (``--file-map``). */
+export function assignmentsOf(picks: Record<string, Pick>): MagnetAssignment[] {
+  return Object.entries(picks)
+    .filter(([, pick]) => pick.on && pick.target)
+    .map(([file, pick]) => {
+      const [aid, episode] = pick.target.split(':').map(Number);
+      return { file, anilist_id: aid, anilist_episode: episode };
+    });
+}
+
+/** Episodes two files are picked for ("AID:EP"). */
+export function pickedTwice(assignments: MagnetAssignment[]): Set<string> {
+  const seen = new Map<string, number>();
+  assignments.forEach((row) => seen.set(`${row.anilist_id}:${row.anilist_episode}`, (seen.get(`${row.anilist_id}:${row.anilist_episode}`) ?? 0) + 1));
+  return new Set([...seen.entries()].filter(([, n]) => n > 1).map(([key]) => key));
+}
+
+export function codeOf(name: string): string | null {
   const found = /S(\d{1,2})E(\d{1,4})/i.exec(name);
   return found ? `S${found[1].padStart(2, '0')}E${found[2].padStart(2, '0')}` : null;
 }
@@ -322,7 +334,7 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
 
 /** The matching, adjustable: every video of the torrent, taken or not, and the episode it is -- preset to the
  *  automatic match, every episode of the ticked season to pick from (on disk or not). */
-function AdjustTable({ files, targets, picks, twice, onPick }: {
+export function AdjustTable({ files, targets, picks, twice, onPick }: {
   files: Array<{ path: string; name: string; size: number }>;
   targets: MagnetTarget[];
   picks: Record<string, Pick>;
