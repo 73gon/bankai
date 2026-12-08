@@ -163,7 +163,9 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         try:
             missing = [row for row in req.get("missing") or [] if isinstance(row, dict)]
             result = await preview_mod.preview(str(req.get("magnet") or ""), paths, scope, missing)
-            if scope == "anime" and not result.get("pending"):
+            # The episodes to adjust the matching by hand: the one-release dialog's, seconds to build -- the
+            # batch check (German dubs) shows the matching alone and asks without them.
+            if scope == "anime" and not result.get("pending") and req.get("targets", True):
                 result.update(await _anime_targets(paths, missing, result.get("files") or []))
             return result
         except ValueError as exc:

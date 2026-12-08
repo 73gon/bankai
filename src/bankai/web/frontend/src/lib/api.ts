@@ -2768,8 +2768,8 @@ export const api = {
   /** Replace ticked anime library files with a magnet link's torrent (one AniList entry). */
   /** What a magnet link is before it replaces anything: name, size, files (from the swarm), which ticked file each replaces. */
   /** `missing`: ticked anime episodes with no file, filled from the torrent. */
-  magnetPreview: (magnet: string, paths: string[], scope: 'anime' | 'show' | 'movie', missing: MagnetMissingEpisode[] = []) =>
-    request<MagnetPreview>('/api/magnet/preview', { method: 'POST', body: JSON.stringify({ magnet, paths, scope, missing }) }),
+  magnetPreview: (magnet: string, paths: string[], scope: 'anime' | 'show' | 'movie', missing: MagnetMissingEpisode[] = [], targets = true) =>
+    request<MagnetPreview>('/api/magnet/preview', { method: 'POST', body: JSON.stringify({ magnet, paths, scope, missing, targets }) }),
   /** ``germanDub``: the torrent is a German dub -- only files with German audio need ``loseGerman``. */
   animeReplaceMagnet: (paths: string[], magnet: string, loseGerman = false, missing: MagnetMissingEpisode[] = [], assignments?: MagnetAssignment[], germanDub = false) =>
     request<{ ok: boolean; queued: string; anilist_title: string; episodes: number[]; files_to_replace: number; episodes_to_fill: number }>('/api/anime/replace-magnet', {

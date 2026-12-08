@@ -61,7 +61,7 @@ def known(info_hash: str) -> dict[str, Any] | None:
             "resolution": listed.get("res") or None,
             "published": listed.get("published") or None,
         }
-    release = (erai._load_state().get("releases") or {}).get(info_hash)
+    release = (erai.state_for_reading().get("releases") or {}).get(info_hash)
     if release:
         out["release"] = {"status": release.get("status"), "title": release.get("display_title") or release.get("title")}
     return out or None
@@ -139,10 +139,16 @@ async def preview(magnet: str, paths: list[str], scope: str, missing: list[dict[
     out: dict[str, Any] = {"info_hash": info_hash, "name": name, "known": await asyncio.to_thread(known, info_hash)}
     from bankai.torrent import uploads
 
-    # A dropped .torrent is read from itself; a magnet's files are asked of the swarm.
-    meta = await asyncio.to_thread(uploads.metadata, info_hash) or await metadata(magnet.strip())
+    from bankai.web import torrent_files
+
+    # A dropped .torrent is read from itself, a file list read ahead (web.torrent_files) from where it was kept;
+    # only else are a magnet's files asked of the swarm -- and kept once it answers.
+    meta = await asyncio.to_thread(uploads.metadata, info_hash) or await asyncio.to_thread(torrent_files.metadata, info_hash)
     if meta is None:
-        return {**out, "pending": True}
+        meta = await metadata(magnet.strip())
+        if meta is None:
+            return {**out, "pending": True}
+        await asyncio.to_thread(torrent_files.remember, info_hash, meta)
     files = files_of(meta)
     # A Blu-ray disc image: its episodes are told from the discs' playlists once downloaded.
     streams = [row for row in files if "/BDMV/STREAM/" in "/" + row["path"].replace("\\", "/") and row["path"].casefold().endswith(".m2ts")]

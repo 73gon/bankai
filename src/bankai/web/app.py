@@ -1841,6 +1841,11 @@ def create_app() -> Any:
         if not row.get("anilist_id"):
             raise HTTPException(status_code=422, detail="link the release to its anime first")
         aid = int(row["anilist_id"])
+        from bankai.web import torrent_files
+
+        # Its files read now if the review's pass has not yet (nekobt's API or its .torrent: a second; a
+        # bare magnet waits on the swarm): the preview that follows then answers at once.
+        await torrent_files.fetch(row)
         await anime_german.fetch_seasons([row])
         held = await asyncio.to_thread(anime_german.library_german, anime_german.entries_of(row))
         plan = anime_german._plan(row, held, aid)

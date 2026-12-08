@@ -416,7 +416,19 @@ async def discover() -> dict[str, int]:
         await asyncio.to_thread(review)  # the sidebar's count
     except Exception as exc:  # noqa: BLE001 -- counted again on the page's next look
         log.info("German dub review not built: %r", exc)
-    return {"found": len(found), "added": added, "matched": matched, "descriptions": described}
+    # The files of the releases waiting, read ahead (web.torrent_files): the Replace check then answers at once.
+    from bankai.web import torrent_files
+
+    waiting = [row for row in data["releases"].values() if row.get("status") == "review" and row.get("anilist_id")]
+    progress.update(step="Reading the releases' files")
+    try:
+        files = await torrent_files.prefetch(waiting)
+    except Exception as exc:  # noqa: BLE001 -- read on the next pass, or when the check asks
+        log.warning("German review: files not read ahead: %r", exc)
+        files = {}
+    finally:
+        progress.clear()
+    return {"found": len(found), "added": added, "matched": matched, "descriptions": described, **files}
 
 
 # ---- what the library has -----------------------------------------------------------------------------
