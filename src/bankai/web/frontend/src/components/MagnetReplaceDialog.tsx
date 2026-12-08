@@ -3,7 +3,7 @@ import { Magnet } from 'lucide-react';
 import { StatusTag } from '@/components/status-tag';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview, type MagnetTarget } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
-import { Button, Checkbox, NativeSelect, NativeSelectOption } from '@zonsh/ui';
+import { Button, Checkbox, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { TorrentLinkField } from '@/components/torrent-link-field';
@@ -340,82 +340,90 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
  * picked by title, the file it replaces named under the pick (or "new" when the library has none). A tick
  * takes the file or leaves it out.
  */
+/** The episode a torrent file's name says it is ("S01E42", else "E05"), shown before the name. */
+function episodeTag(name: string, episode?: unknown): string | null {
+  const marked = /S\d{1,2}E\d{1,4}/i.exec(name);
+  if (marked) return marked[0].toUpperCase();
+  return typeof episode === 'number' ? 'E' + String(episode).padStart(2, '0') : null;
+}
+
+const NONE = '';
+
+/**
+ * A release's files and the library episode each becomes: one row per file -- what its name says, then the
+ * episode it is taken for, picked from the library's episodes by title. A "new" or "German" tag marks the
+ * exceptions; everything else is plain. The full names are on hover.
+ */
 export function AdjustTable({ files, targets, picks, twice, onPick }: {
-  files: Array<{ path: string; name: string; size: number }>;
+  files: Array<{ path: string; name: string; size: number; episode?: unknown }>;
   targets: MagnetTarget[];
   picks: Record<string, Pick>;
   twice: Set<string>;
   onPick: (file: string, pick: Partial<Pick>) => void;
 }) {
   const byKey = useMemo(() => new Map(targets.map((target) => [target.key, target])), [targets]);
+  const items = useMemo(() => [
+    { value: NONE, label: 'Not taken' },
+    ...targets.map((target) => ({ value: target.key, label: target.label + (target.title ? ' · ' + target.title : '') })),
+  ], [targets]);
+  // In episode order, to be read down at a glance.
+  const rows = useMemo(() => [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })), [files]);
   const taken = files.filter((file) => picks[file.path]?.on && picks[file.path]?.target);
-  const replaces = taken.filter((file) => byKey.get(picks[file.path].target)?.file).length;
-  const adds = taken.length - replaces;
   const german = taken.filter((file) => byKey.get(picks[file.path].target)?.german).length;
   return (
     <>
-      <div className='flex flex-wrap items-center gap-1.5 text-xs'>
-        {replaces > 0 && <StatusTag variant='success'>Replaces {replaces}</StatusTag>}
-        {adds > 0 && <StatusTag variant='info'>Adds {adds}</StatusTag>}
-        {german > 0 && <StatusTag variant='warning' title='Those episodes have German audio now'>{german} with German replaced</StatusTag>}
-        {twice.size > 0 && <StatusTag variant='destructive'>An episode is picked twice</StatusTag>}
-        <span className='text-muted-foreground'>{taken.length} of {files.length} file{files.length === 1 ? '' : 's'} taken</span>
-      </div>
       <div className='min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'>
-        <table className='w-full table-fixed text-xs'>
-          <colgroup>
-            <col className='w-9' />
-            <col />
-            <col className='w-6' />
-            <col />
-          </colgroup>
-          <thead className='sticky top-0 z-10 bg-[var(--card)] text-left text-muted-foreground'>
-            <tr className='border-b border-border/60'>
-              <th />
-              <th className='px-2 py-1.5 font-medium'>In the torrent</th>
-              <th />
-              <th className='px-2 py-1.5 font-medium'>In the library</th>
-            </tr>
-          </thead>
-          <tbody>
-            {files.map((file) => {
-              const pick = picks[file.path] ?? { on: false, target: '' };
-              const target = byKey.get(pick.target);
-              const clash = pick.on && twice.has(pick.target);
-              return (
-                <tr key={file.path} className={'border-b border-border/40 align-top last:border-0 hover:bg-control-hover ' + (pick.on ? '' : 'opacity-60')}>
-                  <td className='px-2 py-1.5'>
-                    <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
-                  </td>
-                  <td className='px-2 py-1.5 font-mono break-all text-foreground' title={file.path}>{file.name}</td>
-                  <td className='py-1.5 text-center text-muted-foreground'>→</td>
-                  <td className='px-2 py-1'>
-                    <NativeSelect
-                      size='sm'
-                      value={pick.target}
-                      onChange={(event) => onPick(file.path, { target: event.target.value, on: event.target.value ? true : pick.on })}
-                      aria-label={'Episode of ' + file.name}
-                      className={'w-full ' + (clash ? 'text-destructive' : '')}
-                    >
-                      <NativeSelectOption value=''>Not taken</NativeSelectOption>
-                      {targets.map((option) => (
-                        <NativeSelectOption key={option.key} value={option.key}>
-                          {option.label}{option.title ? ` · ${option.title}` : ''}{option.file ? '' : ' (new)'}{option.german ? ' · has German' : ''}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <div className='mt-0.5 truncate px-1 text-[0.68rem]' title={target?.file ?? ''}>
-                      {!pick.on || !target ? <span className='text-muted-foreground'>left out</span>
-                        : target.file ? <span className='font-mono text-muted-foreground'>replaces {target.file}{target.german && <span className='text-warning'> (has German)</span>}</span>
-                          : <span className='text-info'>new, not in the library yet</span>}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        {rows.map((file) => {
+          const pick = picks[file.path] ?? { on: false, target: '' };
+          const target = pick.on ? byKey.get(pick.target) : undefined;
+          const clash = pick.on && twice.has(pick.target);
+          const tag = episodeTag(file.name, file.episode);
+          return (
+            <div key={file.path} className={'flex items-center gap-2 border-b border-border/40 px-2 py-1 text-xs last:border-0 ' + (pick.on ? '' : 'opacity-55')}>
+              <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
+              <div className='flex min-w-0 flex-1 items-baseline gap-2' title={file.path}>
+                {tag && <span className='shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
+                <span className='truncate font-mono text-muted-foreground'>{file.name}</span>
+              </div>
+              <span className='shrink-0 text-muted-foreground'>→</span>
+              <div className='flex w-[45%] shrink-0 items-center gap-1.5'>
+                <Select
+                  items={items}
+                  value={pick.on ? pick.target : NONE}
+                  onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value) })}
+                >
+                  <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target?.file ?? ''}>
+                    <SelectValue className='truncate' />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {items.map((item) => {
+                        const option = byKey.get(item.value);
+                        return (
+                          <SelectItem key={item.value || 'none'} value={item.value}>
+                            <span className='truncate'>{item.label}</span>
+                            {option && !option.file && <span className='ml-auto pl-2 text-[0.68rem] text-info'>new</span>}
+                            {option?.german && <span className='ml-auto pl-2 text-[0.68rem] text-warning'>German</span>}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {target && !target.file && <StatusTag variant='info'>new</StatusTag>}
+                {target?.german && <StatusTag variant='warning' title='This episode has German audio now'>German</StatusTag>}
+              </div>
+            </div>
+          );
+        })}
       </div>
+      {(twice.size > 0 || german > 0 || taken.length < files.length) && (
+        <p className='text-[0.7rem] text-muted-foreground'>
+          {taken.length} of {files.length} taken
+          {german > 0 && <span className='text-warning'> · {german} with German audio replaced</span>}
+          {twice.size > 0 && <span className='text-destructive'> · an episode is picked twice</span>}
+        </p>
+      )}
     </>
   );
 }

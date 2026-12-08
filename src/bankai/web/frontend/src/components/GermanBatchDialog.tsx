@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Replace } from 'lucide-react';
 import { api, type AnimeGermanRelease, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
 import { formatSize } from '@/components/library/library-page';
@@ -103,7 +103,8 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
     return () => { alive = false; };
   }, [releases]);
 
-  const list = releases ?? [];
+  // By show, then episode: "S01E42" before "S01E49".
+  const list = useMemo(() => [...(releases ?? [])].sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })), [releases]);
   const ok = (release: BatchRelease) => (isReplace(release)
     ? matchings[release.id]?.state === 'ready' && matchings[release.id].valid
     : readable[release.id] === true);
