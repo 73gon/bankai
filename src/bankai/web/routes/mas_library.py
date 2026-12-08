@@ -6,6 +6,7 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 """
 
 
+import time
 from typing import Any
 
 from bankai.config import reset_settings_cache
@@ -110,6 +111,8 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             "animez": avistaz.configured("animez"),
         }
 
+    _show_details: dict[str, tuple[float, dict]] = {}
+
     async def _anime_targets(paths: list[str], missing: list[dict], files: list[dict]) -> dict:
         """What the Replace dialog lets a torrent file be picked for: every episode of the ticked
         episodes' seasons (on disk or not), and each file's automatic pick among them (``target``)."""
@@ -119,11 +122,20 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         aids |= {int(row["anilist_id"]) for row in missing if str(row.get("anilist_id") or "").isdigit()}
         if not aids:
             return {}
-        listing = await _anime_library_payload()
+        # The Library page's kept listing, and a show's episodes kept a minute: built anew for each release, a
+        # batch check of a dozen took 12-29 s a release (Dec 2026).
+        # The last listing built is enough to find the show: any POST marks the snapshot stale, and waiting
+        # for its rebuild cost seconds a release.
+        listing = snaps["anime_library"].value or (await snaps["anime_library"].get()).value or {}
         key = next((show["key"] for show in listing.get("shows") or [] if aids & set(show.get("anilist_ids") or [])), None)
         if key is None:
             return {}
-        detail = await _anime_library_payload(show=key)
+        kept = _show_details.get(key)
+        if kept is not None and time.monotonic() - kept[0] < 60:
+            detail = kept[1]
+        else:
+            detail = await _anime_library_payload(show=key)
+            _show_details[key] = (time.monotonic(), detail)
         episodes = [row for show in detail.get("shows") or [] for row in show.get("episodes") or []]
         ticked_names = {Path(raw).name for raw in paths}
         seasons = {row.get("season_number") for row in episodes if row.get("path") and Path(row["path"]).name in ticked_names}

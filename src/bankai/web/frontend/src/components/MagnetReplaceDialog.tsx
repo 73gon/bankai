@@ -334,6 +334,12 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
 
 /** The matching, adjustable: every video of the torrent, taken or not, and the episode it is -- preset to the
  *  automatic match, every episode of the ticked season to pick from (on disk or not). */
+/**
+ * Which episode each of a torrent's files becomes: the one matching table of every Replace (the magnet
+ * dialog, the German dubs' batch check). Two sides: the torrent's file, and the library's episode it is --
+ * picked by title, the file it replaces named under the pick (or "new" when the library has none). A tick
+ * takes the file or leaves it out.
+ */
 export function AdjustTable({ files, targets, picks, twice, onPick }: {
   files: Array<{ path: string; name: string; size: number }>;
   targets: MagnetTarget[];
@@ -353,28 +359,22 @@ export function AdjustTable({ files, targets, picks, twice, onPick }: {
         {adds > 0 && <StatusTag variant='info'>Adds {adds}</StatusTag>}
         {german > 0 && <StatusTag variant='warning' title='Those episodes have German audio now'>{german} with German replaced</StatusTag>}
         {twice.size > 0 && <StatusTag variant='destructive'>An episode is picked twice</StatusTag>}
-        <span className='text-muted-foreground'>
-          {taken.length} of {files.length} file{files.length === 1 ? '' : 's'} taken — tick a file to take it, pick the episode it is.
-        </span>
+        <span className='text-muted-foreground'>{taken.length} of {files.length} file{files.length === 1 ? '' : 's'} taken</span>
       </div>
-      <div className='min-h-40 flex-1 overflow-y-auto rounded-item border border-border/60'>
+      <div className='min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'>
         <table className='w-full table-fixed text-xs'>
           <colgroup>
             <col className='w-9' />
-            <col className='w-72' />
             <col />
             <col className='w-6' />
             <col />
-            <col className='w-20' />
           </colgroup>
           <thead className='sticky top-0 z-10 bg-[var(--card)] text-left text-muted-foreground'>
             <tr className='border-b border-border/60'>
               <th />
-              <th className='px-2 py-1.5 font-medium'>Episode</th>
               <th className='px-2 py-1.5 font-medium'>In the torrent</th>
               <th />
               <th className='px-2 py-1.5 font-medium'>In the library</th>
-              <th className='px-2 py-1.5 text-right font-medium'>Size</th>
             </tr>
           </thead>
           <tbody>
@@ -383,34 +383,33 @@ export function AdjustTable({ files, targets, picks, twice, onPick }: {
               const target = byKey.get(pick.target);
               const clash = pick.on && twice.has(pick.target);
               return (
-                <tr key={file.path} className={'border-b border-border/40 last:border-0 hover:bg-control-hover ' + (pick.on ? '' : 'opacity-60')}>
-                  <td className='px-2 py-1'>
+                <tr key={file.path} className={'border-b border-border/40 align-top last:border-0 hover:bg-control-hover ' + (pick.on ? '' : 'opacity-60')}>
+                  <td className='px-2 py-1.5'>
                     <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
                   </td>
+                  <td className='px-2 py-1.5 font-mono break-all text-foreground' title={file.path}>{file.name}</td>
+                  <td className='py-1.5 text-center text-muted-foreground'>→</td>
                   <td className='px-2 py-1'>
                     <NativeSelect
                       size='sm'
                       value={pick.target}
                       onChange={(event) => onPick(file.path, { target: event.target.value, on: event.target.value ? true : pick.on })}
                       aria-label={'Episode of ' + file.name}
-                      className={clash ? 'text-destructive' : undefined}
+                      className={'w-full ' + (clash ? 'text-destructive' : '')}
                     >
-                      <NativeSelectOption value=''>Pick an episode…</NativeSelectOption>
+                      <NativeSelectOption value=''>Not taken</NativeSelectOption>
                       {targets.map((option) => (
                         <NativeSelectOption key={option.key} value={option.key}>
-                          {option.label}{option.title ? ` · ${option.title}` : ''}{option.file ? '' : ' (not on disk)'}{option.german ? ' · has German' : ''}
+                          {option.label}{option.title ? ` · ${option.title}` : ''}{option.file ? '' : ' (new)'}{option.german ? ' · has German' : ''}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
+                    <div className='mt-0.5 truncate px-1 text-[0.68rem]' title={target?.file ?? ''}>
+                      {!pick.on || !target ? <span className='text-muted-foreground'>left out</span>
+                        : target.file ? <span className='font-mono text-muted-foreground'>replaces {target.file}{target.german && <span className='text-warning'> (has German)</span>}</span>
+                          : <span className='text-info'>new, not in the library yet</span>}
+                    </div>
                   </td>
-                  <td className='truncate px-2 py-1 font-mono text-foreground' title={file.path}>{file.name}</td>
-                  <td className='text-center text-muted-foreground'>→</td>
-                  <td className='truncate px-2 py-1' title={target?.file ?? ''}>
-                    {!pick.on || !target ? <span className='text-muted-foreground'>left out</span>
-                      : target.file ? <span className='text-foreground'>{target.file}{target.german && <span className='text-warning'> (has German)</span>}</span>
-                        : <span className='text-info'>new: {target.label}</span>}
-                  </td>
-                  <td className='px-2 py-1 text-right font-mono tabular-nums text-muted-foreground'>{formatBytes(file.size)}</td>
                 </tr>
               );
             })}
