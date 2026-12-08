@@ -20,7 +20,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTab,
 } from '@zonsh/ui';
 
-type Show = 'all' | 'missing' | 'no_german';
+type Show = 'all' | 'missing' | 'no_german' | 'queued';
 type Row = AnimeGermanRelease & {
   /** The AniList entry it is matched to; none for an unmatched release. */
   anime: AnimeGermanTitle | null;
@@ -193,7 +193,8 @@ export default function AnimeGerman() {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const shown = all.filter((row) =>
       !gone.has(row.id)
-      && (show === 'all' || (row.anime !== null && row.anime.state === show))
+      // Queued ones wait for their episodes under their own tab, out of the list still to decide on.
+      && (show === 'queued' ? row.status === 'queued' : row.status !== 'queued' && (show === 'all' || (row.anime !== null && row.anime.state === show)))
       && (size === 'all' || (size === 'batch') === Boolean(row.batch))
       && words.every((word) => `${row.name} ${row.anime?.romaji ?? ''} ${row.title}`.toLocaleLowerCase().includes(word)));
     const pick = SORTERS[sort.key];
@@ -206,7 +207,8 @@ export default function AnimeGerman() {
   }, [review, show, size, gone, query, sort]);
   const counts = useMemo(() => {
     const all = review?.titles ?? [];
-    return { all: all.length, missing: all.filter((t) => t.state === 'missing').length, no_german: all.filter((t) => t.state === 'no_german').length };
+    const queued = all.reduce((sum, title) => sum + title.releases.filter((release) => release.status === 'queued').length, 0);
+    return { all: all.length, missing: all.filter((t) => t.state === 'missing').length, no_german: all.filter((t) => t.state === 'no_german').length, queued };
   }, [review]);
   // Hundreds of rows rendered at once took a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
@@ -224,6 +226,7 @@ export default function AnimeGerman() {
             <TabsTab value='all'>All <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.all}</span></TabsTab>
             <TabsTab value='missing'>Not in library <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.missing}</span></TabsTab>
             <TabsTab value='no_german'>Without German <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.no_german}</span></TabsTab>
+            <TabsTab value='queued'>Queued <span className='font-mono text-xs tabular-nums text-muted-foreground'>{counts.queued}</span></TabsTab>
           </TabsList>
         </Tabs>
         <Tabs value={size} onValueChange={(value) => setSize(value as Size)} className='w-auto'>

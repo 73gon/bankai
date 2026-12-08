@@ -107,6 +107,32 @@ class QBittorrentClient:
         if not self._logged_in:
             await self.login()
 
+    async def patiently(self, call: Any, what: str = "qBittorrent") -> Any:
+        """``await call()``, waiting out a qBittorrent that does not answer, as ``wait_until_complete`` does.
+
+        A job's first steps (log in, list, add) gave up after one 30 s timeout while the download wait
+        that follows waits 12 h: Blue Box failed so on Dec 4 2026, qBittorrent busy for a minute with G:.
+        An add that timed out may have gone through; tried again, qBittorrent says it has it (409).
+        """
+        failures = 0
+        since: float | None = None
+        while True:
+            try:
+                return await call()
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code not in (401, 403, 500, 502, 503, 504):
+                    raise
+                failures += 1
+                since = since or time.monotonic()
+                if time.monotonic() - since > UNREACHABLE_GIVE_UP_SECONDS:
+                    raise QBittorrentError(
+                        f"qBittorrent did not answer for {round(UNREACHABLE_GIVE_UP_SECONDS / 3600)} h: {exc}"
+                    ) from exc
+                self._logged_in = False
+                if failures in (1, 10) or failures % 30 == 0:
+                    log.warning("%s: qBittorrent does not answer (%d tries, waiting): %r", what, failures, exc)
+                await asyncio.sleep(min(60.0, failures * 5.0))
+
     # ---- add ---------------------------------------------------------------
 
     async def add(

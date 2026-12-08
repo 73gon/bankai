@@ -149,8 +149,8 @@ async def download_direct(
     log.info('BANKAI_STAGE step=1 total=2 key=torrent label="Download"')
     qbit = QBittorrentClient()
     try:
-        await qbit.login()
-        before = {row.hash for row in await qbit.list_torrents(category=None)}
+        await qbit.patiently(qbit.login, "log in")
+        before = {row.hash for row in await qbit.patiently(lambda: qbit.list_torrents(category=None), "list")}
         held = next((h for h in before if info_hash and h.casefold() == info_hash.casefold()), None)
         if held:
             # Already in qBittorrent (a retry hands on the hash an earlier attempt downloaded):
@@ -169,11 +169,14 @@ async def download_direct(
                 magnet, torrent_file, found_hash = await _link(elsewhere, None)
             expected = (info_hash or found_hash or "").casefold() or None
             save_path = Path(settings.qbittorrent.save_path) if settings.qbittorrent.save_path else None
-            await qbit.add(
-                magnet=magnet,
-                torrent_file=None if magnet else torrent_file,
-                category=CATEGORY,
-                save_path=save_path,
+            await qbit.patiently(
+                lambda: qbit.add(
+                    magnet=magnet,
+                    torrent_file=None if magnet else torrent_file,
+                    category=CATEGORY,
+                    save_path=save_path,
+                ),
+                "add",
             )
             torrent_hash, existed_before = await _locate(qbit, expected=expected, before=before)
         if background_id:

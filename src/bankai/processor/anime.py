@@ -967,8 +967,9 @@ async def download_anime(
     torrent_hash: str | None = None
     existed_before = False
     try:
-        await qbit.login()
-        before = await qbit.list_torrents(category=None)
+        # qBittorrent busy with the disk is waited out here as in the download that follows.
+        await qbit.patiently(qbit.login, "log in")
+        before = await qbit.patiently(lambda: qbit.list_torrents(category=None), "list")
         before_hashes = {item.hash for item in before}
         existed_before = info_hash.casefold() in {item.hash.casefold() for item in before}
         save_path = Path(settings.qbittorrent.save_path) if settings.qbittorrent.save_path else None
@@ -976,12 +977,15 @@ async def download_anime(
 
         # A private tracker's link needs the user's token: fetched here, handed over as a file.
         private_file = await avistaz.fetch_torrent(torrent_url) if not magnet_uri and avistaz.site_of(torrent_url) else None
-        await qbit.add(
-            magnet=magnet_uri or None,
-            torrent_url=None if magnet_uri or private_file else torrent_url,
-            torrent_file=private_file,
-            category=category,
-            save_path=save_path,
+        await qbit.patiently(
+            lambda: qbit.add(
+                magnet=magnet_uri or None,
+                torrent_url=None if magnet_uri or private_file else torrent_url,
+                torrent_file=private_file,
+                category=category,
+                save_path=save_path,
+            ),
+            "add",
         )
         torrent_hash = await _locate_torrent(qbit, info_hash=info_hash, before_hashes=before_hashes)
         if background_id:
