@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
 import { AdjustTable, assignmentsOf, initialPicks, pickedTwice, type Pick } from '@/components/MagnetReplaceDialog';
 import { Spinner } from '@zonsh/ui';
@@ -26,12 +26,15 @@ const SWARM_SECONDS = 120;
  * swarm) and, per file, the episode it is, picked by title, with the library file it replaces under it.
  * ``paths``: the library files it replaces; ``missing``: episodes not on disk it fills.
  */
-export function ReleaseMatching({ magnet, paths, missing = [], onChange, className }: {
+export function ReleaseMatching({ magnet, paths, missing = [], onChange, className, bare = false, heading }: {
   magnet: string | null;
   paths: string[];
   missing?: MagnetMissingEpisode[];
   onChange?: (matching: Matching) => void;
   className?: string;
+  /** Rows only, in its caller's list; ``heading`` goes above them when the release has more than one file. */
+  bare?: boolean;
+  heading?: React.ReactNode;
 }) {
   const [preview, setPreview] = useState<MagnetPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -97,8 +100,10 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
     return <p className={'text-xs text-warning ' + (className ?? '')}>The library has no episodes of its seasons to match its {videos.length} file{videos.length === 1 ? '' : 's'} to.</p>;
   }
   return (
-    <div className={'flex max-h-[32rem] flex-col gap-1.5 ' + (className ?? '')}>
+    <div className={bare ? (className ?? '') : 'flex max-h-[32rem] flex-col gap-1.5 ' + (className ?? '')}>
+      {videos.length > 1 && heading}
       <AdjustTable
+        bare={bare}
         files={videos}
         targets={targets}
         picks={picks}

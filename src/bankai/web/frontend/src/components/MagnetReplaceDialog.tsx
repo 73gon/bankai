@@ -354,12 +354,14 @@ const NONE = '';
  * episode it is taken for, picked from the library's episodes by title. A "new" or "German" tag marks the
  * exceptions; everything else is plain. The full names are on hover.
  */
-export function AdjustTable({ files, targets, picks, twice, onPick }: {
+export function AdjustTable({ files, targets, picks, twice, onPick, bare = false }: {
   files: Array<{ path: string; name: string; size: number; episode?: unknown }>;
   targets: MagnetTarget[];
   picks: Record<string, Pick>;
   twice: Set<string>;
   onPick: (file: string, pick: Partial<Pick>) => void;
+  /** Rows only, inside a list of its caller's (the German dubs batch). */
+  bare?: boolean;
 }) {
   const byKey = useMemo(() => new Map(targets.map((target) => [target.key, target])), [targets]);
   const items = useMemo(() => [
@@ -372,21 +374,21 @@ export function AdjustTable({ files, targets, picks, twice, onPick }: {
   const german = taken.filter((file) => byKey.get(picks[file.path].target)?.german).length;
   return (
     <>
-      <div className='min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'>
+      <div className={bare ? '' : 'min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'}>
         {rows.map((file) => {
           const pick = picks[file.path] ?? { on: false, target: '' };
           const target = pick.on ? byKey.get(pick.target) : undefined;
           const clash = pick.on && twice.has(pick.target);
           const tag = episodeTag(file.name, file.episode);
           return (
-            <div key={file.path} className={'flex items-center gap-2 border-b border-border/40 px-2 py-1 text-xs last:border-0 ' + (pick.on ? '' : 'opacity-55')}>
+            <div key={file.path} className={'flex items-center gap-2.5 px-2 py-1 text-xs ' + (bare ? '' : 'border-b border-border/40 last:border-0 ') + (pick.on ? '' : 'opacity-55')}>
               <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
               <div className='flex min-w-0 flex-1 items-baseline gap-2' title={file.path}>
-                {tag && <span className='shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
+                {tag && <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
                 <span className='truncate font-mono text-muted-foreground'>{file.name}</span>
               </div>
               <span className='shrink-0 text-muted-foreground'>→</span>
-              <div className='flex w-[45%] shrink-0 items-center gap-1.5'>
+              <div className='flex w-[min(45%,24rem)] shrink-0 items-center gap-1.5'>
                 <Select
                   items={items}
                   value={pick.on ? pick.target : NONE}

@@ -1184,6 +1184,13 @@ async def _mas_follow() -> None:
     _pass_result("mas_follow", await mas_follow.run())
 
 
+def _reconcile_aside() -> dict[str, int]:
+    """The release reconciler in a loop of its own, run in a thread (see the scheduler)."""
+    from bankai.web import erai
+
+    return asyncio.run(erai.reconcile_releases())
+
+
 async def scheduler(*, poll_seconds: float = 2.0) -> None:
     """Dispatch queued work continuously, independent of an open browser page."""
 
@@ -1450,8 +1457,11 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
             try:
                 from bankai.web import erai
 
+                # In a thread with its own loop: it looks at G: file by file (is an episode published?), and
+                # with qBittorrent writing there one look took minutes -- on this loop it froze every page
+                # (Dec 8 2026). The loop's thread never holds erai._STATE_LOCK for it: the thread takes it.
                 with _pass_running("release_reconcile"):
-                    _pass_result("release_reconcile", await erai.reconcile_releases())
+                    _pass_result("release_reconcile", await asyncio.to_thread(_reconcile_aside))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

@@ -123,6 +123,7 @@ def test_queue_scheduler_reconciles_without_browser_poll(
         raise asyncio.CancelledError
 
     monkeypatch.setattr(webjobs, "reconcile", lambda: reconciled.append(True) or 0)
+    monkeypatch.setattr(webjobs, "_reconcile_aside", lambda: {})
     monkeypatch.setattr(webjobs, "_archive_jobs", lambda: 0)
     monkeypatch.setattr(webjobs.asyncio, "to_thread", to_thread)
     monkeypatch.setattr(webjobs.asyncio, "sleep", stop_after_first)

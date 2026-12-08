@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Replace } from 'lucide-react';
 import { api, type AnimeGermanRelease, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
 import { formatSize } from '@/components/library/library-page';
-import { StatusTag } from '@/components/status-tag';
 import { QueueTick } from '@/components/queue/queue-page';
 import { ReleaseMatching, type Matching } from '@/components/release-matching';
 import {
@@ -14,6 +13,17 @@ export type BatchPlan = { magnet: string; paths: string[]; missing: MagnetMissin
 type Planned = { state: 'asking' } | { state: 'ready'; plan: BatchPlan } | { state: 'failed'; error: string };
 
 const isReplace = (release: BatchRelease) => (release.replaces?.length ?? 0) > 0;
+
+/** Where a release sorts in its show: by the season and episode its title names ("[VARYG] ... S02E06" and
+ * "Hells Paradise S02E01" sorted as text put E06 before E01), a batch before its single episodes. */
+function episodeOrder(title: string): number {
+  const marked = /S(\d{1,2})E(\d{1,4})/i.exec(title);
+  if (marked) return Number(marked[1]) * 10000 + Number(marked[2]);
+  const season = /\bS(\d{1,2})\b/i.exec(title);
+  if (season) return Number(season[1]) * 10000;
+  const numbered = /\s-\s(\d{1,4})(?:v\d)?\b/.exec(title);
+  return numbered ? Number(numbered[1]) : Number.MAX_SAFE_INTEGER;
+}
 
 /** A download's files, each with the episode it becomes (the library has none of it to pick from). */
 function DownloadFiles({ plan, onReady }: { plan: BatchPlan; onReady: (ok: boolean) => void }) {
@@ -40,31 +50,17 @@ function DownloadFiles({ plan, onReady }: { plan: BatchPlan; onReady: (ok: boole
   if (error) return <p className='text-xs text-destructive'>{error}</p>;
   if (!preview) return <p className='flex items-center gap-1.5 text-xs text-muted-foreground'><Spinner className='size-3' /> Reading its files…</p>;
   const files = preview.files ?? [];
-  const videos = files.filter((file) => file.why !== 'not a video');
+  const videos = [...files.filter((file) => file.why !== 'not a video')].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (videos.length <= 1) return null;
   return (
-    <div className='max-h-[32rem] overflow-y-auto rounded-item border border-border/60'>
-      <table className='w-full table-fixed text-xs'>
-        <colgroup><col /><col className='w-6' /><col className='w-48' /></colgroup>
-        <thead className='sticky top-0 bg-[var(--card)] text-left text-muted-foreground'>
-          <tr className='border-b border-border/60'>
-            <th className='px-2 py-1.5 font-medium'>In the torrent</th><th /><th className='px-2 py-1.5 font-medium'>In the library</th>
-          </tr>
-        </thead>
-        <tbody>
-          {videos.map((file) => (
-            <tr key={file.path} className='border-b border-border/40 align-top last:border-0'>
-              <td className='px-2 py-1.5 font-mono break-all text-foreground' title={file.path}>{file.name}</td>
-              <td className='py-1.5 text-center text-muted-foreground'>→</td>
-              <td className='px-2 py-1.5'>
-                {file.episode != null ? <span className='text-info'>Episode {String(file.episode)}, new</span> : <span className='text-muted-foreground'>no episode number in its name</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {files.length > videos.length && (
-        <p className='border-t border-border/40 px-2 py-1 text-[0.68rem] text-muted-foreground'>{files.length - videos.length} other file(s) (subtitles, extras) not taken · {formatSize(preview.size ?? 0)}</p>
-      )}
+    <div className='mt-0.5 flex flex-col'>
+      {videos.map((file) => (
+        <div key={file.path} className='flex items-baseline gap-2.5 py-0.5 text-xs' title={file.path}>
+          <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{file.episode != null ? 'E' + String(file.episode).padStart(2, '0') : '—'}</span>
+          <span className='truncate font-mono text-muted-foreground'>{file.name}</span>
+        </div>
+      ))}
+      {files.length > videos.length && <span className='text-[0.68rem] text-muted-foreground'>{files.length - videos.length} other file(s) not taken · {formatSize(preview.size ?? 0)}</span>}
     </div>
   );
 }
@@ -104,7 +100,19 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
   }, [releases]);
 
   // By show, then episode: "S01E42" before "S01E49".
-  const list = useMemo(() => [...(releases ?? [])].sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })), [releases]);
+  const list = useMemo(() => [...(releases ?? [])].sort((a, b) => a.name.localeCompare(b.name)
+    || episodeOrder(a.title) - episodeOrder(b.title)
+    || a.title.localeCompare(b.title, undefined, { numeric: true })), [releases]);
+  // One block per show: its name once, then a line per episode.
+  const groups = useMemo(() => {
+    const out: { name: string; releases: BatchRelease[] }[] = [];
+    for (const release of list) {
+      const last = out[out.length - 1];
+      if (last?.name === release.name) last.releases.push(release);
+      else out.push({ name: release.name, releases: [release] });
+    }
+    return out;
+  }, [list]);
   const ok = (release: BatchRelease) => (isReplace(release)
     ? matchings[release.id]?.state === 'ready' && matchings[release.id].valid
     : readable[release.id] === true);
@@ -128,47 +136,60 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className='min-h-0 overflow-y-auto'>
-          <ul className='flex flex-col divide-y divide-border/60'>
-            {list.map((release) => {
-              const planned = plans[release.id] ?? { state: 'asking' };
-              const replace = isReplace(release);
-              return (
-                <li key={release.id} className='flex items-start gap-3 py-2 text-sm'>
-                  <span className='pt-0.5'>
-                    <QueueTick
-                      label={'Queue ' + release.title}
-                      checked={ok(release) && !unticked.has(release.id)}
-                      disabled={!ok(release)}
-                      onChange={(on) => setUnticked((current) => { const next = new Set(current); if (on) next.delete(release.id); else next.add(release.id); return next; })}
-                    />
+          <div className='flex flex-col gap-3'>
+            {groups.map((group) => (
+              <section key={group.name}>
+                <h3 className='mb-1 flex items-baseline gap-2 text-sm font-medium text-foreground'>
+                  {group.name}
+                  <span className='text-xs font-normal text-muted-foreground'>
+                    {group.releases.length} release{group.releases.length === 1 ? '' : 's'}
                   </span>
-                  <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
-                    <div>
-                      <div className='flex items-center gap-2'>
-                        <span className='truncate font-medium text-foreground'>{release.name}</span>
-                        <StatusTag variant={replace ? 'info' : 'muted'}>{replace ? 'Replace' : 'Download'}</StatusTag>
+                </h3>
+                <div className='rounded-item border border-border/60 py-0.5'>
+                  {group.releases.map((release) => {
+                    const planned = plans[release.id] ?? { state: 'asking' };
+                    const note = 'px-2 py-1 text-xs';
+                    // A batch of several files names its release above them; one file names itself.
+                    const heading = <div className='truncate px-2 pt-1.5 text-[0.7rem] text-muted-foreground' title={release.title}>{release.title}</div>;
+                    if (planned.state === 'asking') {
+                      return <p key={release.id} className={'flex items-center gap-1.5 text-muted-foreground ' + note}><Spinner className='size-3' /> {release.title}</p>;
+                    }
+                    if (planned.state === 'failed') {
+                      return <p key={release.id} className={'truncate text-destructive ' + note} title={release.title}>{release.title}: {planned.error}</p>;
+                    }
+                    if (isReplace(release)) {
+                      return (
+                        <ReleaseMatching
+                          key={release.id}
+                          bare
+                          heading={heading}
+                          className={note}
+                          magnet={planned.plan.magnet}
+                          paths={planned.plan.paths}
+                          missing={planned.plan.missing}
+                          onChange={(matching) => setMatchings((current) => ({ ...current, [release.id]: matching }))}
+                        />
+                      );
+                    }
+                    return (
+                      <div key={release.id} className='flex items-start gap-2.5 px-2 py-1'>
+                        <QueueTick
+                          label={'Queue ' + release.title}
+                          checked={ok(release) && !unticked.has(release.id)}
+                          disabled={!ok(release)}
+                          onChange={(on) => setUnticked((current) => { const next = new Set(current); if (on) next.delete(release.id); else next.add(release.id); return next; })}
+                        />
+                        <div className='min-w-0 flex-1'>
+                          <div className='truncate text-xs text-foreground' title={release.title}>{release.title} <span className='text-info'>· new</span></div>
+                          <DownloadFiles plan={planned.plan} onReady={(read) => setReadable((current) => ({ ...current, [release.id]: read }))} />
+                        </div>
                       </div>
-                      <div className='truncate font-mono text-xs text-muted-foreground' title={release.title}>{release.title}</div>
-                    </div>
-                    {planned.state === 'asking' ? (
-                      <p className='flex items-center gap-1.5 text-xs text-muted-foreground'><Spinner className='size-3' /> Working out what it replaces…</p>
-                    ) : planned.state === 'failed' ? (
-                      <p className='text-xs text-destructive'>{planned.error}</p>
-                    ) : replace ? (
-                      <ReleaseMatching
-                        magnet={planned.plan.magnet}
-                        paths={planned.plan.paths}
-                        missing={planned.plan.missing}
-                        onChange={(matching) => setMatchings((current) => ({ ...current, [release.id]: matching }))}
-                      />
-                    ) : (
-                      <DownloadFiles plan={planned.plan} onReady={(read) => setReadable((current) => ({ ...current, [release.id]: read }))} />
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
         </DialogBody>
         <DialogFooter>
           <Button variant='secondary' onClick={onClose}>Cancel</Button>
