@@ -129,6 +129,18 @@ def plan(
         row["fills"] = row["replaces"] in filling
         if row["replaces"] is None:
             row["why"] = "no episode number in its name" if key is None else "not one of the ticked episodes"
+    if scope == "anime":
+        # Numbered another way than the library (BLEACH TYBW's "S01E42" is the library's S04E02, Dec 2026):
+        # when as many videos are left over as ticked files, each is taken for one, in order.
+        taken = {row["replaces"] for row in rows if row.get("replaces")}
+        left_files = sorted(dict.fromkeys(name for name in wanted.values() if name not in taken and name not in filling))
+        left_videos = sorted(
+            (row for row in videos if not row.get("replaces")),
+            key=lambda row: (row.get("episode") is None, row.get("episode") if isinstance(row.get("episode"), (int, float)) else 0, row["name"]),
+        )
+        if left_files and len(left_files) == len(left_videos):
+            for row, name in zip(left_videos, left_files):
+                row.update(replaces=name, fills=False, why=None, by_order=True)
     return rows
 
 

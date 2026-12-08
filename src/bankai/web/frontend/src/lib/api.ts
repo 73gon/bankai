@@ -166,6 +166,9 @@ export interface ReplacementPlan {
   german_dubs_kept: number[];
   /** Library files it would replace that can be watched in German, while it lists no German. */
   replaces_german: number;
+  /** The library files it replaces, and its magnet: for the matching table. */
+  paths: string[];
+  magnet: string;
 }
 
 export interface EraiPage {
@@ -1766,6 +1769,8 @@ export interface HevcUpgradePlan {
   info_hash: string;
   title: string;
   detail_url: string | null;
+  /** For the matching table; none when the release has only a .torrent link. */
+  magnet: string | null;
   size_bytes: number;
   anilist_id: number;
   /** The AniList entry the release is taken for. */

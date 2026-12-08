@@ -68,3 +68,11 @@ def test_a_swarm_answer_is_kept_for_the_next_preview(monkeypatch):
     monkeypatch.setattr(magnet_preview, "known", lambda info_hash: None)
     asyncio.run(magnet_preview.preview(MAGNET, [], "anime"))
     assert torrent_files.metadata(HASH)["info"]["files"] == [{"path": "Show - 01.mkv", "length": 3}]
+
+
+def test_videos_numbered_another_way_are_paired_in_order_with_the_ticked_files():
+    """BLEACH TYBW's torrent says S01E42-E43; the library calls them S04E02-E03."""
+    files = [{"path": "B/BLEACH.S01E43.mkv", "size": 1}, {"path": "B/BLEACH.S01E42.mkv", "size": 1}, {"path": "B/subs.ass", "size": 1}]
+    rows = magnet_preview.plan(files, ["/lib/BLEACH - S04E02.mkv", "/lib/BLEACH - S04E03.mkv"], "anime")
+    taken = {row["name"]: row["replaces"] for row in rows if row.get("replaces")}
+    assert taken == {"BLEACH.S01E42.mkv": "BLEACH - S04E02.mkv", "BLEACH.S01E43.mkv": "BLEACH - S04E03.mkv"}

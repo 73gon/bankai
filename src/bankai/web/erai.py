@@ -2762,6 +2762,8 @@ def _plan_view(plan: dict[str, Any], anime: anilist.Anime | None, keep: list[int
         "info_hash": item.info_hash,
         "title": item.title,
         "detail_url": item.detail_url or None,
+        # For the matching table (the torrent's files beside the episodes they replace).
+        "magnet": item.magnet_uri or None,
         "size_bytes": item.size_bytes,
         "anilist_id": plan["aid"],
         # What bankai takes the release for: a wrong entry here is a wrong replacement.
@@ -3293,10 +3295,16 @@ async def replacement_plan(key: str, info_hash: str, anilist_id: int | None = No
         await anilist.index()
     plan = await asyncio.to_thread(_replacement_plan, key, info_hash, anilist_id)
     _find_on_nyaa(plan["name"], plan["info_hash"])
+    from bankai.torrent import uploads
+
     return {
         **{name: value for name, value in plan.items() if name not in {"held", "files"}},
         "held_count": len(plan["held"]),
         "file_count": len(plan["files"]),
+        # For the matching table: the library files it replaces, and the torrent to read the files of (Nyaa's
+        # tracker beside the hash: Erai-raws seeds there).
+        "paths": [row["path"] for row in plan["files"]],
+        "magnet": uploads.magnet(plan["info_hash"], plan["name"]) + "&tr=http%3A%2F%2Fnyaa.tracker.wf%3A7777%2Fannounce",
     }
 
 
