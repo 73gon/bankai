@@ -1,5 +1,5 @@
 import { usePolled } from '@/lib/polling';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Download, Film, Link2, RefreshCw, Search, ShieldCheck, Tv, UserPlus, Users, X } from 'lucide-react';
 import { api, type DiscoverItem, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
@@ -9,6 +9,9 @@ import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
+import { inBatches, useRowPicks } from '@/lib/row-picks';
+import { SelectionBar } from '@/components/selection-bar';
+import { QueueTick } from '@/components/queue/queue-page';
 import {
   Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   Empty, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
@@ -153,6 +156,33 @@ export default function MasReview() {
     }).then(() => load(), () => undefined);
   }
 
+  // The ticked releases downloaded at once, a few at a time; what fails stays in the table, its reason said.
+  function downloadMany(chosen: Row[]) {
+    const go = chosen.filter((row) => row.status !== 'queued');
+    if (go.length === 0) return;
+    hide(go.map((row) => row.id));
+    const work = inBatches(go, (row) => api.masReviewDownload(row.id)).then((failed) => {
+      if (failed.length === go.length) throw new Error(failed[0].error);
+      return failed;
+    });
+    const back = (ids: string[]) => setGone((current) => { const next = new Set(current); ids.forEach((id) => next.delete(id)); return next; });
+    void inBackground(work, {
+      loading: `Queuing ${go.length} release${go.length === 1 ? '' : 's'}…`,
+      success: (failed) => {
+        const queued = go.length - failed.length;
+        return `${queued} release${queued === 1 ? '' : 's'} queued for the German folder${failed.length ? ` · ${failed.length} could not be, still in the table` : ''}`;
+      },
+      error: `None of the ${go.length} could be queued`,
+    }).then(
+      (failed) => {
+        back(failed.map((one) => one.item.id));
+        failed.slice(0, 4).forEach((one) => toast.warning(`${one.item.title}: ${one.error}`));
+        void load();
+      },
+      () => { back(go.map((row) => row.id)); void load(); },
+    );
+  }
+
   async function lookNow() {
     setLooking(true);
     try {
@@ -191,6 +221,11 @@ export default function MasReview() {
   }, [review, kind, gone, query, sort]);
   // Hundreds of rows rendered at once took half a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
+  const picks = useRowPicks(useMemo(() => rows.map((row) => row.id), [rows]), [kind, query]);
+  const pickedRows = useMemo(() => rows.filter((row) => picks.picked.has(row.id)), [rows, picks.picked]);
+  const downloadable = pickedRows.filter((row) => row.status !== 'queued').length;
+  // One Link for all of them only when they are of one kind: films and shows are searched apart.
+  const oneKind = pickedRows.length > 0 && pickedRows.every((row) => row.kind === pickedRows[0].kind);
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIRECTION));
 
   return (
@@ -226,6 +261,14 @@ export default function MasReview() {
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
           <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
             <TableRow>
+              <TableHead className='w-8 pr-0'>
+                <QueueTick
+                  label='Select every release shown'
+                  checked={pickedRows.length > 0 && pickedRows.length === rows.length}
+                  indeterminate={pickedRows.length > 0 && pickedRows.length < rows.length}
+                  onChange={picks.all}
+                />
+              </TableHead>
               <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} />
               <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} />
@@ -243,6 +286,10 @@ export default function MasReview() {
               <ReviewRow
                 key={row.id}
                 row={row}
+                picked={picks.picked.has(row.id)}
+                onTick={(on) => picks.tick(row.id, on)}
+                onRowClick={(event) => picks.rowClick(row.id, event)}
+                onRowMouseDown={picks.rowMouseDown}
                 onDownload={download}
                 onRemove={(r) => remove([r.id])}
                 onLink={(r) => setLinking({ ids: [r.id], kind: r.kind, query: r.match ? r.name : r.guess?.title || r.name })}
@@ -251,6 +298,22 @@ export default function MasReview() {
           </TableBody>
         </Table>
       )}
+
+      <SelectionBar count={pickedRows.length} noun='release' onClear={picks.clear}>
+        <Button size='sm' disabled={downloadable === 0} onClick={() => { downloadMany(pickedRows); picks.clear(); }}>
+          <Download data-icon='inline-start' /> Download {downloadable}
+        </Button>
+        <Button size='sm' variant='secondary' disabled={!oneKind} title={oneKind ? undefined : 'Tick films or shows alone to link them'}
+          onClick={() => {
+            const first = pickedRows[0];
+            setLinking({ ids: pickedRows.map((row) => row.id), kind: first.kind, query: first.match ? first.name : first.guess?.title || first.name });
+          }}>
+          <Link2 data-icon='inline-start' /> Link
+        </Button>
+        <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
+          <X data-icon='inline-start' /> Remove
+        </Button>
+      </SelectionBar>
 
       <LinkDialog
         target={linking}
@@ -272,11 +335,19 @@ export default function MasReview() {
 /** One release: the title it is (or reads as), its name linked to the indexer, its facts, and what can be done. */
 function ReviewRow({
   row,
+  picked,
+  onTick,
+  onRowClick,
+  onRowMouseDown,
   onDownload,
   onRemove,
   onLink,
 }: {
   row: Row;
+  picked: boolean;
+  onTick: (on: boolean) => void;
+  onRowClick: (event: MouseEvent) => void;
+  onRowMouseDown: (event: MouseEvent) => void;
   onDownload: (release: Row) => void;
   onRemove: (release: Row) => void;
   onLink: (release: Row) => void;
@@ -285,7 +356,10 @@ function ReviewRow({
   const held = row.kind === 'show' && row.held?.german_episodes ? `${row.held.german_episodes} German episodes in the library` : null;
   const titleText = `${row.name}${row.year ? ` (${row.year})` : ''}`;
   return (
-    <TableRow className='data-row'>
+    <TableRow className='data-row' data-selected={picked ? '' : undefined} onClick={onRowClick} onMouseDown={onRowMouseDown}>
+      <TableCell className='w-8 py-1 pr-0'>
+        <QueueTick label={'Select ' + row.title} checked={picked} onChange={onTick} />
+      </TableCell>
       <TableCell className='w-10 py-1'>
         <AnimePoster url={row.match?.poster_url ?? null} title={row.name} className='w-8 rounded-sm' />
       </TableCell>
@@ -314,7 +388,7 @@ function ReviewRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className='max-w-[15rem] py-1.5 2xl:max-w-[22rem]'>
+      <TableCell className='max-w-[13rem] py-1.5 2xl:max-w-[22rem]'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (

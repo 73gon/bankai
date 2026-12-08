@@ -1,5 +1,5 @@
 import { usePolled } from '@/lib/polling';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X } from 'lucide-react';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { api, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
@@ -11,6 +11,9 @@ import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
+import { inBatches, useRowPicks } from '@/lib/row-picks';
+import { SelectionBar } from '@/components/selection-bar';
+import { QueueTick } from '@/components/queue/queue-page';
 import {
   Button, Empty, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTab,
@@ -103,6 +106,60 @@ export default function AnimeGerman() {
     }).then(() => load(), () => unhide(ids));
   }
 
+  // The ticked releases taken at once: a Replace each where it replaces, a download elsewhere -- no dialog. What
+  // the server will not do without a look (files with German would go, a file it cannot place) stays ticked
+  // in the table, its reason said, for the row's own Download.
+  function takeMany(chosen: Row[]) {
+    const takeable = chosen.filter((row) => row.anime && !row.anime.blacklisted && row.status !== 'queued');
+    // Two releases of the same episodes (1080p and 720p): the first in the table's order goes, the other waits.
+    const claimed = new Set<string>();
+    const go: Row[] = [];
+    let doubled = 0;
+    for (const row of takeable) {
+      const episodes = [...(row.replaces ?? []), ...(row.adds ?? [])].map(([anilist, episode]) => `${anilist}:${episode}`);
+      if (episodes.some((key) => claimed.has(key))) { doubled++; continue; }
+      episodes.forEach((key) => claimed.add(key));
+      go.push(row);
+    }
+    if (go.length === 0) {
+      toast.warning(doubled ? 'They all hold the same episodes as one another: take one by hand' : 'None of them can be downloaded (unmatched, blacklisted or queued)');
+      return;
+    }
+    const replacing = go.filter((row) => (row.replaces?.length ?? 0) > 0).length;
+    hide(go.map((row) => row.id));
+    const work = inBatches(go, async (row) => {
+      if ((row.replaces?.length ?? 0) > 0) {
+        const plan = await api.animeGermanPlan(row.id);
+        await api.animeReplaceMagnet(plan.paths, plan.magnet, false, plan.missing);
+        await api.animeGermanQueued(row.id).catch(() => undefined);
+      } else {
+        await api.animeGermanDownload(row.id);
+      }
+    }).then((failed) => {
+      if (failed.length === go.length) throw new Error(failed[0].error);
+      return failed;
+    });
+    void inBackground(work, {
+      loading: `Queuing ${go.length} release${go.length === 1 ? '' : 's'}${replacing ? ` (${replacing} as Replace)` : ''}…`,
+      success: (failed) => {
+        const queued = go.length - failed.length;
+        return [
+          `${queued} release${queued === 1 ? '' : 's'} queued`,
+          failed.length ? `${failed.length} need a look, still in the table` : null,
+          doubled ? `${doubled} skipped: the same episodes as another ticked release` : null,
+        ].filter(Boolean).join(' · ');
+      },
+      error: `None of the ${go.length} could be queued`,
+    }).then(
+      (failed) => {
+        unhide(failed.map((one) => one.item.id));
+        failed.slice(0, 4).forEach((one) => toast.warning(`${one.item.title}: ${one.error}`));
+        void load();
+      },
+      () => { unhide(go.map((row) => row.id)); void load(); },
+    );
+  }
+
   async function lookNow() {
     setLooking(true);
     try {
@@ -146,6 +203,10 @@ export default function AnimeGerman() {
   }, [review]);
   // Hundreds of rows rendered at once took a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
+  const picks = useRowPicks(useMemo(() => rows.map((row) => row.id), [rows]), [show, size, query]);
+  const pickedRows = useMemo(() => rows.filter((row) => picks.picked.has(row.id)), [rows, picks.picked]);
+  const takeable = pickedRows.filter((row) => row.anime && !row.anime.blacklisted && row.status !== 'queued');
+  const toReplace = takeable.filter((row) => (row.replaces?.length ?? 0) > 0).length;
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIRECTION));
 
   return (
@@ -185,6 +246,14 @@ export default function AnimeGerman() {
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
           <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
             <TableRow>
+              <TableHead className='w-8 pr-0'>
+                <QueueTick
+                  label='Select every release shown'
+                  checked={pickedRows.length > 0 && pickedRows.length === rows.length}
+                  indeterminate={pickedRows.length > 0 && pickedRows.length < rows.length}
+                  onChange={picks.all}
+                />
+              </TableHead>
               <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Anime' column='name' sort={sort} onSort={toggleSort} />
               <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} />
@@ -202,6 +271,10 @@ export default function AnimeGerman() {
               <ReleaseRow
                 key={row.id}
                 row={row}
+                picked={picks.picked.has(row.id)}
+                onTick={(on) => picks.tick(row.id, on)}
+                onRowClick={(event) => picks.rowClick(row.id, event)}
+                onRowMouseDown={picks.rowMouseDown}
                 // A blacklisted anime's downloads are refused: shown, tagged, not offered.
                 onDownload={row.anime?.blacklisted ? undefined : download}
                 onRemove={(r) => remove([r.id])}
@@ -211,6 +284,23 @@ export default function AnimeGerman() {
           </TableBody>
         </Table>
       )}
+
+      <SelectionBar count={pickedRows.length} noun='release' onClear={picks.clear}>
+        <Button size='sm' disabled={takeable.length === 0} onClick={() => takeMany(pickedRows)}
+          title='Queue every ticked release: a Replace where it replaces episodes without German, a download elsewhere'>
+          {toReplace === takeable.length && toReplace > 0 ? <Replace data-icon='inline-start' /> : <Download data-icon='inline-start' />}
+          {toReplace === 0 ? `Download ${takeable.length}` : toReplace === takeable.length ? `Replace ${toReplace}` : `Download ${takeable.length - toReplace} · Replace ${toReplace}`}
+        </Button>
+        <Button size='sm' variant='secondary' onClick={() => {
+          const first = pickedRows[0];
+          setLinking({ ids: pickedRows.map((row) => row.id), query: first.anime ? first.name : first.title });
+        }}>
+          <Link2 data-icon='inline-start' /> Link
+        </Button>
+        <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
+          <X data-icon='inline-start' /> Remove
+        </Button>
+      </SelectionBar>
 
       <MagnetReplaceDialog
         open={replacing !== null}
@@ -300,11 +390,19 @@ function effect(release: AnimeGermanRelease, owned: boolean): string | null {
 /** One release: the anime it is, its name linked to its page, its facts, and what can be done. */
 function ReleaseRow({
   row,
+  picked,
+  onTick,
+  onRowClick,
+  onRowMouseDown,
   onDownload,
   onRemove,
   onLink,
 }: {
   row: Row;
+  picked: boolean;
+  onTick: (on: boolean) => void;
+  onRowClick: (event: MouseEvent) => void;
+  onRowMouseDown: (event: MouseEvent) => void;
   onDownload?: (release: AnimeGermanRelease) => void;
   onRemove: (release: Row) => void;
   onLink: (release: Row) => void;
@@ -318,7 +416,10 @@ function ReleaseRow({
     row.source === 'animez' ? 'seeds after' : null,
   ].filter(Boolean).join(' · ');
   return (
-    <TableRow className='data-row'>
+    <TableRow className='data-row' data-selected={picked ? '' : undefined} onClick={onRowClick} onMouseDown={onRowMouseDown}>
+      <TableCell className='w-8 py-1 pr-0'>
+        <QueueTick label={'Select ' + row.title} checked={picked} onChange={onTick} />
+      </TableCell>
       <TableCell className='w-10 py-1'>
         <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-8 rounded-sm' />
       </TableCell>
@@ -340,7 +441,7 @@ function ReleaseRow({
           <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>
         )}
       </TableCell>
-      <TableCell className='max-w-[15rem] py-1.5 2xl:max-w-[22rem]'>
+      <TableCell className='max-w-[13rem] py-1.5 2xl:max-w-[22rem]'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (
