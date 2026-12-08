@@ -13,6 +13,7 @@ import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
 import { inBatches, useRowPicks } from '@/lib/row-picks';
 import { SelectionBar } from '@/components/selection-bar';
+import { GermanBatchDialog, type BatchPlan, type BatchRelease } from '@/components/GermanBatchDialog';
 import { QueueTick } from '@/components/queue/queue-page';
 import {
   Button, Empty, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
@@ -61,6 +62,8 @@ export default function AnimeGerman() {
   // Hidden at once on Download or Remove, before the server has answered.
   const [gone, setGone] = useState<Set<string>>(new Set());
   // A release being replaced: the Replace dialog shows what each of its files replaces, then queues it.
+  // The ticked releases being checked in one dialog before they are queued.
+  const [batch, setBatch] = useState<{ releases: Row[]; doubled: number } | null>(null);
   const [replacing, setReplacing] = useState<{ release: AnimeGermanRelease; magnet: string; paths: string[]; missing: MagnetMissingEpisode[] } | null>(null);
 
   const [review, , load] = usePolled<Review>(() => api.animeGerman(), 60_000);
@@ -106,9 +109,9 @@ export default function AnimeGerman() {
     }).then(() => load(), () => unhide(ids));
   }
 
-  // The ticked releases taken at once: a Replace each where it replaces, a download elsewhere -- no dialog. What
-  // the server will not do without a look (files with German would go, a file it cannot place) stays ticked
-  // in the table, its reason said, for the row's own Download.
+  // The ticked releases, checked in one dialog (GermanBatchDialog: each Replace's files asked of the swarm and
+  // matched), then queued at once -- a Replace each where it replaces, a download elsewhere. What the server
+  // still refuses (German audio would go) stays in the table, its reason said.
   function takeMany(chosen: Row[]) {
     const takeable = chosen.filter((row) => row.anime && !row.anime.blacklisted && row.status !== 'queued');
     // Two releases of the same episodes (1080p and 720p): the first in the table's order goes, the other waits.
@@ -125,38 +128,41 @@ export default function AnimeGerman() {
       toast.warning(doubled ? 'They all hold the same episodes as one another: take one by hand' : 'None of them can be downloaded (unmatched, blacklisted or queued)');
       return;
     }
-    const replacing = go.filter((row) => (row.replaces?.length ?? 0) > 0).length;
-    hide(go.map((row) => row.id));
-    const work = inBatches(go, async (row) => {
-      if ((row.replaces?.length ?? 0) > 0) {
-        const plan = await api.animeGermanPlan(row.id);
-        await api.animeReplaceMagnet(plan.paths, plan.magnet, false, plan.missing, undefined, true);
-        await api.animeGermanQueued(row.id).catch(() => undefined);
+    setBatch({ releases: go, doubled });
+  }
+
+  function queueChecked(chosen: { release: BatchRelease; plan?: BatchPlan }[]) {
+    setBatch(null);
+    picks.clear();
+    const ids = chosen.map((one) => one.release.id);
+    const replacing = chosen.filter((one) => (one.release.replaces?.length ?? 0) > 0).length;
+    hide(ids);
+    const work = inBatches(chosen, async ({ release, plan }) => {
+      if ((release.replaces?.length ?? 0) > 0) {
+        const use = plan ?? (await api.animeGermanPlan(release.id));
+        await api.animeReplaceMagnet(use.paths, use.magnet, false, use.missing, undefined, true);
+        await api.animeGermanQueued(release.id).catch(() => undefined);
       } else {
-        await api.animeGermanDownload(row.id);
+        await api.animeGermanDownload(release.id);
       }
     }).then((failed) => {
-      if (failed.length === go.length) throw new Error(failed[0].error);
+      if (failed.length === chosen.length) throw new Error(failed[0].error);
       return failed;
     });
     void inBackground(work, {
-      loading: `Queuing ${go.length} release${go.length === 1 ? '' : 's'}${replacing ? ` (${replacing} as Replace)` : ''}…`,
+      loading: `Queuing ${chosen.length} release${chosen.length === 1 ? '' : 's'}${replacing ? ` (${replacing} as Replace)` : ''}…`,
       success: (failed) => {
-        const queued = go.length - failed.length;
-        return [
-          `${queued} release${queued === 1 ? '' : 's'} queued`,
-          failed.length ? `${failed.length} need a look, still in the table` : null,
-          doubled ? `${doubled} skipped: the same episodes as another ticked release` : null,
-        ].filter(Boolean).join(' · ');
+        const queued = chosen.length - failed.length;
+        return `${queued} release${queued === 1 ? '' : 's'} queued${failed.length ? ` · ${failed.length} refused, still in the table` : ''}`;
       },
-      error: `None of the ${go.length} could be queued`,
+      error: `None of the ${chosen.length} could be queued`,
     }).then(
       (failed) => {
-        unhide(failed.map((one) => one.item.id));
-        failed.slice(0, 4).forEach((one) => toast.warning(`${one.item.title}: ${one.error}`));
+        unhide(failed.map((one) => one.item.release.id));
+        failed.slice(0, 4).forEach((one) => toast.warning(`${one.item.release.title}: ${one.error}`));
         void load();
       },
-      () => { unhide(go.map((row) => row.id)); void load(); },
+      () => { unhide(ids); void load(); },
     );
   }
 
@@ -301,6 +307,8 @@ export default function AnimeGerman() {
           <X data-icon='inline-start' /> Remove
         </Button>
       </SelectionBar>
+
+      <GermanBatchDialog releases={batch?.releases ?? null} doubled={batch?.doubled ?? 0} onClose={() => setBatch(null)} onQueue={queueChecked} />
 
       <MagnetReplaceDialog
         open={replacing !== null}
