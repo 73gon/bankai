@@ -703,7 +703,9 @@ def _episode_languages(paths: list[Path], listed: dict[Path, set[str]], inventor
     read = False
     for path in paths:
         entry = inventory.get(str(path))
-        if entry:
+        # An unreadable file says nothing of its tracks: unknown, not "no German" (Jujutsu Kaisen's season
+        # 3, its German dub on every episode, stood in the German dubs review as lacking it, Dec 2026).
+        if entry and not entry.get("unreadable"):
             read = True
             for track in entry.get("tracks") or []:
                 code = track_cleanup.language(track.get("lang"))

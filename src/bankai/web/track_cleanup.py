@@ -359,6 +359,7 @@ def _entry(scope: str, size: int, mtime: float, found: dict[str, Any] | None) ->
     }
     if found is None:
         entry["unreadable"] = True
+        entry["read_at"] = time.time()
     return entry
 
 
@@ -371,6 +372,9 @@ def _listed() -> dict[str, tuple[str, dict]]:
         for row in library_walk.files(roots(scope)):
             out.setdefault(row["path"], (scope, row))
     return out
+
+
+UNREADABLE_RETRY_SECONDS = 86400.0
 
 
 def read_tracks(*, limit: int = READ_BATCH) -> dict[str, int]:
@@ -389,6 +393,9 @@ def read_tracks(*, limit: int = READ_BATCH) -> dict[str, int]:
         # Audio read before its profile, channels and bitrate were kept (browser_audio: DTS-HD MA
         # is "dts" too, and an AAC's bitrate follows its source's).
         or any(track.get("kind") == "audio" and "channels" not in track for track in entry.get("tracks") or [])
+        # Unreadable once is mostly G: too busy to answer ffprobe in time: read again a day later.
+        # Eleven of Jujutsu Kaisen's season 3 stayed unreadable, so "without German" (Dec 2026).
+        or (entry.get("unreadable") and time.time() - float(entry.get("read_at") or 0) > UNREADABLE_RETRY_SECONDS)
     )
     read: dict[str, dict] = {}
     from bankai.web import stopping
