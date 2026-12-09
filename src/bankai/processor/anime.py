@@ -30,7 +30,7 @@ from bankai.processor.naming import render_movie_path
 from bankai.torrent import actions as torrent_actions
 from bankai.processor import bdmv
 from bankai.torrent.matcher import find_video_files, pick_movie_file
-from bankai.torrent.qbittorrent import QBittorrentClient, QBittorrentError, TorrentStatus
+from bankai.torrent.qbittorrent import QBittorrentClient, QBittorrentError, TorrentStatus, patiently
 from bankai.web import anime_files, anime_layout, anime_unsorted, review
 
 log = get_logger(__name__)
@@ -968,8 +968,8 @@ async def download_anime(
     existed_before = False
     try:
         # qBittorrent busy with the disk is waited out here as in the download that follows.
-        await qbit.patiently(qbit.login, "log in")
-        before = await qbit.patiently(lambda: qbit.list_torrents(category=None), "list")
+        await patiently(qbit, qbit.login, "log in")
+        before = await patiently(qbit, lambda: qbit.list_torrents(category=None), "list")
         before_hashes = {item.hash for item in before}
         existed_before = info_hash.casefold() in {item.hash.casefold() for item in before}
         save_path = Path(settings.qbittorrent.save_path) if settings.qbittorrent.save_path else None
@@ -977,7 +977,8 @@ async def download_anime(
 
         # A private tracker's link needs the user's token: fetched here, handed over as a file.
         private_file = await avistaz.fetch_torrent(torrent_url) if not magnet_uri and avistaz.site_of(torrent_url) else None
-        await qbit.patiently(
+        await patiently(
+            qbit,
             lambda: qbit.add(
                 magnet=magnet_uri or None,
                 torrent_url=None if magnet_uri or private_file else torrent_url,

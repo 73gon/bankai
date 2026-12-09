@@ -191,8 +191,10 @@ def _fetch_completed_anime_hashes() -> frozenset[str]:
             params={"category": settings.category, "filter": "completed"},
         )
     response.raise_for_status()
+    from bankai.torrent.qbittorrent import bankai_hash
+
     return frozenset(
-        str(row.get("hash", "")).casefold()
+        bankai_hash(row).casefold()
         for row in response.json()
         if row.get("hash") and float(row.get("progress", 0)) >= 1.0
     )

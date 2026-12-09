@@ -32,6 +32,33 @@ def login_succeeded(response: httpx.Response) -> bool:
     return response.status_code == 200 and response.text.strip() == "Ok."
 
 
+# A hybrid torrent (BitTorrent v1 + v2) is known to qBittorrent by its v2 hash cut to 40 characters once
+# its metadata is in, and to bankai by its v1 hash -- the btih of every magnet, Nyaa and nekobt row. Blue Box
+# (Nanju, Dec 2026) downloaded to the end while its job, not finding its v1 hash any more, called it
+# "disappeared" and failed, and the reconciler called it a torrent with no job. bankai sees a hybrid by its v1
+# hash everywhere (``TorrentStatus.hash``); this client turns it back into qBittorrent's id when it acts.
+_IDS: dict[str, str] = {}
+
+
+def qbit_id(info_hash: str) -> str:
+    """qBittorrent's id for a torrent bankai knows by ``info_hash`` (its v1 hash for a hybrid)."""
+    return _IDS.get(str(info_hash).casefold(), info_hash)
+
+
+def _ids(hashes: Any) -> str:
+    return "|".join(qbit_id(part) for part in (hashes.split("|") if isinstance(hashes, str) else hashes) if part)
+
+
+def bankai_hash(row: dict[str, Any]) -> str:
+    """The hash bankai knows a qBittorrent row by: its v1 hash when it has one, remembering its id."""
+    ident = str(row.get("hash") or "")
+    v1 = str(row.get("infohash_v1") or "")
+    if v1 and ident and v1.casefold() != ident.casefold():
+        _IDS[v1.casefold()] = ident
+        return v1
+    return ident
+
+
 @dataclass(frozen=True, slots=True)
 class TorrentStatus:
     hash: str
@@ -108,30 +135,7 @@ class QBittorrentClient:
             await self.login()
 
     async def patiently(self, call: Any, what: str = "qBittorrent") -> Any:
-        """``await call()``, waiting out a qBittorrent that does not answer, as ``wait_until_complete`` does.
-
-        A job's first steps (log in, list, add) gave up after one 30 s timeout while the download wait
-        that follows waits 12 h: Blue Box failed so on Dec 4 2026, qBittorrent busy for a minute with G:.
-        An add that timed out may have gone through; tried again, qBittorrent says it has it (409).
-        """
-        failures = 0
-        since: float | None = None
-        while True:
-            try:
-                return await call()
-            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
-                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code not in (401, 403, 500, 502, 503, 504):
-                    raise
-                failures += 1
-                since = since or time.monotonic()
-                if time.monotonic() - since > UNREACHABLE_GIVE_UP_SECONDS:
-                    raise QBittorrentError(
-                        f"qBittorrent did not answer for {round(UNREACHABLE_GIVE_UP_SECONDS / 3600)} h: {exc}"
-                    ) from exc
-                self._logged_in = False
-                if failures in (1, 10) or failures % 30 == 0:
-                    log.warning("%s: qBittorrent does not answer (%d tries, waiting): %r", what, failures, exc)
-                await asyncio.sleep(min(60.0, failures * 5.0))
+        return await patiently(self, call, what)
 
     # ---- add ---------------------------------------------------------------
 
@@ -210,14 +214,15 @@ class QBittorrentClient:
 
     async def get(self, torrent_hash: str) -> TorrentStatus | None:
         rows = await self.list_torrents()
+        wanted = str(torrent_hash).casefold()
         for s in rows:
-            if s.hash == torrent_hash:
+            if s.hash.casefold() == wanted or qbit_id(s.hash).casefold() == wanted:
                 return s
         return None
 
     async def files(self, torrent_hash: str) -> list[dict[str, Any]]:
         await self._ensure_login()
-        resp = await self._client.get("/api/v2/torrents/files", params={"hash": torrent_hash})
+        resp = await self._client.get("/api/v2/torrents/files", params={"hash": qbit_id(torrent_hash)})
         resp.raise_for_status()
         return list(resp.json())
 
@@ -226,7 +231,7 @@ class QBittorrentClient:
         await self._ensure_login()
         response = await self._client.post(
             "/api/v2/torrents/filePrio",
-            data={"hash": torrent_hash, "id": "|".join(str(index) for index in indexes), "priority": str(priority)},
+            data={"hash": qbit_id(torrent_hash), "id": "|".join(str(index) for index in indexes), "priority": str(priority)},
         )
         response.raise_for_status()
 
@@ -257,7 +262,7 @@ class QBittorrentClient:
                 return
         response = await self._client.post(
             "/api/v2/torrents/delete",
-            data={"hashes": "|".join(hashes), "deleteFiles": str(delete_files).lower()},
+            data={"hashes": _ids(hashes), "deleteFiles": str(delete_files).lower()},
         )
         response.raise_for_status()
 
@@ -265,9 +270,12 @@ class QBittorrentClient:
         """qBittorrent's rows for these torrents, as it gives them (``private``, ``ratio``,
         ``seeding_time``, ...)."""
         await self._ensure_login()
-        response = await self._client.get("/api/v2/torrents/info", params={"hashes": "|".join(hashes)})
+        response = await self._client.get("/api/v2/torrents/info", params={"hashes": _ids(hashes)})
         response.raise_for_status()
-        return list(response.json())
+        rows = list(response.json())
+        for row in rows:
+            row["hash"] = bankai_hash(row)
+        return rows
 
     async def set_category(self, hashes: list[str], category: str, *, save_path: str | None = None) -> None:
         """Move torrents into a category, made first if qBittorrent has none of that name."""
@@ -278,25 +286,25 @@ class QBittorrentClient:
         if made.status_code not in (200, 409):
             made.raise_for_status()
         response = await self._client.post(
-            "/api/v2/torrents/setCategory", data={"hashes": "|".join(hashes), "category": category}
+            "/api/v2/torrents/setCategory", data={"hashes": _ids(hashes), "category": category}
         )
         response.raise_for_status()
 
     async def pause(self, torrent_hash: str) -> None:
         await self._ensure_login()
-        response = await self._client.post("/api/v2/torrents/stop", data={"hashes": torrent_hash})
+        response = await self._client.post("/api/v2/torrents/stop", data={"hashes": qbit_id(torrent_hash)})
         if response.status_code == 404:  # qBittorrent < 5 uses the old verb.
             response = await self._client.post(
-                "/api/v2/torrents/pause", data={"hashes": torrent_hash}
+                "/api/v2/torrents/pause", data={"hashes": qbit_id(torrent_hash)}
             )
         response.raise_for_status()
 
     async def resume(self, torrent_hash: str) -> None:
         await self._ensure_login()
-        response = await self._client.post("/api/v2/torrents/start", data={"hashes": torrent_hash})
+        response = await self._client.post("/api/v2/torrents/start", data={"hashes": qbit_id(torrent_hash)})
         if response.status_code == 404:  # qBittorrent < 5 uses the old verb.
             response = await self._client.post(
-                "/api/v2/torrents/resume", data={"hashes": torrent_hash}
+                "/api/v2/torrents/resume", data={"hashes": qbit_id(torrent_hash)}
             )
         response.raise_for_status()
 
@@ -304,7 +312,7 @@ class QBittorrentClient:
         """Move a torrent ahead of the autonomous prefill backlog."""
         await self._ensure_login()
         response = await self._client.post(
-            "/api/v2/torrents/topPrio", data={"hashes": torrent_hash}
+            "/api/v2/torrents/topPrio", data={"hashes": qbit_id(torrent_hash)}
         )
         response.raise_for_status()
 
@@ -319,14 +327,14 @@ class QBittorrentClient:
         """Send torrents to the back of the download queue."""
         await self._ensure_login()
         response = await self._client.post(
-            "/api/v2/torrents/bottomPrio", data={"hashes": "|".join(hashes)}
+            "/api/v2/torrents/bottomPrio", data={"hashes": _ids(hashes)}
         )
         response.raise_for_status()
 
     async def recheck(self, torrent_hash: str) -> None:
         """Check the torrent's pieces on disk again (what clears an errored torrent, with a start)."""
         await self._ensure_login()
-        response = await self._client.post("/api/v2/torrents/recheck", data={"hashes": torrent_hash})
+        response = await self._client.post("/api/v2/torrents/recheck", data={"hashes": qbit_id(torrent_hash)})
         response.raise_for_status()
 
     async def force_start(self, torrent_hash: str, *, enabled: bool) -> None:
@@ -334,7 +342,7 @@ class QBittorrentClient:
         await self._ensure_login()
         response = await self._client.post(
             "/api/v2/torrents/setForceStart",
-            data={"hashes": torrent_hash, "value": str(enabled).lower()},
+            data={"hashes": qbit_id(torrent_hash), "value": str(enabled).lower()},
         )
         response.raise_for_status()
 
@@ -409,9 +417,37 @@ class QBittorrentClient:
             await asyncio.sleep(interval)
 
 
+async def patiently(client: Any, call: Any, what: str = "qBittorrent") -> Any:
+    """``await call()``, waiting out a qBittorrent that does not answer, as ``wait_until_complete`` does.
+
+    A job's first steps (log in, list, add) gave up after one 30 s timeout while the download wait
+    that follows waits 12 h: Blue Box failed so on Dec 4 2026, qBittorrent busy for a minute with G:.
+    An add that timed out may have gone through; tried again, qBittorrent says it has it (409).
+    """
+    failures = 0
+    since: float | None = None
+    while True:
+        try:
+            return await call()
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code not in (401, 403, 500, 502, 503, 504):
+                raise
+            failures += 1
+            since = since or time.monotonic()
+            if time.monotonic() - since > UNREACHABLE_GIVE_UP_SECONDS:
+                raise QBittorrentError(
+                    f"qBittorrent did not answer for {round(UNREACHABLE_GIVE_UP_SECONDS / 3600)} h: {exc}"
+                ) from exc
+            if hasattr(client, "_logged_in"):
+                client._logged_in = False
+            if failures in (1, 10) or failures % 30 == 0:
+                log.warning("%s: qBittorrent does not answer (%d tries, waiting): %r", what, failures, exc)
+            await asyncio.sleep(min(60.0, failures * 5.0))
+
+
 def _to_status(row: dict[str, Any]) -> TorrentStatus:
     return TorrentStatus(
-        hash=row["hash"],
+        hash=bankai_hash(row),
         name=row.get("name", ""),
         state=row.get("state", ""),
         progress=float(row.get("progress", 0.0)),

@@ -26,7 +26,7 @@ from bankai.logging import get_logger
 from bankai.processor.anime import _copy_with_sidecars, _download_root, _progress
 from bankai.torrent import actions as torrent_actions
 from bankai.torrent.matcher import find_video_files, is_sample, pick_movie_file
-from bankai.torrent.qbittorrent import QBittorrentClient, QBittorrentError
+from bankai.torrent.qbittorrent import QBittorrentClient, QBittorrentError, patiently
 from bankai.web import direct
 
 log = get_logger(__name__)
@@ -149,8 +149,8 @@ async def download_direct(
     log.info('BANKAI_STAGE step=1 total=2 key=torrent label="Download"')
     qbit = QBittorrentClient()
     try:
-        await qbit.patiently(qbit.login, "log in")
-        before = {row.hash for row in await qbit.patiently(lambda: qbit.list_torrents(category=None), "list")}
+        await patiently(qbit, qbit.login, "log in")
+        before = {row.hash for row in await patiently(qbit, lambda: qbit.list_torrents(category=None), "list")}
         held = next((h for h in before if info_hash and h.casefold() == info_hash.casefold()), None)
         if held:
             # Already in qBittorrent (a retry hands on the hash an earlier attempt downloaded):
@@ -169,7 +169,8 @@ async def download_direct(
                 magnet, torrent_file, found_hash = await _link(elsewhere, None)
             expected = (info_hash or found_hash or "").casefold() or None
             save_path = Path(settings.qbittorrent.save_path) if settings.qbittorrent.save_path else None
-            await qbit.patiently(
+            await patiently(
+                qbit,
                 lambda: qbit.add(
                     magnet=magnet,
                     torrent_file=None if magnet else torrent_file,
