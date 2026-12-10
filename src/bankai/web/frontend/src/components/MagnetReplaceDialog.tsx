@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Magnet } from 'lucide-react';
 import { StatusTag } from '@/components/status-tag';
-import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview, type MagnetTarget } from '@/lib/api';
+import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview, type MagnetTarget, type MatchEpisodes } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
 import { Button, Checkbox, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { TorrentLinkField } from '@/components/torrent-link-field';
+import { AnimePicker } from '@/components/anime-picker';
+import { catalogOf, loadCatalog, remap, seasonOfEntry, seasonTargets, useCatalogs } from '@/lib/match-catalog';
 
 /**
  * Replace ticked library files with a magnet link's torrent. ``onSubmit`` queues it and returns
@@ -159,7 +161,8 @@ function useMagnetPreview(magnet: string, paths: string[], scope: 'anime' | 'sho
   return result;
 }
 
-export type Pick = { on: boolean; target: string };
+/** A file's pick: taken or not, the episode ("AID:EP"); the anime and season it was put in by hand. */
+export type Pick = { on: boolean; target: string; show?: number; season?: number };
 
 /** "S02E14" in a file's name. */
 /** The automatic matches taken; the other videos preset to the episode their name says, not taken. */
@@ -332,14 +335,6 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
   );
 }
 
-/** The matching, adjustable: every video of the torrent, taken or not, and the episode it is -- preset to the
- *  automatic match, every episode of the ticked season to pick from (on disk or not). */
-/**
- * Which episode each of a torrent's files becomes: the one matching table of every Replace (the magnet
- * dialog, the German dubs' batch check). Two sides: the torrent's file, and the library's episode it is --
- * picked by title, the file it replaces named under the pick (or "new" when the library has none). A tick
- * takes the file or leaves it out.
- */
 /** The episode a torrent file's name says it is ("S01E42", else "E05"), shown before the name. */
 function episodeTag(name: string, episode?: unknown): string | null {
   const marked = /S\d{1,2}E\d{1,4}/i.exec(name);
@@ -349,12 +344,103 @@ function episodeTag(name: string, episode?: unknown): string | null {
 
 const NONE = '';
 
+const aidOf = (key: string | undefined): number | undefined => (key ? Number(key.split(':')[0]) || undefined : undefined);
+
+/** An episode by its key: from its anime's catalogue, else the release's own targets. */
+export function targetOf(key: string | undefined, fallback: MagnetTarget[] = []): MagnetTarget | undefined {
+  if (!key) return undefined;
+  return catalogOf(aidOf(key))?.targets.find((target) => target.key === key) ?? fallback.find((target) => target.key === key);
+}
+
+/** The release's own targets as a catalogue, until its anime's whole one is in. */
+function fallbackCatalog(targets: MagnetTarget[]): MatchEpisodes | undefined {
+  if (!targets.length) return undefined;
+  const seasons = [...new Set(targets.map((target) => target.season ?? Number(/S(\d+)/.exec(target.label)?.[1] ?? 1)))].sort((a, b) => a - b);
+  return {
+    anilist_id: targets[0].anilist_id,
+    name: '…',
+    in_library: true,
+    targets: targets.map((target) => ({
+      ...target,
+      season: target.season ?? Number(/S(\d+)/.exec(target.label)?.[1] ?? 1),
+      episode: target.episode ?? Number(/E(\d+)/.exec(target.label)?.[1] ?? 0),
+    })),
+    seasons: seasons.map((season) => ({ season, names: [] })),
+  };
+}
+
+/** Where a file's pick stands: its anime (an AniList id of it), that anime's catalogue, the season. */
+export function placeOf(pick: Pick | undefined, defaultShow: number | undefined, targets: MagnetTarget[]) {
+  const show = pick?.show ?? aidOf(pick?.target) ?? defaultShow;
+  const fallback = fallbackCatalog(targets);
+  const catalog = catalogOf(show) ?? (fallback && fallback.targets.some((target) => target.anilist_id === show) ? fallback : undefined);
+  const season = catalog?.targets.find((target) => target.key === pick?.target)?.season ?? pick?.season ?? catalog?.seasons[0]?.season;
+  return { show, catalog, season };
+}
+
+/** The anime and season for many files at once: each file then becomes the episode its name says in it. */
+export function BulkPlace({ show, season, onAnime, onSeason, label = 'All files' }: {
+  /** The anime every file is in now, if they agree. */
+  show?: number;
+  season?: number;
+  onAnime: (anilistId: number) => void;
+  onSeason: (season: number) => void;
+  label?: string;
+}) {
+  useCatalogs([show]);
+  const catalog = catalogOf(show);
+  return (
+    <div className='flex items-center gap-1.5'>
+      <span className='shrink-0 text-[0.7rem] text-muted-foreground'>{label}</span>
+      <AnimePicker
+        value={show && catalog ? { anilist_id: show, name: catalog.name } : null}
+        placeholder='Anime…'
+        label={label + ': anime'}
+        className='w-52'
+        onPick={onAnime}
+      />
+      <SeasonSelect catalog={catalog} season={season} onChange={onSeason} label={label + ': season'} />
+    </div>
+  );
+}
+
+function SeasonSelect({ catalog, season, onChange, label }: {
+  catalog: MatchEpisodes | undefined;
+  season: number | undefined;
+  onChange: (season: number) => void;
+  label: string;
+}) {
+  const items = useMemo(() => (catalog?.seasons ?? []).map((one) => ({
+    value: String(one.season),
+    label: 'S' + String(one.season).padStart(2, '0'),
+    names: one.names,
+  })), [catalog]);
+  return (
+    <Select items={items} value={season != null ? String(season) : null} onValueChange={(value) => { if (value) onChange(Number(value)); }} disabled={!catalog}>
+      <SelectTrigger size='sm' className='w-20 shrink-0' aria-label={label}>
+        <SelectValue placeholder='Season' />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              <span>{item.label}</span>
+              {item.names.length > 0 && <span className='ml-2 truncate text-[0.68rem] text-muted-foreground'>{item.names.join(' · ')}</span>}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
 /**
  * A release's files and the library episode each becomes: one row per file -- what its name says, then the
- * episode it is taken for, picked from the library's episodes by title. A "new" or "German" tag marks the
- * exceptions; everything else is plain. The full names are on hover.
+ * anime, season and episode it is taken as. The anime is typed (AniList, by title or id); a season or anime
+ * changed takes the episode the file's name says in it. A "new" or "German" tag marks the exceptions. With
+ * several files, a bar above sets the anime or season of all at once.
  */
-export function AdjustTable({ files, targets, picks, twice, onPick, bare = false }: {
+export function AdjustTable({ files, targets, picks, twice, onPick, bare = false, defaultShow }: {
   files: Array<{ path: string; name: string; size: number; episode?: unknown }>;
   targets: MagnetTarget[];
   picks: Record<string, Pick>;
@@ -362,37 +448,75 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
   onPick: (file: string, pick: Partial<Pick>) => void;
   /** Rows only, inside a list of its caller's (the German dubs batch). */
   bare?: boolean;
+  /** The anime a file with no pick is in. */
+  defaultShow?: number;
 }) {
-  const byKey = useMemo(() => new Map(targets.map((target) => [target.key, target])), [targets]);
-  const items = useMemo(() => [
-    { value: NONE, label: 'Not taken' },
-    ...targets.map((target) => ({ value: target.key, label: target.label + (target.title ? ' · ' + target.title : '') })),
-  ], [targets]);
+  const fallbackShow = defaultShow ?? targets[0]?.anilist_id;
+  const places = files.map((file) => placeOf(picks[file.path], fallbackShow, targets));
+  useCatalogs(places.map((place) => place.show));
   // In episode order, to be read down at a glance.
   const rows = useMemo(() => [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })), [files]);
   const taken = files.filter((file) => picks[file.path]?.on && picks[file.path]?.target);
-  const german = taken.filter((file) => byKey.get(picks[file.path].target)?.german).length;
+  const german = taken.filter((file) => targetOf(picks[file.path].target, targets)?.german).length;
+
+  const moveTo = (file: { path: string; name: string; episode?: unknown }, show: number, season?: number) => {
+    void loadCatalog(show).then((catalog) => {
+      const where = season ?? seasonOfEntry(catalog, show) ?? 1;
+      const key = remap(catalog, where, file);
+      onPick(file.path, { show, season: where, target: key, on: Boolean(key) });
+    }).catch(() => undefined);
+  };
+  const shows = new Set(places.map((place) => place.show));
+  const seasons = new Set(places.map((place) => place.season));
+  const commonShow = shows.size === 1 ? [...shows][0] : undefined;
+
   return (
     <>
+      {!bare && files.length > 1 && (
+        <BulkPlace
+          show={commonShow}
+          season={seasons.size === 1 ? [...seasons][0] : undefined}
+          onAnime={(aid) => files.forEach((file) => moveTo(file, aid))}
+          onSeason={(season) => { if (commonShow) files.forEach((file) => moveTo(file, commonShow, season)); }}
+        />
+      )}
       <div className={bare ? '' : 'min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'}>
         {rows.map((file) => {
           const pick = picks[file.path] ?? { on: false, target: '' };
-          const target = pick.on ? byKey.get(pick.target) : undefined;
+          const { show, catalog, season } = placeOf(pick, fallbackShow, targets);
+          const target = pick.on ? targetOf(pick.target, targets) : undefined;
           const clash = pick.on && twice.has(pick.target);
           const tag = episodeTag(file.name, file.episode);
+          const episodes = catalog && season != null ? seasonTargets(catalog, season) : [];
+          const items = [
+            { value: NONE, label: 'Not taken' },
+            ...episodes.map((one) => ({ value: one.key, label: 'E' + String(one.episode).padStart(2, '0') + (one.title ? ' · ' + one.title : '') })),
+          ];
+          // A pick outside the season listed (its catalogue still coming): kept in the list so it shows.
+          if (pick.on && pick.target && !items.some((item) => item.value === pick.target)) {
+            items.push({ value: pick.target, label: target ? target.label + (target.title ? ' · ' + target.title : '') : pick.target });
+          }
           return (
-            <div key={file.path} className={'flex items-center gap-2.5 px-2 py-1 text-xs ' + (bare ? '' : 'border-b border-border/40 last:border-0 ') + (pick.on ? '' : 'opacity-55')}>
-              <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) })} aria-label={'Take ' + file.name} />
-              <div className='flex min-w-0 flex-1 items-baseline gap-2' title={file.path}>
+            <div key={file.path} className={'flex items-center gap-2.5 px-2 py-1 text-xs ' + (bare ? '' : 'border-b border-border/40 last:border-0 ')}>
+              <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) && Boolean(pick.target) })} disabled={!pick.target} aria-label={'Take ' + file.name} />
+              <div className={'flex min-w-0 flex-1 items-baseline gap-2 ' + (pick.on ? '' : 'opacity-55')} title={file.path}>
                 {tag && <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
                 <span className='truncate font-mono text-muted-foreground'>{file.name}</span>
               </div>
               <span className='shrink-0 text-muted-foreground'>→</span>
-              <div className='flex w-[min(45%,24rem)] shrink-0 items-center gap-1.5'>
+              <div className='flex w-[min(58%,40rem)] shrink-0 items-center gap-1.5'>
+                <AnimePicker
+                  value={show && catalog ? { anilist_id: show, name: catalog.name } : null}
+                  placeholder='Anime…'
+                  label={'Anime of ' + file.name}
+                  className='w-[38%] min-w-0 shrink-0'
+                  onPick={(aid) => moveTo(file, aid)}
+                />
+                <SeasonSelect catalog={catalog} season={season} onChange={(next) => { if (show) moveTo(file, show, next); }} label={'Season of ' + file.name} />
                 <Select
                   items={items}
                   value={pick.on ? pick.target : NONE}
-                  onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value) })}
+                  onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value), show, season })}
                 >
                   <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target?.file ?? ''}>
                     <SelectValue className='truncate' />
@@ -400,7 +524,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
                   <SelectContent>
                     <SelectGroup>
                       {items.map((item) => {
-                        const option = byKey.get(item.value);
+                        const option = item.value ? targetOf(item.value, targets) : undefined;
                         return (
                           <SelectItem key={item.value || 'none'} value={item.value}>
                             <span className='truncate'>{item.label}</span>
@@ -420,7 +544,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
         })}
       </div>
       {(twice.size > 0 || german > 0 || taken.length < files.length) && (
-        <p className='text-[0.7rem] text-muted-foreground'>
+        <p className={'text-[0.7rem] text-muted-foreground ' + (bare ? 'px-2' : '')}>
           {taken.length} of {files.length} taken
           {german > 0 && <span className='text-warning'> · {german} with German audio replaced</span>}
           {twice.size > 0 && <span className='text-destructive'> · an episode is picked twice</span>}

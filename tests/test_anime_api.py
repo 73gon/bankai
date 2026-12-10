@@ -547,3 +547,20 @@ def test_anime_review_and_blacklist_actions(client, monkeypatch):
         == 2
     )
     assert client.post("/api/anime/blacklist/remove", json={"key": "show"}).json()["requested"] == 2
+
+
+def test_match_episodes_of_an_anime_not_in_the_library_are_its_entry_s(client: TestClient, monkeypatch) -> None:
+    """The matching's anime picker: an anime the library has none of offers its AniList entry's episodes as
+    season 1; one AniList has not is a 404."""
+    from bankai.metadata import anilist
+
+    async def anime(aid: int):
+        return anilist.Anime(id=aid, name="Tokyo Ghoul", romaji="Tokyo Ghoul", english=None, titles=(), episodes=12) if aid == 20605 else None
+
+    monkeypatch.setattr(anilist, "anime", anime)
+    found = client.get("/api/anime/match-episodes?anilist_id=20605").json()
+    assert found["name"] == "Tokyo Ghoul" and found["in_library"] is False
+    assert [target["label"] for target in found["targets"]][:2] == ["S01E01", "S01E02"]
+    assert len(found["targets"]) == 12 and found["targets"][0]["key"] == "20605:1"
+    assert found["seasons"] == [{"season": 1, "names": ["Tokyo Ghoul"]}]
+    assert client.get("/api/anime/match-episodes?anilist_id=1").status_code == 404

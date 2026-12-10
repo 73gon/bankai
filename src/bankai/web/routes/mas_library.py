@@ -113,6 +113,80 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
 
     _show_details: dict[str, tuple[float, dict]] = {}
 
+    async def _library_show(aids: set[int]) -> dict | None:
+        """The Library page's show holding any of these AniList entries. The last listing built is enough to
+        find it: any POST marks the snapshot stale, and waiting for its rebuild cost seconds a release."""
+        listing = snaps["anime_library"].value or (await snaps["anime_library"].get()).value or {}
+        return next((show for show in listing.get("shows") or [] if aids & set(show.get("anilist_ids") or [])), None)
+
+    async def _show_episodes(key: str) -> list[dict]:
+        """A show's episodes, on disk or not -- kept a minute: built anew for each release, a batch check of a
+        dozen took 12-29 s a release (Dec 2026)."""
+        kept = _show_details.get(key)
+        if kept is not None and time.monotonic() - kept[0] < 60:
+            detail = kept[1]
+        else:
+            detail = await _anime_library_payload(show=key)
+            _show_details[key] = (time.monotonic(), detail)
+        return [row for show in detail.get("shows") or [] for row in show.get("episodes") or []]
+
+    def _targetable(row: dict) -> bool:
+        return bool(
+            row.get("anilist_id") and row.get("anilist_episode") and row.get("season_number") is not None
+            and row.get("episode") is not None and not row.get("tba")
+        )
+
+    def _target(row: dict) -> dict:
+        """An episode a torrent file can be picked for."""
+        return {
+            "key": f"{row['anilist_id']}:{row['anilist_episode']}",
+            "anilist_id": row["anilist_id"],
+            "anilist_episode": row["anilist_episode"],
+            "season": int(row["season_number"]),
+            "episode": int(row["episode"]),
+            "label": f"S{int(row['season_number']):02d}E{int(row['episode']):02d}",
+            "title": row.get("episode_title"),
+            "file": Path(row["path"]).name if row.get("path") and not row.get("missing") else None,
+            "german": bool(row.get("german_dub")),
+        }
+
+    @app.get("/api/anime/match-episodes")
+    async def anime_match_episodes(anilist_id: int = Query(..., gt=0)) -> dict:
+        """Every episode a torrent file can be matched to in the anime an AniList entry belongs to: the
+        library's show holding it, all its seasons (on disk or not) -- else, an anime not in the library, the
+        entry's own episodes as season 1. What the matching's anime / season / episode pickers offer."""
+        from bankai.metadata import anilist
+
+        show = await _library_show({anilist_id})
+        if show is not None:
+            targets = [_target(row) for row in await _show_episodes(show["key"]) if _targetable(row)]
+            titles = {int(entry["anilist_id"]): entry.get("title") for entry in show.get("collection_entries") or [] if entry.get("anilist_id")}
+            seasons: dict[int, list[str]] = {}
+            for target in targets:
+                names = seasons.setdefault(target["season"], [])
+                title = titles.get(int(target["anilist_id"]))
+                if title and title not in names:
+                    names.append(title)
+            return {
+                "anilist_id": anilist_id, "name": show.get("title") or show["key"], "in_library": True, "targets": targets,
+                "seasons": [{"season": number, "names": names} for number, names in sorted(seasons.items())],
+            }
+        entry = await anilist.anime(anilist_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="AniList has no such anime")
+        count = entry.episodes or 1
+        targets = [
+            {
+                "key": f"{anilist_id}:{number}", "anilist_id": anilist_id, "anilist_episode": number,
+                "season": 1, "episode": number, "label": f"S01E{number:02d}", "title": None, "file": None, "german": False,
+            }
+            for number in range(1, count + 1)
+        ]
+        return {
+            "anilist_id": anilist_id, "name": entry.name, "in_library": False, "targets": targets,
+            "seasons": [{"season": 1, "names": [entry.name]}],
+        }
+
     async def _anime_targets(paths: list[str], missing: list[dict], files: list[dict]) -> dict:
         """What the Replace dialog lets a torrent file be picked for: every episode of the ticked
         episodes' seasons (on disk or not), and each file's automatic pick among them (``target``)."""
@@ -122,38 +196,14 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         aids |= {int(row["anilist_id"]) for row in missing if str(row.get("anilist_id") or "").isdigit()}
         if not aids:
             return {}
-        # The Library page's kept listing, and a show's episodes kept a minute: built anew for each release, a
-        # batch check of a dozen took 12-29 s a release (Dec 2026).
-        # The last listing built is enough to find the show: any POST marks the snapshot stale, and waiting
-        # for its rebuild cost seconds a release.
-        listing = snaps["anime_library"].value or (await snaps["anime_library"].get()).value or {}
-        key = next((show["key"] for show in listing.get("shows") or [] if aids & set(show.get("anilist_ids") or [])), None)
-        if key is None:
+        show = await _library_show(aids)
+        if show is None:
             return {}
-        kept = _show_details.get(key)
-        if kept is not None and time.monotonic() - kept[0] < 60:
-            detail = kept[1]
-        else:
-            detail = await _anime_library_payload(show=key)
-            _show_details[key] = (time.monotonic(), detail)
-        episodes = [row for show in detail.get("shows") or [] for row in show.get("episodes") or []]
+        episodes = await _show_episodes(show["key"])
         ticked_names = {Path(raw).name for raw in paths}
         seasons = {row.get("season_number") for row in episodes if row.get("path") and Path(row["path"]).name in ticked_names}
         seasons |= {int(row["season_number"]) for row in missing if str(row.get("season_number") or "").isdigit()}
-        targets = [
-            {
-                "key": f"{row['anilist_id']}:{row['anilist_episode']}",
-                "anilist_id": row["anilist_id"],
-                "anilist_episode": row["anilist_episode"],
-                "label": f"S{int(row['season_number']):02d}E{int(row['episode']):02d}",
-                "title": row.get("episode_title"),
-                "file": Path(row["path"]).name if row.get("path") and not row.get("missing") else None,
-                "german": bool(row.get("german_dub")),
-            }
-            for row in episodes
-            if row.get("season_number") in seasons and row.get("anilist_id") and row.get("anilist_episode")
-            and row.get("season_number") is not None and row.get("episode") is not None and not row.get("tba")
-        ]
+        targets = [_target(row) for row in episodes if row.get("season_number") in seasons and _targetable(row)]
         by_file = {target["file"]: target["key"] for target in targets if target["file"]}
         by_label = {target["label"]: target["key"] for target in targets}
         for row in files:

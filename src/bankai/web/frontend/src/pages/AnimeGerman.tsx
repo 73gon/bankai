@@ -143,6 +143,11 @@ export default function AnimeGerman() {
         // Adjusted in the check: those files, each as the episode picked for it.
         await api.animeReplaceMagnet(use.paths, use.magnet, false, use.missing, assignments, true);
         await api.animeGermanQueued(release.id).catch(() => undefined);
+      } else if (assignments?.length) {
+        // A download matched by hand (another anime, season or episode): those files as those episodes.
+        const use = plan ?? (await api.animeGermanPlan(release.id));
+        await api.animeReplaceMagnet([], use.magnet, false, [], assignments, true);
+        await api.animeGermanQueued(release.id).catch(() => undefined);
       } else {
         await api.animeGermanDownload(release.id);
       }

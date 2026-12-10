@@ -1599,12 +1599,26 @@ export interface MagnetTarget {
   key: string;
   anilist_id: number;
   anilist_episode: number;
+  /** The library's season and episode numbers ("S02E14" in ``label``). */
+  season?: number;
+  episode?: number;
   /** "S02E14", as the library numbers it. */
   label: string;
   title: string | null;
   /** Its library file's name; null when not on disk. */
   file: string | null;
   german: boolean;
+}
+
+/** Every episode of the anime an AniList entry belongs to, that a torrent file can be matched to. */
+export interface MatchEpisodes {
+  anilist_id: number;
+  /** The library show's name, else the entry's. */
+  name: string;
+  in_library: boolean;
+  targets: MagnetTarget[];
+  /** Each season and the AniList entries it is made of. */
+  seasons: { season: number; names: string[] }[];
 }
 
 /** A torrent file picked for an episode in the Replace dialog. */
@@ -2639,6 +2653,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ from_id: fromId, to_id: toId }),
     }),
   /** AniList entries by title; also takes an anilist.co link or a numeric id. */
+  animeMatchEpisodes: (anilistId: number) => request<MatchEpisodes>('/api/anime/match-episodes?anilist_id=' + anilistId),
   anilistSearch: (q: string) =>
     request<{ items: AniListAnime[] }>('/api/anime/anilist/search?q=' + encodeURIComponent(q)),
   /** A collection's entries and the ones related to them. */
