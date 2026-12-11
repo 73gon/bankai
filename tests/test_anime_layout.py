@@ -689,8 +689,8 @@ def test_tmdb_fills_the_backdrop_thumb_logo_and_specials_poster(titan, roots, mo
 
     show = roots.anime / AOT
     found = {picture.path.relative_to(show).as_posix(): picture.url for picture in pictures}
-    # AniList's own poster stays the poster; TMDB fills what AniList has none of.
-    assert found["poster.jpg"] == "https://img/aot.jpg"
+    # The poster has the title on it: TMDB's English one over AniList's cover (art alone).
+    assert found["poster.jpg"] == tmdb.url("/poster.jpg")
     assert found["fanart.jpg"] == tmdb.url("/clean.jpg")  # textless, under Jellyfin's own title
     assert found["landscape.jpg"] == tmdb.url("/titled.jpg")  # a thumb carries the title, in English
     assert found["logo.png"] == tmdb.url("/logo.png")  # English, and never the SVG one
@@ -703,6 +703,25 @@ def test_tmdb_fills_the_backdrop_thumb_logo_and_specials_poster(titan, roots, mo
     assert {p.path.name: p.url for p in pictures if p.path.parent == show}["poster.jpg"] == "https://example.org/mine.jpg"
     anime_artwork.choose(1, "poster", None)
     assert anime_artwork.load() == {}
+
+
+def test_a_poster_without_title_text_on_tmdb_leaves_anilist_s_cover(monkeypatch) -> None:
+    """Only a poster TMDB tags with English is taken for its text; a textless or Japanese one is not, and a
+    season never gets a TMDB poster an earlier season already shows."""
+    from bankai.web import anime_artwork
+
+    def tmdb(url: str, lang: str | None) -> dict:
+        return {"url": url, "source": "tmdb", "lang": lang}
+
+    cover = {"url": "https://img/cover.jpg", "source": "anilist", "lang": None}
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-none", None), tmdb("t-ja", "ja")], True) == "https://img/cover.jpg"
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-en", "en")], True) == "t-en"
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-en", "en")], False) == "https://img/cover.jpg"
+    monkeypatch.setattr(anime_artwork, "load", lambda: {})
+    season3 = {"url": "https://img/s3.jpg", "source": "anilist", "lang": None}
+    season4 = {"url": "https://img/s4.jpg", "source": "anilist", "lang": None}
+    picked = anime_artwork._choices(1, {"season:3": [season3, tmdb("t-s3", "en")], "season:4": [season4, tmdb("t-s3", "en")]}, True)
+    assert picked == {"season:3": "t-s3", "season:4": "https://img/s4.jpg"}
 
 
 def test_without_tmdb_its_artwork_is_neither_offered_nor_used(titan, roots, monkeypatch) -> None:

@@ -12,7 +12,8 @@ the local image Jellyfin reads:
     banner     banner.jpg       wide banner
     season:N   Season NN/poster.jpg
 
-A slot chosen by hand (any picture's URL, offered from both sources in the
+Posters go to TMDB's with the title in English first (its language tag says the text's), AniList's cover -- art
+without the title -- when TMDB has none. A slot chosen by hand (any picture's URL, offered from both sources in the
 show's Artwork dialog) is kept in ``anime_artwork.json`` by collection id and
 wins over the automatic choice; "Automatic" forgets it.
 """
@@ -201,13 +202,18 @@ def candidates(row: collections.Collection, plan: collections.Plan) -> dict[str,
     return out
 
 
-def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool) -> str | None:
-    """The automatic choice of a slot, from its candidates."""
+def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool, taken: frozenset[str] = frozenset()) -> str | None:
+    """The automatic choice of a slot, from its candidates. ``taken``: posters an earlier season already shows
+    (two parts of one cour are one TMDB season), not given to this one."""
     usable = [item for item in items if tmdb_on or item["source"] != "tmdb"]
     from_tmdb = [item for item in usable if item["source"] == "tmdb"]
     from_anilist = [item for item in usable if item["source"] == "anilist"]
-    if slot in ("poster", "banner") or (slot.startswith("season:") and slot != season_slot(0)):
-        # AniList's own picture, as it always was: the title entry's, the season's first entry's.
+    if slot == "poster" or (slot.startswith("season:") and slot != season_slot(0)):
+        # A poster with the title on it: TMDB's in English (its language tag says the text's), else AniList's
+        # cover -- art without the title -- of the title entry or the season's first entry.
+        texted = [item for item in from_tmdb if item.get("lang") == "en" and item["url"] not in taken]
+        pick = texted[:1] or from_anilist[:1] or from_tmdb[:1]
+    elif slot == "banner":
         pick = from_anilist[:1] or from_tmdb[:1]
     elif slot == season_slot(0):
         # Specials are no one entry: TMDB's specials season, else the first side story's cover.
@@ -220,16 +226,24 @@ def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool) -> str | N
     return pick[0]["url"] if pick else None
 
 
+def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool) -> dict[str, str | None]:
+    """Each slot's picture: chosen by hand, else automatic -- seasons in order, none getting a TMDB poster an
+    earlier season already has."""
+    chosen = load().get(str(cid)) or {}
+    out: dict[str, str | None] = {}
+    seasons: set[str] = set()
+    order = sorted(slots, key=lambda slot: (slot.startswith("season:"), int(slot.split(":", 1)[1]) if slot.startswith("season:") else 0))
+    for slot in order:
+        url = chosen.get(slot) or _automatic(slot, slots[slot], tmdb_on, frozenset(seasons))
+        if slot.startswith("season:") and url:
+            seasons.add(url)
+        out[slot] = url
+    return {slot: out[slot] for slot in slots}
+
+
 def resolved(cid: int, row: collections.Collection, plan: collections.Plan) -> dict[str, str]:
     """Each slot's picture: chosen by hand, else automatic. A slot with neither is left out."""
-    chosen = load().get(str(cid)) or {}
-    tmdb_on = _tmdb_on()
-    out: dict[str, str] = {}
-    for slot, items in candidates(row, plan).items():
-        url = chosen.get(slot) or _automatic(slot, items, tmdb_on)
-        if url:
-            out[slot] = url
-    return out
+    return {slot: url for slot, url in _choices(cid, candidates(row, plan), _tmdb_on()).items() if url}
 
 
 def panel(cid: int, row: collections.Collection, plan: collections.Plan) -> list[dict[str, Any]]:
@@ -237,13 +251,15 @@ def panel(cid: int, row: collections.Collection, plan: collections.Plan) -> list
     chosen = load().get(str(cid)) or {}
     tmdb_on = _tmdb_on()
     slots = []
-    for slot, items in candidates(row, plan).items():
+    found = candidates(row, plan)
+    picked = _choices(cid, found, tmdb_on)
+    for slot, items in found.items():
         if slot.startswith("season:"):
             number = int(slot.split(":", 1)[1])
             label = "Specials poster" if number == 0 else f"Season {number} poster"
         else:
             label = SHOW_SLOTS[slot][0]
-        url = chosen.get(slot) or _automatic(slot, items, tmdb_on)
+        url = picked[slot]
         slots.append(
             {
                 "slot": slot,
