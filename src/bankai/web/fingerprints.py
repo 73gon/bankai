@@ -1,9 +1,11 @@
 """What each library file is by its content, not its path: a fingerprint per file.
 
 A fingerprint is the picture's length and eight small pictures of it (16x9, grey, one bit a pixel against their
-mean) at the keyframes before 1/9 ... 8/9 of its length -- one ffmpeg run, a few seconds a file. A remux (Tracks,
-browser audio) leaves it as it was; a fresh encode of the same picture comes out near it, the keyframes falling on
-the same scene cuts; another episode or film is far from it.
+mean) at the keyframes before 1/9 ... 8/9 of its length -- one ffmpeg run, a few seconds a file. A copy or a
+remux (Tracks, browser audio) keeps it; a fresh encode of the same picture does not: its keyframes fall elsewhere
+(measured Dec 2026: an episode re-encoded differed in 7 of 8 pictures), and taking the exact frame instead of the
+keyframe costs 2-5 s a picture on G:. So a duplicate here is the same encode twice, not the same episode in two
+encodes (that is the episode check's work, ``anime_verify``).
 
 What it is for:
 
