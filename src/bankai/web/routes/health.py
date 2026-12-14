@@ -6,6 +6,7 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 """
 
 
+import asyncio
 from typing import Any
 
 
@@ -36,5 +37,38 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         from bankai.web import prowlarr_health as health_mod
 
         return await health_mod.report(fresh=fresh)
+
+    @app.get("/api/library/fingerprints")
+    async def library_fingerprints() -> dict:
+        """The same picture held twice or more in the libraries, files found moved, and how far the sweep is."""
+        from bankai.web import fingerprints
+
+        def gather() -> dict:
+            data = fingerprints.load()
+            return {
+                "duplicates": fingerprints.duplicates(),
+                "moved": fingerprints.moved(),
+                "known": sum(1 for row in data["files"].values() if row.get("frames")),
+                "unreadable": sum(1 for row in data["files"].values() if row.get("failed")),
+            }
+
+        return await asyncio.to_thread(gather)
+
+    @app.get("/api/library/doctor")
+    async def library_doctor() -> dict:
+        """Every known problem of the libraries, per show or film, worst first (web.library_doctor)."""
+        from bankai.web import fingerprints, library_doctor, track_cleanup
+
+        snaps = ctx["snaps"]
+        anime, mas = await asyncio.gather(snaps["anime_library"].get(), snaps["mas_library"].get())
+
+        def build() -> dict:
+            roots = {scope: track_cleanup.roots(scope) for scope in ("anime", "shows", "movies")}
+            return library_doctor.report(
+                (anime.value or {}).get("shows") or [], mas.value or {}, track_cleanup.load_inventory(),
+                fingerprints.duplicates(), roots,
+            )
+
+        return await asyncio.to_thread(build)
 
     return {}

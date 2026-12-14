@@ -589,6 +589,8 @@ _PRIVATE_SEEDING_SECONDS = 30 * 60.0
 _UPLOADERS_SECONDS = 15 * 60.0
 # German-dubbed films and shows without German subtitles (web.mas_subs): a few fitted each hour.
 _MAS_SUBS_SECONDS = 3600.0
+# Library files without a fingerprint of their content (web.fingerprints): a slice each turn, in a thread.
+_FINGERPRINTS_SECONDS = 5 * 60.0
 # Files waiting for review with their audio not read once yet (web.review_audio): queued.
 _REVIEW_AUDIO_SECONDS = 10 * 60.0
 _PASS_LABELS: dict[str, tuple[str, float]] = {
@@ -617,6 +619,7 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "review_audio": ("Read large files' audio for review", _REVIEW_AUDIO_SECONDS),
     "uploaders": ("Read followed uploaders' releases for German audio", _UPLOADERS_SECONDS),
     "mas_subs": ("Add German subtitles to German-dubbed films and shows", _MAS_SUBS_SECONDS),
+    "fingerprints": ("Fingerprint library files by their picture", _FINGERPRINTS_SECONDS),
 }
 _PASSES: dict[str, dict] = {}
 
@@ -868,6 +871,12 @@ def _pass_summary(name: str, result: object) -> str | None:
         )
     if name == "uploaders":
         return f"{_plural(number('read'), 'upload')} read, {number('german')} with German audio"
+    if name == "fingerprints":
+        moved = f", {_plural(number('moved'), 'file')} found moved" if number("moved") else ""
+        failed = f", {number('failed')} unreadable" if number("failed") else ""
+        if not number("remaining") and not number("taken"):
+            return f"Every library file fingerprinted ({number('known')})"
+        return f"{_plural(number('taken'), 'file')} fingerprinted{failed}{moved}, {number('remaining')} to go"
     if name == "mas_subs":
         if not number("waiting"):
             return f"Every German-dubbed file has German subtitles or none to be found ({number('wanted')} without)"
@@ -1158,6 +1167,13 @@ async def _uploaders() -> None:
     _pass_result("uploaders", await uploaders.run())
 
 
+async def _fingerprints() -> None:
+    from bankai.web import fingerprints
+
+    with _pass_running("fingerprints"):
+        _pass_result("fingerprints", await asyncio.to_thread(fingerprints.sweep))
+
+
 async def _mas_subs() -> None:
     from bankai.web import mas_subs
 
@@ -1281,6 +1297,9 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     next_mas_subs = time.monotonic() + 600.0
     mas_subs_task: asyncio.Future | None = None
     _pass_due("mas_subs", next_mas_subs)
+    next_fingerprints = time.monotonic() + 420.0
+    fingerprints_task: asyncio.Future | None = None
+    _pass_due("fingerprints", next_fingerprints)
     next_review_audio = time.monotonic() + 90.0
     _pass_due("review_audio", next_review_audio)
     next_private_seeding = time.monotonic() + 120.0
@@ -1393,6 +1412,14 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                 log.warning("German subtitle pass failed: %r", mas_subs_task.exception())
             mas_subs_task = asyncio.ensure_future(_mas_subs())
             _pass_task("mas_subs", mas_subs_task)
+        # Off to the side: a slice of library files fingerprinted (ffmpeg, a few seconds each, in a thread).
+        if _due("fingerprints", next_fingerprints) and (fingerprints_task is None or fingerprints_task.done()):
+            if fingerprints_task is not None and fingerprints_task.exception() is not None:
+                log.warning("fingerprint pass failed: %r", fingerprints_task.exception())
+            fingerprints_task = asyncio.ensure_future(_fingerprints())
+            _pass_task("fingerprints", fingerprints_task)
+            next_fingerprints = time.monotonic() + interval("fingerprints")
+            _pass_due("fingerprints", next_fingerprints)
         # Large files waiting for review: their audio read once (a thread of review_audio's own).
         if _due("review_audio", next_review_audio):
             next_review_audio = time.monotonic() + interval("review_audio")

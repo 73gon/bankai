@@ -1,6 +1,6 @@
 import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet } from 'lucide-react';
+import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet, Stethoscope } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@zonsh/ui';
 import { api, pagePaths, recall, type UpdateStatus, type VpnStatus } from '@/lib/api';
@@ -28,6 +28,7 @@ const QBittorrent = lazy(() => import('@/pages/QBittorrent'));
 const Tracks = lazy(() => import('@/pages/Tracks'));
 const Encode = lazy(() => import('@/pages/Encode'));
 const Genres = lazy(() => import('@/pages/Genres'));
+const Doctor = lazy(() => import('@/pages/Doctor'));
 const MangaLibrary = lazy(() => import('@/pages/MangaLibrary'));
 const MangaReview = lazy(() => import('@/pages/MangaReview'));
 const MasReview = lazy(() => import('@/pages/MasReview'));
@@ -71,6 +72,7 @@ const MANGA_NAV = [
 const SYSTEM_NAV = [
   { to: '/qbittorrent', label: 'qBittorrent', icon: Download, count: 'qbittorrent' },
   { to: '/library', label: 'Library', icon: HardDrive },
+  { to: '/doctor', label: 'Doctor', icon: Stethoscope },
   { to: '/tracks', label: 'Tracks', icon: Languages },
   { to: '/encode', label: 'Encode', icon: Shrink },
   { to: '/genres', label: 'Genres', icon: Tags },
@@ -362,6 +364,7 @@ const PAGES: Record<string, ReactNode> = {
   '/tracks': <Tracks />,
   '/encode': <Encode />,
   '/genres': <Genres />,
+  '/doctor': <Doctor />,
   '/library': <Server />,
   '/settings': <Settings scope='global' />,
 };

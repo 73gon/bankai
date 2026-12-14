@@ -190,3 +190,20 @@ def test_bluray_and_web_releases_are_tried_before_dvd_ones(monkeypatch):
             return await mas_subs.search_opensubtitles(http, "50083")
 
     assert [c["id"] for c in asyncio.run(go())] == ["2", "1", "3"]
+
+
+def test_a_subtitle_downloaded_once_is_not_downloaded_again():
+    candidate = {"source": "opensubtitles", "id": "77", "link": "https://dl.example/77.gz", "encoding": None}
+    calls: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url)
+        import gzip
+        return httpx.Response(200, content=gzip.compress(b"1\n00:00:01,000 --> 00:00:02,000\nHallo\n"))
+
+    async def twice():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return [await mas_subs.download(http, candidate) for _ in range(2)]
+
+    first, second = asyncio.run(twice())
+    assert first == second and len(calls) == 1

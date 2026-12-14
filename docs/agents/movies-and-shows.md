@@ -112,10 +112,11 @@ German-dubbed anime file has German subtitles already (Dec 2026, 2,123 files).
   refusal (401/403/429, a web page) none for 12 h. BluRay/WEB releases are tried before DVD/TV ones.
 - **Nothing unfitted is written**: the German track's silences are read with ffmpeg (`silencedetect`, the centre
   channel of 5.1; the whole file, minutes on G:/E:, kept in `mas_subs_speech/`), and the cues must fall on speech at
-  one offset (±60 s, and maybe a 25/23.976 speed change) clearly better than elsewhere (`MIN_LIFT`) and the same in
-  each quarter of the file -- a different cut, a broadcast timing or another film is turned down. The subtitle is
+  one offset (±60 s, and maybe a 25/23.976 speed change) standing 4+ standard deviations above every other offset
+  (`MIN_Z`: a film of constant talk lines up fairly well anywhere) and the same in each quarter of the file -- a different cut, a broadcast timing or another film is turned down. The subtitle is
   written moved onto the file's time, ads ("www…", "….app", "opensubtitles") dropped. Blade Runner 2049 (Dec 2026):
-  a BluRay subtitle 14.5 s off, 0.66 on speech against 0.44 typical, every quarter at −14.5 s.
+  a BluRay subtitle 14.5 s off, z 9.5, every quarter at −14.5 s; 12 Angry Men 13 s off, z 5.5; another film or
+  random times 2.6–3.0. Downloaded subtitles are kept (`mas_subs_cache/`): judged again without a download.
 - State `mas_subs.json`: per file done / trying / unfit / none (the last two looked at again after 30 days).
   Of 664 files without (Dec 2026) 496 are cartoon episodes (Adventure Time, SpongeBob, Avatar) with German
   subtitles on neither site.

@@ -1628,6 +1628,36 @@ export interface IndexerHealth {
   advice: string;
 }
 
+export type DoctorKind = 'wrong' | 'unreadable' | 'length' | 'duplicate' | 'twice' | 'unmatched' | 'missing' | 'upgrade' | 'unknown_audio';
+
+export interface DoctorIssue {
+  kind: DoctorKind;
+  label: string;
+  severity: number;
+  count: number;
+  text: string;
+  path?: string;
+  groups?: string[][];
+}
+
+/** A show or film with something wrong in the libraries (web/library_doctor.py). */
+export interface DoctorTitle {
+  scope: 'anime' | 'shows' | 'movies';
+  key: string;
+  title: string;
+  poster_url: string | null;
+  link: string;
+  issues: DoctorIssue[];
+  score: number;
+}
+
+export interface DoctorReport {
+  titles: DoctorTitle[];
+  counts: Partial<Record<DoctorKind, number>>;
+  labels: Record<DoctorKind, string>;
+  severity: Record<DoctorKind, number>;
+}
+
 export interface ProwlarrHealth {
   reachable: boolean;
   error?: string;
@@ -2682,6 +2712,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ from_id: fromId, to_id: toId }),
     }),
   /** AniList entries by title; also takes an anilist.co link or a numeric id. */
+  libraryDoctor: () => request<DoctorReport>('/api/library/doctor'),
   prowlarrHealth: (fresh = false) => request<ProwlarrHealth>('/api/prowlarr/health' + (fresh ? '?fresh=true' : '')),
   animeMatchEpisodes: (anilistId: number) => request<MatchEpisodes>('/api/anime/match-episodes?anilist_id=' + anilistId),
   anilistSearch: (q: string) =>

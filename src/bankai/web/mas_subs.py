@@ -58,11 +58,12 @@ BLOCKED_HOURS = 12
 STEP = 0.05
 REACH = 60.0
 SCALES = (1.0, 25 / 23.976, 23.976 / 25)
-# How much better the best offset must line up than the typical one, and how far apart each quarter's own best
-# may be. Measured on Blade Runner 2049 (a BluRay subtitle 14.5 s off): best 0.66 against a median 0.44, every
-# quarter at the same offset with the next best 3+ s away at least 0.08 lower.
-MIN_LIFT = 0.10
-MIN_MARGIN = 0.04
+# How far the best offset must stand above the others -- in standard deviations of every offset's score, since a
+# film of constant talk lines up fairly well anywhere -- and how far apart each quarter's own best may be. Measured
+# (Dec 2026): Blade Runner 2049, a BluRay subtitle 14.5 s off, and 12 Angry Men (speech 58% of the time), 13 s off:
+# each quarter at the same offset, the next best 3+ s away at least 0.045 lower; another cut or film fails.
+MIN_Z = 4.0
+MIN_MARGIN = 0.03
 QUARTER_SLACK = 1.0
 
 _AD = re.compile(r"https?://|www\.|\.(?:app|com|org|net)\b|opensubtitles|osdb|subtitles? by|untertitel von", re.I)
@@ -80,6 +81,25 @@ def _path() -> Path:
 
 def _speech_dir() -> Path:
     return bgjobs.jobs_root().parent / "mas_subs_speech"
+
+
+def _cache_path(candidate: dict[str, Any]) -> Path:
+    """A subtitle downloaded once is kept: judged again (a better rule, the file replaced) without a download."""
+    name = re.sub(r"[^\w.-]", "_", f"{candidate['source']}-{candidate['id']}")[:120]
+    return bgjobs.jobs_root().parent / "mas_subs_cache" / f"{name}.srt"
+
+
+def cached(candidate: dict[str, Any]) -> str | None:
+    try:
+        return _cache_path(candidate).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def _keep(candidate: dict[str, Any], text: str) -> None:
+    path = _cache_path(candidate)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _load() -> dict[str, Any]:
@@ -228,11 +248,14 @@ def fit(quiet: list[tuple[float, float]], total: float, cues: list[tuple[float, 
     for scale in SCALES:
         grid = _grid(acc, times, scale)
         best = max(grid)
-        tried.append((best[0], best[1], scale, statistics.median(s for s, _ in grid)))
-    score, coarse, scale, median = max(tried)
+        scores = [s for s, _ in grid]
+        tried.append((best[0], best[1], scale, statistics.median(scores), statistics.pstdev(scores) or 1.0))
+    score, coarse, scale, median, spread = max(tried)
     score, offset = max((_score(acc, times, coarse + d * STEP, scale), coarse + d * STEP) for d in range(-10, 11))
-    result = {"offset": round(offset, 3), "scale": scale, "score": round(score, 3), "lift": round(score - median, 3)}
-    if score - median < MIN_LIFT:
+    z = (score - median) / spread
+    result = {"offset": round(offset, 3), "scale": scale, "score": round(score, 3), "lift": round(score - median, 3),
+              "z": round(z, 1)}
+    if z < MIN_Z:
         return {**result, "ok": False, "why": "no offset lines up clearly"}
     k = len(times) // 4
     for i in range(4):
@@ -416,6 +439,9 @@ class Blocked(Exception):
 
 
 async def download(http: httpx.AsyncClient, candidate: dict[str, Any]) -> str:
+    text = await asyncio.to_thread(cached, candidate)
+    if text is not None:
+        return text
     response = await http.get(candidate["link"], headers=_HEADERS, follow_redirects=True)
     if candidate["source"] == "opensubtitles" and response.status_code in {401, 403, 429}:
         raise Blocked(f"HTTP {response.status_code}")
@@ -425,7 +451,9 @@ async def download(http: httpx.AsyncClient, candidate: dict[str, Any]) -> str:
         data = gzip.decompress(data)
     elif candidate["source"] == "opensubtitles" and b"<html" in data[:500].lower():
         raise Blocked("a web page instead of a subtitle")
-    return decode(data, candidate.get("encoding"))
+    text = decode(data, candidate.get("encoding"))
+    await asyncio.to_thread(_keep, candidate, text)
+    return text
 
 
 # -- the pass ------------------------------------------------------------------
@@ -504,7 +532,7 @@ async def run(library: dict[str, Any] | None = None) -> dict[str, Any]:
                 await asyncio.to_thread(note, item["path"], status=status, found=len(found), tried=sorted(tried))
                 continue
             if downloads <= 0:
-                full = [c for c in full if c["source"] != "opensubtitles"]
+                full = [c for c in full if c["source"] != "opensubtitles" or _cache_path(c).exists()]
                 if not full:
                     continue  # tomorrow's downloads
             entry = inventory.get(item["path"]) or {}
@@ -517,7 +545,7 @@ async def run(library: dict[str, Any] | None = None) -> dict[str, Any]:
                 continue
             accepted = None
             for candidate in full[: TRIES - len(tried)]:
-                if candidate["source"] == "opensubtitles":
+                if candidate["source"] == "opensubtitles" and not await asyncio.to_thread(_cache_path(candidate).exists):
                     if downloads <= 0:
                         break
                     downloads -= 1
@@ -556,8 +584,9 @@ async def run(library: dict[str, Any] | None = None) -> dict[str, Any]:
             written = [await asyncio.to_thread(_write_sidecar, path, write_srt(cues, verdict["offset"], verdict["scale"]), False)]
             # The same release's foreign-parts-only subtitle: on the same times, so the same shift.
             forced = next((c for c in found if c["forced"] and c["release"] and c["release"] == candidate["release"]), None)
-            if forced and (forced["source"] != "opensubtitles" or downloads > 0):
-                if forced["source"] == "opensubtitles":
+            fresh = forced is not None and forced["source"] == "opensubtitles" and not _cache_path(forced).exists()
+            if forced and (not fresh or downloads > 0):
+                if fresh:
                     downloads -= 1
                     await asyncio.to_thread(spent)
                 try:
