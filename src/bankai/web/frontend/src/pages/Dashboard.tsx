@@ -4,6 +4,7 @@ import { Activity, BookOpen, Clock, Download, Film, Layers, ListVideo, RefreshCw
 
 import { AnimePoster } from '@/components/AnimePoster';
 import { DiskUsage } from '@/components/DiskUsage';
+import { IndexerHealth } from '@/components/IndexerHealth';
 import { TitleModal, opensInModal } from '@/components/library/title-modal';
 import { StatusTag } from '@/components/status-tag';
 import { Button } from '@zonsh/ui';
@@ -714,6 +715,8 @@ export default function Dashboard() {
             </section>
             <SystemCard />
           </div>
+
+          <IndexerHealth />
 
           <DiskUsage />
         </>

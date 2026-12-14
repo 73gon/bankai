@@ -1610,6 +1610,33 @@ export interface MagnetTarget {
   german: boolean;
 }
 
+/** A Prowlarr indexer over the last day (web/prowlarr_health.py). */
+export interface IndexerHealth {
+  id: number;
+  name: string;
+  enabled: boolean;
+  flaresolverr: boolean;
+  disabled_till: string | null;
+  last_failure: string | null;
+  queries: number;
+  failed: number;
+  /** Searches that found something. */
+  found: number;
+  avg_ms: number | null;
+  last_found: number | null;
+  state: 'ok' | 'off' | 'backing_off' | 'failing' | 'empty' | 'slow' | 'idle';
+  advice: string;
+}
+
+export interface ProwlarrHealth {
+  reachable: boolean;
+  error?: string;
+  window_hours?: number;
+  indexers: IndexerHealth[];
+  problems?: number;
+  checked_at: number;
+}
+
 /** Every episode of the anime an AniList entry belongs to, that a torrent file can be matched to. */
 export interface MatchEpisodes {
   anilist_id: number;
@@ -2655,6 +2682,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ from_id: fromId, to_id: toId }),
     }),
   /** AniList entries by title; also takes an anilist.co link or a numeric id. */
+  prowlarrHealth: (fresh = false) => request<ProwlarrHealth>('/api/prowlarr/health' + (fresh ? '?fresh=true' : '')),
   animeMatchEpisodes: (anilistId: number) => request<MatchEpisodes>('/api/anime/match-episodes?anilist_id=' + anilistId),
   anilistSearch: (q: string) =>
     request<{ items: AniListAnime[] }>('/api/anime/anilist/search?q=' + encodeURIComponent(q)),

@@ -30,4 +30,11 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             "tmdb_configured": discover_mod.is_configured(),
         }
 
+    @app.get("/api/prowlarr/health")
+    async def prowlarr_health(fresh: bool = False) -> dict:
+        """Each Prowlarr indexer over the last day: searches, failures, finds, backoff, and what to do."""
+        from bankai.web import prowlarr_health as health_mod
+
+        return await health_mod.report(fresh=fresh)
+
     return {}
