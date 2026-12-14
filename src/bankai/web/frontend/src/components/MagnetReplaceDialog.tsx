@@ -8,7 +8,8 @@ import { Spinner } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { TorrentLinkField } from '@/components/torrent-link-field';
 import { AnimePicker } from '@/components/anime-picker';
-import { catalogOf, loadCatalog, remap, seasonOfEntry, seasonTargets, useCatalogs } from '@/lib/match-catalog';
+import { catalogOf, entryName, entryTargets, fileNumber, loadCatalog, remapEntry, useCatalogs } from '@/lib/match-catalog';
+import { TickRange, useRangeTick } from '@/lib/tick-range';
 
 /**
  * Replace ticked library files with a magnet link's torrent. ``onSubmit`` queues it and returns
@@ -161,8 +162,8 @@ function useMagnetPreview(magnet: string, paths: string[], scope: 'anime' | 'sho
   return result;
 }
 
-/** A file's pick: taken or not, the episode ("AID:EP"); the anime and season it was put in by hand. */
-export type Pick = { on: boolean; target: string; show?: number; season?: number };
+/** A file's pick: taken or not, the episode ("AID:EP"); the AniList entry it was put in by hand. */
+export type Pick = { on: boolean; target: string; entry?: number };
 
 /** "S02E14" in a file's name. */
 /** The automatic matches taken; the other videos preset to the episode their name says, not taken. */
@@ -339,7 +340,8 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
 function episodeTag(name: string, episode?: unknown): string | null {
   const marked = /S\d{1,2}E\d{1,4}/i.exec(name);
   if (marked) return marked[0].toUpperCase();
-  return typeof episode === 'number' ? 'E' + String(episode).padStart(2, '0') : null;
+  const said = fileNumber(name, episode).episode;
+  return said != null ? 'E' + String(said).padStart(2, '0') : null;
 }
 
 const NONE = '';
@@ -355,90 +357,72 @@ export function targetOf(key: string | undefined, fallback: MagnetTarget[] = [])
 /** The release's own targets as a catalogue, until its anime's whole one is in. */
 function fallbackCatalog(targets: MagnetTarget[]): MatchEpisodes | undefined {
   if (!targets.length) return undefined;
-  const seasons = [...new Set(targets.map((target) => target.season ?? Number(/S(\d+)/.exec(target.label)?.[1] ?? 1)))].sort((a, b) => a - b);
-  return {
-    anilist_id: targets[0].anilist_id,
-    name: '…',
-    in_library: true,
-    targets: targets.map((target) => ({
-      ...target,
-      season: target.season ?? Number(/S(\d+)/.exec(target.label)?.[1] ?? 1),
-      episode: target.episode ?? Number(/E(\d+)/.exec(target.label)?.[1] ?? 0),
-    })),
-    seasons: seasons.map((season) => ({ season, names: [] })),
-  };
+  const withNumbers = targets.map((target) => ({
+    ...target,
+    season: target.season ?? Number(/S(\d+)/.exec(target.label)?.[1] ?? 1),
+    episode: target.episode ?? Number(/E(\d+)/.exec(target.label)?.[1] ?? 0),
+  }));
+  const entries = [...new Map(withNumbers.map((target) => [target.anilist_id, { anilist_id: target.anilist_id, name: 'AniList ' + target.anilist_id, season: target.season }])).values()];
+  return { anilist_id: targets[0].anilist_id, name: '…', in_library: true, targets: withNumbers, seasons: [], entries };
 }
 
-/** Where a file's pick stands: its anime (an AniList id of it), that anime's catalogue, the season. */
-export function placeOf(pick: Pick | undefined, defaultShow: number | undefined, targets: MagnetTarget[]) {
-  const show = pick?.show ?? aidOf(pick?.target) ?? defaultShow;
+/** Where a file's pick stands: its AniList entry, and the catalogue of the anime it belongs to. */
+export function placeOf(pick: Pick | undefined, defaultEntry: number | undefined, targets: MagnetTarget[]) {
+  const entry = pick?.entry ?? aidOf(pick?.target) ?? defaultEntry;
   const fallback = fallbackCatalog(targets);
-  const catalog = catalogOf(show) ?? (fallback && fallback.targets.some((target) => target.anilist_id === show) ? fallback : undefined);
-  const season = catalog?.targets.find((target) => target.key === pick?.target)?.season ?? pick?.season ?? catalog?.seasons[0]?.season;
-  return { show, catalog, season };
+  const catalog = catalogOf(entry) ?? (fallback && fallback.targets.some((target) => target.anilist_id === entry) ? fallback : undefined);
+  return { entry, catalog };
 }
 
-/** The anime and season for many files at once: each file then becomes the episode its name says in it. */
-export function BulkPlace({ show, season, onAnime, onSeason, label = 'All files' }: {
-  /** The anime every file is in now, if they agree. */
-  show?: number;
-  season?: number;
-  onAnime: (anilistId: number) => void;
-  onSeason: (season: number) => void;
+/** An entry picker: the entry's name; the show's entries (its seasons) offered before anything is typed. */
+function EntryPicker({ entry, catalog, onPick, label, className }: {
+  entry: number | undefined;
+  catalog: MatchEpisodes | undefined;
+  onPick: (aid: number) => void;
+  label: string;
+  className?: string;
+}) {
+  const name = entryName(catalog, entry);
+  const suggestions = (catalog?.entries ?? []).map((one) => ({ anilist_id: one.anilist_id, name: one.name, facts: 'S' + String(one.season).padStart(2, '0') + ' · id ' + one.anilist_id }));
+  return (
+    <AnimePicker
+      value={entry ? { anilist_id: entry, name: name ?? (catalog ? 'AniList ' + entry : '…') } : null}
+      suggestions={suggestions}
+      placeholder='AniList entry…'
+      label={label}
+      className={className}
+      onPick={onPick}
+    />
+  );
+}
+
+/** One AniList entry for many files at once: each file then becomes the episode its name says in it. */
+export function BulkPlace({ entry, onEntry, label = 'All files' }: {
+  /** The entry every file is in now, if they agree. */
+  entry?: number;
+  onEntry: (anilistId: number) => void;
   label?: string;
 }) {
-  useCatalogs([show]);
-  const catalog = catalogOf(show);
+  useCatalogs([entry]);
   return (
     <div className='flex items-center gap-1.5'>
       <span className='shrink-0 text-[0.7rem] text-muted-foreground'>{label}</span>
-      <AnimePicker
-        value={show && catalog ? { anilist_id: show, name: catalog.name } : null}
-        placeholder='Anime…'
-        label={label + ': anime'}
-        className='w-52'
-        onPick={onAnime}
-      />
-      <SeasonSelect catalog={catalog} season={season} onChange={onSeason} label={label + ': season'} />
+      <EntryPicker entry={entry} catalog={catalogOf(entry)} onPick={onEntry} label={label + ': AniList entry'} className='w-72' />
     </div>
   );
 }
 
-function SeasonSelect({ catalog, season, onChange, label }: {
-  catalog: MatchEpisodes | undefined;
-  season: number | undefined;
-  onChange: (season: number) => void;
-  label: string;
-}) {
-  const items = useMemo(() => (catalog?.seasons ?? []).map((one) => ({
-    value: String(one.season),
-    label: 'S' + String(one.season).padStart(2, '0'),
-    names: one.names,
-  })), [catalog]);
-  return (
-    <Select items={items} value={season != null ? String(season) : null} onValueChange={(value) => { if (value) onChange(Number(value)); }} disabled={!catalog}>
-      <SelectTrigger size='sm' className='w-20 shrink-0' aria-label={label}>
-        <SelectValue placeholder='Season' />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              <span>{item.label}</span>
-              {item.names.length > 0 && <span className='ml-2 truncate text-[0.68rem] text-muted-foreground'>{item.names.join(' · ')}</span>}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
+/** A file's tick, in the dialog's Shift-click range. */
+function RowTick({ id, checked, disabled, label, onChange }: { id: string; checked: boolean; disabled: boolean; label: string; onChange: (on: boolean) => void }) {
+  const tick = useRangeTick(id, (on) => { if (!disabled) onChange(on); });
+  return <Checkbox data-tick-id={id} checked={checked} disabled={disabled} onCheckedChange={(next) => tick(Boolean(next))} aria-label={label} />;
 }
 
 /**
  * A release's files and the library episode each becomes: one row per file -- what its name says, then the
- * anime, season and episode it is taken as. The anime is typed (AniList, by title or id); a season or anime
- * changed takes the episode the file's name says in it. A "new" or "German" tag marks the exceptions. With
- * several files, a bar above sets the anime or season of all at once.
+ * AniList entry (a season: typed, or picked from the show's) and its episode it is taken as. Another entry
+ * takes the episode the file's name says in it. A "new" or "German" tag marks the exceptions. With several
+ * files, a bar above sets the entry of all at once; Shift-click ticks or unticks a run of files.
  */
 export function AdjustTable({ files, targets, picks, twice, onPick, bare = false, defaultShow }: {
   files: Array<{ path: string; name: string; size: number; episode?: unknown }>;
@@ -448,77 +432,66 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
   onPick: (file: string, pick: Partial<Pick>) => void;
   /** Rows only, inside a list of its caller's (the German dubs batch). */
   bare?: boolean;
-  /** The anime a file with no pick is in. */
+  /** The entry a file with no pick is in. */
   defaultShow?: number;
 }) {
-  const fallbackShow = defaultShow ?? targets[0]?.anilist_id;
-  const places = files.map((file) => placeOf(picks[file.path], fallbackShow, targets));
-  useCatalogs(places.map((place) => place.show));
+  const fallbackEntry = defaultShow ?? targets[0]?.anilist_id;
+  const places = files.map((file) => placeOf(picks[file.path], fallbackEntry, targets));
+  useCatalogs(places.map((place) => place.entry));
   // In episode order, to be read down at a glance.
   const rows = useMemo(() => [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })), [files]);
   const taken = files.filter((file) => picks[file.path]?.on && picks[file.path]?.target);
   const german = taken.filter((file) => targetOf(picks[file.path].target, targets)?.german).length;
 
-  const moveTo = (file: { path: string; name: string; episode?: unknown }, show: number, season?: number) => {
-    void loadCatalog(show).then((catalog) => {
-      const where = season ?? seasonOfEntry(catalog, show) ?? 1;
-      const key = remap(catalog, where, file);
-      onPick(file.path, { show, season: where, target: key, on: Boolean(key) });
+  const moveTo = (file: { path: string; name: string; episode?: unknown }, entry: number) => {
+    void loadCatalog(entry).then((catalog) => {
+      const key = remapEntry(catalog, entry, file);
+      onPick(file.path, { entry, target: key, on: Boolean(key) });
     }).catch(() => undefined);
   };
-  const shows = new Set(places.map((place) => place.show));
-  const seasons = new Set(places.map((place) => place.season));
-  const commonShow = shows.size === 1 ? [...shows][0] : undefined;
+  const entries = new Set(places.map((place) => place.entry));
 
-  return (
+  const table = (
     <>
       {!bare && files.length > 1 && (
-        <BulkPlace
-          show={commonShow}
-          season={seasons.size === 1 ? [...seasons][0] : undefined}
-          onAnime={(aid) => files.forEach((file) => moveTo(file, aid))}
-          onSeason={(season) => { if (commonShow) files.forEach((file) => moveTo(file, commonShow, season)); }}
-        />
+        <BulkPlace entry={entries.size === 1 ? [...entries][0] : undefined} onEntry={(aid) => files.forEach((file) => moveTo(file, aid))} />
       )}
       <div className={bare ? '' : 'min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'}>
         {rows.map((file) => {
           const pick = picks[file.path] ?? { on: false, target: '' };
-          const { show, catalog, season } = placeOf(pick, fallbackShow, targets);
+          const { entry, catalog } = placeOf(pick, fallbackEntry, targets);
           const target = pick.on ? targetOf(pick.target, targets) : undefined;
           const clash = pick.on && twice.has(pick.target);
           const tag = episodeTag(file.name, file.episode);
-          const episodes = catalog && season != null ? seasonTargets(catalog, season) : [];
+          const episodes = catalog && entry ? entryTargets(catalog, entry) : [];
           const items = [
-            { value: NONE, label: 'Not taken' },
-            ...episodes.map((one) => ({ value: one.key, label: 'E' + String(one.episode).padStart(2, '0') + (one.title ? ' · ' + one.title : '') })),
+            { value: NONE, label: 'Not taken', hint: '' },
+            ...episodes.map((one) => ({
+              value: one.key,
+              label: 'E' + String(one.anilist_episode).padStart(2, '0') + (one.title ? ' · ' + one.title : ''),
+              hint: one.label,
+            })),
           ];
-          // A pick outside the season listed (its catalogue still coming): kept in the list so it shows.
+          // A pick outside the entry listed (its catalogue still coming): kept in the list so it shows.
           if (pick.on && pick.target && !items.some((item) => item.value === pick.target)) {
-            items.push({ value: pick.target, label: target ? target.label + (target.title ? ' · ' + target.title : '') : pick.target });
+            items.push({ value: pick.target, label: target ? 'E' + String(target.anilist_episode).padStart(2, '0') + (target.title ? ' · ' + target.title : '') : pick.target, hint: target?.label ?? '' });
           }
           return (
             <div key={file.path} className={'flex items-center gap-2.5 px-2 py-1 text-xs ' + (bare ? '' : 'border-b border-border/40 last:border-0 ')}>
-              <Checkbox checked={pick.on} onCheckedChange={(next) => onPick(file.path, { on: Boolean(next) && Boolean(pick.target) })} disabled={!pick.target} aria-label={'Take ' + file.name} />
+              <RowTick id={file.path} checked={pick.on} disabled={!pick.target} label={'Take ' + file.name} onChange={(on) => onPick(file.path, { on })} />
               <div className={'flex min-w-0 flex-1 items-baseline gap-2 ' + (pick.on ? '' : 'opacity-55')} title={file.path}>
                 {tag && <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
                 <span className='truncate font-mono text-muted-foreground'>{file.name}</span>
               </div>
               <span className='shrink-0 text-muted-foreground'>→</span>
               <div className='flex w-[min(58%,40rem)] shrink-0 items-center gap-1.5'>
-                <AnimePicker
-                  value={show && catalog ? { anilist_id: show, name: catalog.name } : null}
-                  placeholder='Anime…'
-                  label={'Anime of ' + file.name}
-                  className='w-[38%] min-w-0 shrink-0'
-                  onPick={(aid) => moveTo(file, aid)}
-                />
-                <SeasonSelect catalog={catalog} season={season} onChange={(next) => { if (show) moveTo(file, show, next); }} label={'Season of ' + file.name} />
+                <EntryPicker entry={entry} catalog={catalog} onPick={(aid) => moveTo(file, aid)} label={'AniList entry of ' + file.name} className='w-[48%] min-w-0 shrink-0' />
                 <Select
                   items={items}
                   value={pick.on ? pick.target : NONE}
-                  onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value), show, season })}
+                  onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value), entry })}
                 >
-                  <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target?.file ?? ''}>
+                  <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target ? target.label + (target.file ? ' · ' + target.file : '') : ''}>
                     <SelectValue className='truncate' />
                   </SelectTrigger>
                   <SelectContent>
@@ -528,8 +501,9 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
                         return (
                           <SelectItem key={item.value || 'none'} value={item.value}>
                             <span className='truncate'>{item.label}</span>
-                            {option && !option.file && <span className='ml-auto pl-2 text-[0.68rem] text-info'>new</span>}
-                            {option?.german && <span className='ml-auto pl-2 text-[0.68rem] text-warning'>German</span>}
+                            {item.hint && <span className='ml-auto pl-2 font-mono text-[0.68rem] text-muted-foreground'>{item.hint}</span>}
+                            {option && !option.file && <span className='pl-2 text-[0.68rem] text-info'>new</span>}
+                            {option?.german && <span className='pl-2 text-[0.68rem] text-warning'>German</span>}
                           </SelectItem>
                         );
                       })}
@@ -552,4 +526,6 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
       )}
     </>
   );
+  // In a dialog of its own, its ticks are their own range; in the batch, the dialog's.
+  return bare ? table : <TickRange>{table}</TickRange>;
 }

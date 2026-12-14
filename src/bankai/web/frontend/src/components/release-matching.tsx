@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview } from '@/lib/api';
 import { AdjustTable, assignmentsOf, initialPicks, pickedTwice, placeOf, targetOf, type Pick } from '@/components/MagnetReplaceDialog';
-import { catalogOf, loadCatalog, remap, seasonOfEntry, seasonTargets } from '@/lib/match-catalog';
+import { catalogOf, entryTargets, loadCatalog, remapEntry } from '@/lib/match-catalog';
 
 const videosOf = (data: MagnetPreview) => (data.files ?? []).filter((file) => file.why !== 'not a video');
 import { Spinner } from '@zonsh/ui';
@@ -19,13 +19,12 @@ export type Matching = {
   /** Files taken that replace a library file, and that fill an episode not on disk. */
   replaces: number;
   adds: number;
-  /** The anime and season every file is in, when they agree: what a header over many releases shows. */
-  show?: number;
-  season?: number;
+  /** The AniList entry every file is in, when they agree: what a header over many releases shows. */
+  entry?: number;
 };
 
-/** Put every file of the release in this anime (and season): sent by a header over several releases. */
-export type PlaceCommand = { seq: number; show: number; season?: number };
+/** Put every file of the release in this AniList entry: sent by a header over several releases. */
+export type PlaceCommand = { seq: number; entry: number };
 
 const SWARM_SECONDS = 120;
 
@@ -70,14 +69,13 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
         if (!data.pending) {
           let first = initialPicks(data);
           if (!(data.targets ?? []).length && anilistId) {
-            // Nothing in the library to replace: each file as the episode its name says in the entry's season.
+            // Nothing in the library to replace: each file as the episode its name says in the entry.
             const catalog = await loadCatalog(anilistId);
-            const season = seasonOfEntry(catalog, anilistId) ?? 1;
             first = Object.fromEntries(videosOf(data).map((file) => {
-              const only = seasonTargets(catalog, season);
+              const only = entryTargets(catalog, anilistId);
               // A film: its one file is its one "episode", whatever its name says.
-              const key = remap(catalog, season, file) || (only.length === 1 && videosOf(data).length === 1 ? only[0].key : '');
-              return [file.path, { on: Boolean(key), target: key, show: anilistId, season }];
+              const key = remapEntry(catalog, anilistId, file) || (only.length === 1 && videosOf(data).length === 1 ? only[0].key : '');
+              return [file.path, { on: Boolean(key), target: key, entry: anilistId }];
             }));
             if (!alive) return;
           }
@@ -105,8 +103,7 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
   useEffect(() => {
     const replaces = assignments.filter((row) => targetOf(`${row.anilist_id}:${row.anilist_episode}`, targets)?.file).length;
     const places = videos.map((file) => placeOf(picks[file.path], anilistId ?? targets[0]?.anilist_id, targets));
-    const shows = new Set(places.map((place) => place.show));
-    const seasons = new Set(places.map((place) => place.season));
+    const entries = new Set(places.map((place) => place.entry));
     report.current?.({
       state: error ? 'failed' : preview ? 'ready' : 'loading',
       error: error ?? undefined,
@@ -115,22 +112,20 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
       valid: assignments.length > 0 && twice.size === 0,
       replaces,
       adds: assignments.length - replaces,
-      show: shows.size === 1 ? [...shows][0] : undefined,
-      season: seasons.size === 1 ? [...seasons][0] : undefined,
+      entry: entries.size === 1 ? [...entries][0] : undefined,
     });
   }, [preview, error, picks, initial, assignments, twice, targets, videos, anilistId]);
 
-  // A header's "all of them in this anime / season": each file as the episode its name says there.
+  // A header's "all of them in this entry": each file as the episode its name says there.
   const applied = useRef(0);
   useEffect(() => {
     if (!command || command.seq === applied.current || !preview) return;
     applied.current = command.seq;
-    const catalog = catalogOf(command.show);
+    const catalog = catalogOf(command.entry);
     if (!catalog) return;
-    const season = command.season ?? seasonOfEntry(catalog, command.show) ?? 1;
     setPicks((current) => Object.fromEntries(videos.map((file) => {
-      const key = remap(catalog, season, file);
-      return [file.path, { ...(current[file.path] ?? {}), on: Boolean(key), target: key, show: command.show, season }];
+      const key = remapEntry(catalog, command.entry, file);
+      return [file.path, { ...(current[file.path] ?? {}), on: Boolean(key), target: key, entry: command.entry }];
     })));
   }, [command, preview, videos]);
 

@@ -167,23 +167,36 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
                 title = titles.get(int(target["anilist_id"]))
                 if title and title not in names:
                     names.append(title)
+            # Each AniList entry of the show, in the order of its seasons: what the entry picker offers first.
+            first_season: dict[int, int] = {}
+            for target in targets:
+                first_season.setdefault(int(target["anilist_id"]), target["season"])
+            entries = [
+                {"anilist_id": aid, "name": titles.get(aid) or f"AniList {aid}", "season": season}
+                for aid, season in sorted(first_season.items(), key=lambda pair: (pair[1], pair[0]))
+            ]
             return {
                 "anilist_id": anilist_id, "name": show.get("title") or show["key"], "in_library": True, "targets": targets,
+                "entries": entries,
                 "seasons": [{"season": number, "names": names} for number, names in sorted(seasons.items())],
             }
         entry = await anilist.anime(anilist_id)
         if entry is None:
             raise HTTPException(status_code=404, detail="AniList has no such anime")
-        count = entry.episodes or 1
+        # bankai's own list: an airing entry has no count on AniList yet (Devils' Crest offered one episode),
+        # its aired and scheduled ones are known.
+        known = await asyncio.to_thread(anilist.episodes, anilist_id)
+        numbered = [(number, title) for number, title, _aired in known] or [(n, None) for n in range(1, (entry.episodes or 1) + 1)]
         targets = [
             {
                 "key": f"{anilist_id}:{number}", "anilist_id": anilist_id, "anilist_episode": number,
-                "season": 1, "episode": number, "label": f"S01E{number:02d}", "title": None, "file": None, "german": False,
+                "season": 1, "episode": number, "label": f"S01E{number:02d}", "title": title, "file": None, "german": False,
             }
-            for number in range(1, count + 1)
+            for number, title in numbered
         ]
         return {
             "anilist_id": anilist_id, "name": entry.name, "in_library": False, "targets": targets,
+            "entries": [{"anilist_id": anilist_id, "name": entry.name, "season": 1}],
             "seasons": [{"season": 1, "names": [entry.name]}],
         }
 

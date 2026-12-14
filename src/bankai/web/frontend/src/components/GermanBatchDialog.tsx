@@ -3,6 +3,8 @@ import { Download, Replace } from 'lucide-react';
 import { api, type AnimeGermanRelease, type MagnetAssignment, type MagnetMissingEpisode } from '@/lib/api';
 import { BulkPlace } from '@/components/MagnetReplaceDialog';
 import { loadCatalog } from '@/lib/match-catalog';
+import { TickRange, useTickAll } from '@/lib/tick-range';
+import { Checkbox } from '@zonsh/ui';
 import { ReleaseMatching, type Matching, type PlaceCommand } from '@/components/release-matching';
 import {
   Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Spinner,
@@ -87,9 +89,9 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
   const waiting = list.filter((release) => !settled(release)).length;
   const picked = list.filter(ok);
 
-  const place = (group: { name: string }, show: number, season?: number) => {
-    void loadCatalog(show).then(() => setCommands((current) => ({
-      ...current, [group.name]: { seq: (current[group.name]?.seq ?? 0) + 1, show, season },
+  const place = (group: { name: string }, entry: number) => {
+    void loadCatalog(entry).then(() => setCommands((current) => ({
+      ...current, [group.name]: { seq: (current[group.name]?.seq ?? 0) + 1, entry },
     }))).catch(() => undefined);
   };
 
@@ -99,21 +101,21 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
         <DialogHeader>
           <DialogTitle>Queue {list.length} German dub{list.length === 1 ? '' : 's'}</DialogTitle>
           <DialogDescription>
-            {waiting > 0 ? `Reading ${waiting} torrent${waiting === 1 ? '' : 's'}' files…` : 'Each torrent file and the anime, season and episode it becomes. Untick what should not go; a show\'s bar changes all of its releases.'}
+            {waiting > 0 ? `Reading ${waiting} torrent${waiting === 1 ? '' : 's'}' files…` : 'Each torrent file and the AniList entry and episode it becomes. Untick what should not go (Shift-click for a run); a show\'s bar changes all of its releases.'}
             {doubled > 0 && ` ${doubled} left out: the same episodes as another ticked release.`}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className='min-h-0 overflow-y-auto'>
-          <div className='flex flex-col gap-3'>
+          <TickRange className='flex flex-col gap-3'>
             {groups.map((group) => {
               const states = group.releases.map((release) => matchings[release.id]).filter((one): one is Matching => one?.state === 'ready');
-              const shows = new Set(states.map((one) => one.show));
-              const seasons = new Set(states.map((one) => one.season));
-              const show = shows.size === 1 ? [...shows][0] : undefined;
+              const entries = new Set(states.map((one) => one.entry));
+              const taken = states.reduce((sum, one) => sum + one.assignments.length, 0);
               return (
-                <section key={group.name}>
+                <section key={group.name} data-group={group.name}>
                   <div className='mb-1 flex flex-wrap items-center justify-between gap-2'>
-                    <h3 className='flex items-baseline gap-2 text-sm font-medium text-foreground'>
+                    <h3 className='flex items-center gap-2 text-sm font-medium text-foreground'>
+                      <GroupTick name={group.name} some={taken > 0} />
                       {group.name}
                       <span className='text-xs font-normal text-muted-foreground'>
                         {group.releases.length} release{group.releases.length === 1 ? '' : 's'}
@@ -122,10 +124,8 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
                     {states.length > 0 && (
                       <BulkPlace
                         label={group.releases.length > 1 ? 'All of them' : 'All files'}
-                        show={show}
-                        season={seasons.size === 1 ? [...seasons][0] : undefined}
-                        onAnime={(aid) => place(group, aid)}
-                        onSeason={(season) => { if (show) place(group, show, season); }}
+                        entry={entries.size === 1 ? [...entries][0] : undefined}
+                        onEntry={(aid) => place(group, aid)}
                       />
                     )}
                   </div>
@@ -165,7 +165,7 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
                 </section>
               );
             })}
-          </div>
+          </TickRange>
         </DialogBody>
         <DialogFooter>
           <Button variant='secondary' onClick={onClose}>Cancel</Button>
@@ -188,5 +188,17 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A show's "all" box: ticks or unticks every file of its releases. */
+function GroupTick({ name, some }: { name: string; some: boolean }) {
+  const setAll = useTickAll();
+  return (
+    <Checkbox
+      checked={some}
+      aria-label={'Take every file of ' + name}
+      onCheckedChange={(next) => setAll(document.querySelector(`section[data-group="${CSS.escape(name)}"]`), Boolean(next))}
+    />
   );
 }

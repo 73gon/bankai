@@ -47,34 +47,37 @@ export function useCatalogs(aids: Array<number | null | undefined>): void {
 export function fileNumber(name: string, episode?: unknown): { season: number | null; episode: number | null } {
   const marked = /S(\d{1,2})E(\d{1,4})/i.exec(name);
   if (marked) return { season: Number(marked[1]), episode: Number(marked[2]) };
-  return { season: null, episode: typeof episode === 'number' ? episode : null };
+  if (typeof episode === 'number') return { season: null, episode };
+  // "Show - 07 [1080p].mkv", "gsac720-01.mkv", "Show E07.mkv": the number before the tags and the extension.
+  const dashed = /\s-\s(\d{1,4})(?:v\d)?(?:\s|\.|\[|\(|$)/.exec(name);
+  if (dashed) return { season: null, episode: Number(dashed[1]) };
+  const last = /(?:^|[\s._-])(?:e|ep)?(\d{1,4})(?:v\d)?(?:[\s._-]*(?:\[[^\]]*\]|\([^)]*\)))*\.[a-z0-9]{2,4}$/i.exec(name);
+  return { season: null, episode: last ? Number(last[1]) : null };
 }
 
-export function seasonTargets(catalog: MatchEpisodes, season: number): MagnetTarget[] {
-  return catalog.targets.filter((target) => target.season === season).sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0));
+/** An AniList entry's episodes, in its own order. */
+export function entryTargets(catalog: MatchEpisodes, aid: number): MagnetTarget[] {
+  return catalog.targets.filter((target) => target.anilist_id === aid).sort((a, b) => a.anilist_episode - b.anilist_episode);
 }
 
-/** The season an AniList entry is in the show: the first holding one of its episodes. */
-export function seasonOfEntry(catalog: MatchEpisodes, aid: number): number | undefined {
-  return catalog.targets.find((target) => target.anilist_id === aid)?.season ?? catalog.seasons[0]?.season;
+export function entryName(catalog: MatchEpisodes | undefined, aid: number | undefined): string | undefined {
+  return catalog?.entries?.find((entry) => entry.anilist_id === aid)?.name;
 }
 
 /**
- * The episode of ``season`` a file is, by the numbers in its name. Its own number when the season has it and
- * the name says this season (or none); a name numbering on past its season ("S03E15" of a third season of 12)
- * counts through the seasons between -- Fire Force's "S03E15" is the library's S04E03. Nothing found: ''.
+ * The episode of AniList entry ``aid`` a file is, by the numbers in its name: the entry's own episode of that
+ * number -- or, a name numbering on past its season ("S03E15" where season 3 has 12), counted through the
+ * seasons between: Fire Force's "S03E15" is Season 3 Part 2's episode 3. Nothing found: ''.
  */
-export function remap(catalog: MatchEpisodes, season: number, file: { name: string; episode?: unknown }): string {
+export function remapEntry(catalog: MatchEpisodes, aid: number, file: { name: string; episode?: unknown }): string {
   const said = fileNumber(file.name, file.episode);
   if (said.episode == null) return '';
-  const inSeason = seasonTargets(catalog, season);
-  const byNumber = (n: number) => inSeason.find((target) => target.episode === n)?.key ?? '';
-  const from = said.season ?? 1;
-  if (season > from) {
-    let before = 0;
-    for (let s = from; s < season; s += 1) before += catalog.targets.filter((target) => target.season === s).length;
-    const counted = byNumber(said.episode - before);
-    if (counted && said.episode > before) return counted;
+  const mine = entryTargets(catalog, aid);
+  const season = mine[0]?.season;
+  if (said.season != null && season != null && season > said.season) {
+    const before = catalog.targets.filter((target) => (target.season ?? 0) >= said.season! && (target.season ?? 0) < season).length;
+    const counted = said.episode > before ? mine.find((target) => target.episode === said.episode! - before) : undefined;
+    if (counted) return counted.key;
   }
-  return byNumber(said.episode);
+  return mine.find((target) => target.anilist_episode === said.episode)?.key ?? '';
 }

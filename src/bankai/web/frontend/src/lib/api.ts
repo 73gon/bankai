@@ -1619,6 +1619,8 @@ export interface MatchEpisodes {
   targets: MagnetTarget[];
   /** Each season and the AniList entries it is made of. */
   seasons: { season: number; names: string[] }[];
+  /** The show's AniList entries, in season order: what a file can be matched to. */
+  entries: { anilist_id: number; name: string; season: number }[];
 }
 
 /** A torrent file picked for an episode in the Replace dialog. */

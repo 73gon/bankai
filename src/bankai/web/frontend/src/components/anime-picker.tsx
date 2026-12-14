@@ -3,16 +3,18 @@ import { api, type AniListAnime } from '@/lib/api';
 import { formatLabel } from '@/lib/anilist';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxStatus } from '@zonsh/ui';
 
-type Choice = { anilist_id: number; name: string; facts?: string };
+export type Choice = { anilist_id: number; name: string; facts?: string };
 
 const DEBOUNCE_MS = 350;
 
 /**
- * An anime picked by typing: AniList searched by title as one types, or found by a pasted AniList id or
- * anilist.co link. Shows the current one's name; a pick hands its AniList id on.
+ * An AniList entry picked by typing: AniList searched by title as one types, or found by a pasted AniList id
+ * or anilist.co link. Shows the current one's name; a pick hands its AniList id on. ``suggestions`` (the
+ * show's other entries -- its seasons) are listed while nothing new is typed.
  */
-export function AnimePicker({ value, onPick, placeholder = 'Anime', className, label = 'Anime' }: {
+export function AnimePicker({ value, onPick, placeholder = 'Anime', className, label = 'Anime', suggestions = [] }: {
   value: { anilist_id: number; name: string } | null;
+  suggestions?: Choice[];
   onPick: (anilistId: number) => void;
   placeholder?: string;
   className?: string;
@@ -28,8 +30,10 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
   const current = useMemo<Choice | null>(() => (value ? { anilist_id: value.anilist_id, name: value.name } : null), [value?.anilist_id, value?.name]);
   useEffect(() => { setQuery(value?.name ?? ''); }, [value?.anilist_id, value?.name]);
   // The chosen one stays among the items, so the field can show it.
-  const items = current && !results.some((one) => one.anilist_id === current.anilist_id) ? [...results, current] : results;
   const searched = query.trim();
+  const typing = Boolean(searched) && searched !== value?.name;
+  const shown = typing ? results : suggestions;
+  const items = current && !shown.some((one) => one.anilist_id === current.anilist_id) ? [...shown, current] : shown;
 
   return (
     <Combobox
@@ -69,10 +73,10 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
     >
       <ComboboxInput size='sm' placeholder={placeholder} aria-label={label} className={className} title={value?.name} />
       <ComboboxContent aria-busy={loading || undefined} className='min-w-80'>
-        <ComboboxStatus loading={loading} className={!loading && results.length ? 'sr-only' : undefined}>
-          {loading ? 'Searching AniList…' : !searched || searched === value?.name ? 'Type a title, an AniList id or an anilist.co link.' : null}
+        <ComboboxStatus loading={loading} className={!loading && (typing ? results.length : true) ? 'text-[0.7rem]' : undefined}>
+          {loading ? 'Searching AniList…' : !typing ? (suggestions.length ? 'Its seasons — or type a title, an AniList id or link' : 'Type a title, an AniList id or an anilist.co link.') : null}
         </ComboboxStatus>
-        <ComboboxEmpty>{!loading && searched && searched !== value?.name ? 'Nothing on AniList by that name. Try the romaji title or paste the id.' : null}</ComboboxEmpty>
+        <ComboboxEmpty>{!loading && typing ? 'Nothing on AniList by that name. Try the romaji title or paste the id.' : null}</ComboboxEmpty>
         <ComboboxList>
           {(one: Choice) => (
             <ComboboxItem key={one.anilist_id} value={one}>

@@ -562,5 +562,15 @@ def test_match_episodes_of_an_anime_not_in_the_library_are_its_entry_s(client: T
     assert found["name"] == "Tokyo Ghoul" and found["in_library"] is False
     assert [target["label"] for target in found["targets"]][:2] == ["S01E01", "S01E02"]
     assert len(found["targets"]) == 12 and found["targets"][0]["key"] == "20605:1"
-    assert found["seasons"] == [{"season": 1, "names": ["Tokyo Ghoul"]}]
+    assert found["entries"] == [{"anilist_id": 20605, "name": "Tokyo Ghoul", "season": 1}]
     assert client.get("/api/anime/match-episodes?anilist_id=1").status_code == 404
+
+    # Airing, no count on AniList yet: the episodes bankai knows of (aired and scheduled), not one.
+    monkeypatch.setattr(anilist, "anime", lambda aid: _entry(anilist.Anime(id=aid, name="Devils' Crest", romaji=None, english=None, titles=(), episodes=None)))
+    monkeypatch.setattr(anilist, "episodes", lambda aid: [(n, f"Ep {n}", None) for n in range(1, 14)])
+    airing = client.get("/api/anime/match-episodes?anilist_id=203275").json()
+    assert len(airing["targets"]) == 13 and airing["targets"][2]["title"] == "Ep 3"
+
+
+async def _entry(value):
+    return value
