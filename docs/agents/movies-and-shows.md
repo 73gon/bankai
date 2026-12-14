@@ -99,3 +99,23 @@ episode bar alike: the bar read only the file's own tracks and called Dexter S03
 `lister`), no disk read per file. Films: the Torrent tab lists releases best first, Download files by
 language the same way. TMDB numbering is used; a show the release groups number differently shows episodes
 missing that are on disk under another number.
+
+## 15g. German subtitles for German-dubbed files (`web/mas_subs.py`)
+
+The scheduler pass `mas_subs` (hourly) gives a German-dubbed film or episode with no German subtitle track a
+`<name>.de.srt` beside it (and `.de.forced.srt`, the same release's foreign-parts-only one). Anime needs none: every
+German-dubbed anime file has German subtitles already (Dec 2026, 2,123 files).
+
+- **Sources, no account**: OpenSubtitles' REST search by IMDb id (TMDB `external_ids`; the id padded to 7 digits,
+  or it redirects), episodes by `episode-E/imdbid-…/season-S`; Gestdown by the show's TMDB id. OpenSubtitles hands
+  out about 30 downloads a day before its bot check: bankai takes at most 20 in any 24 h, 4 a pass, and after a
+  refusal (401/403/429, a web page) none for 12 h. BluRay/WEB releases are tried before DVD/TV ones.
+- **Nothing unfitted is written**: the German track's silences are read with ffmpeg (`silencedetect`, the centre
+  channel of 5.1; the whole file, minutes on G:/E:, kept in `mas_subs_speech/`), and the cues must fall on speech at
+  one offset (±60 s, and maybe a 25/23.976 speed change) clearly better than elsewhere (`MIN_LIFT`) and the same in
+  each quarter of the file -- a different cut, a broadcast timing or another film is turned down. The subtitle is
+  written moved onto the file's time, ads ("www…", "….app", "opensubtitles") dropped. Blade Runner 2049 (Dec 2026):
+  a BluRay subtitle 14.5 s off, 0.66 on speech against 0.44 typical, every quarter at −14.5 s.
+- State `mas_subs.json`: per file done / trying / unfit / none (the last two looked at again after 30 days).
+  Of 664 files without (Dec 2026) 496 are cartoon episodes (Adventure Time, SpongeBob, Avatar) with German
+  subtitles on neither site.

@@ -587,6 +587,8 @@ _ANIME_GERMAN_SECONDS = 1800.0
 _PRIVATE_SEEDING_SECONDS = 30 * 60.0
 # Uploaders followed for German audio their names do not say (web.uploaders): a slice of their uploads read.
 _UPLOADERS_SECONDS = 15 * 60.0
+# German-dubbed films and shows without German subtitles (web.mas_subs): a few fitted each hour.
+_MAS_SUBS_SECONDS = 3600.0
 # Files waiting for review with their audio not read once yet (web.review_audio): queued.
 _REVIEW_AUDIO_SECONDS = 10 * 60.0
 _PASS_LABELS: dict[str, tuple[str, float]] = {
@@ -614,6 +616,7 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "private_seeding": ("Remove private torrents once seeded", _PRIVATE_SEEDING_SECONDS),
     "review_audio": ("Read large files' audio for review", _REVIEW_AUDIO_SECONDS),
     "uploaders": ("Read followed uploaders' releases for German audio", _UPLOADERS_SECONDS),
+    "mas_subs": ("Add German subtitles to German-dubbed films and shows", _MAS_SUBS_SECONDS),
 }
 _PASSES: dict[str, dict] = {}
 
@@ -865,6 +868,14 @@ def _pass_summary(name: str, result: object) -> str | None:
         )
     if name == "uploaders":
         return f"{_plural(number('read'), 'upload')} read, {number('german')} with German audio"
+    if name == "mas_subs":
+        if not number("waiting"):
+            return f"Every German-dubbed file has German subtitles or none to be found ({number('wanted')} without)"
+        added = f"{_plural(number('added'), 'file')} given German subtitles, " if number("added") else ""
+        return (
+            f"{added}{number('searched')} looked up, {number('unfit')} with none that fit, {number('none')} with none at all; "
+            f"{number('waiting')} waiting, {number('downloads_today')} of 20 downloads used today"
+        )
     if name == "review_audio":
         return f"{_plural(number('queued'), 'file')} queued" if number("queued") else "Every large file waiting for review is read"
     if name == "private_seeding":
@@ -1147,6 +1158,13 @@ async def _uploaders() -> None:
     _pass_result("uploaders", await uploaders.run())
 
 
+async def _mas_subs() -> None:
+    from bankai.web import mas_subs
+
+    with _pass_running("mas_subs"):
+        _pass_result("mas_subs", await mas_subs.run())
+
+
 async def _private_seeding() -> None:
     from bankai.torrent import seeding
 
@@ -1260,6 +1278,9 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     next_uploaders = time.monotonic() + 150.0
     uploaders_task: asyncio.Future | None = None
     _pass_due("uploaders", next_uploaders)
+    next_mas_subs = time.monotonic() + 600.0
+    mas_subs_task: asyncio.Future | None = None
+    _pass_due("mas_subs", next_mas_subs)
     next_review_audio = time.monotonic() + 90.0
     _pass_due("review_audio", next_review_audio)
     next_private_seeding = time.monotonic() + 120.0
@@ -1364,6 +1385,14 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                 log.warning("uploader pass failed: %r", uploaders_task.exception())
             uploaders_task = asyncio.ensure_future(_uploaders())
             _pass_task("uploaders", uploaders_task)
+        # Off to the side: German subtitles fitted to German-dubbed films (reads whole files, in a thread).
+        if _due("mas_subs", next_mas_subs) and (mas_subs_task is None or mas_subs_task.done()):
+            next_mas_subs = time.monotonic() + interval("mas_subs")
+            _pass_due("mas_subs", next_mas_subs)
+            if mas_subs_task is not None and mas_subs_task.exception() is not None:
+                log.warning("German subtitle pass failed: %r", mas_subs_task.exception())
+            mas_subs_task = asyncio.ensure_future(_mas_subs())
+            _pass_task("mas_subs", mas_subs_task)
         # Large files waiting for review: their audio read once (a thread of review_audio's own).
         if _due("review_audio", next_review_audio):
             next_review_audio = time.monotonic() + interval("review_audio")
