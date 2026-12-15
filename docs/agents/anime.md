@@ -157,7 +157,7 @@ an account below "member" rank is refused: "Only member rank and above can use A
 descriptions there), nyaa (German searches) and AniRena (`web/anirena.py`, Dec 2026: "German", "Ger", "GerDub",
 "Deutsch" -- its search wants every word, so "German Dub" misses "Ger Dub" -- three pages each; its `lang=german`
 filter counts German subtitles and uploaders tag German dubs "English", so German is read from names and descriptions;
-each release's info hash read once from its magnet redirect, `anirena_hashes`). German is told three ways (`german_by`): the source lists it, the name
+each release's info hash read once from its magnet redirect, `anirena_hashes`). German is told (`german_by`) -- the name read by `name_evidence` (Dec 2026): plainly ("Ger Dub", "GerDub", "German DL", "Dual Audio ... German", "German AC3", a scene name's bare "German") is `name`; German only as a tag ("[GER]") or in a list of languages ("JAP.ENG.GER") is weak: its description is read, and without one saying audio the release is shown tagged Unsure (`unsure`; Prowlarr's at once, it has no descriptions); Erai-raws' "[GER]" is their German-subtitle tag and is left out (Made in Abyss was offered as a dub). Stored rows are read again by the rule in `review`. Before that, German was told three ways: the source lists it, the name
 says it (`named_german`: `german_audio_named` plus "GerDub"), or the description does (`german_in_description`: a
 MediaInfo audio track, "German Dub", an "Audio: Japanese, German" line read up to where the subtitles are named -- "Audio:
 Japanese | Subtitles: German" and "German subtitles" are no audio); a release whose name mentions German without saying
