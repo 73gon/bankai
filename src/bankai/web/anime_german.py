@@ -25,11 +25,18 @@ Sources, every pass (``discover``): nekobt (its own audio-language filter: the n
 back through the older ones a few pages a pass until its first; and a search for "German" whose
 releases have their descriptions read), AnimeZ (when its login is set up; audio languages listed by
 the tracker; the same reading back, one request every 6 s), Prowlarr (its public indexers, German
-names alone -- Prowlarr gives no description) and nyaa (German names, and descriptions).
+names alone -- Prowlarr gives no description), nyaa (German names, and descriptions) and AniRena (the same,
+searched for German, Ger, GerDub and Deutsch: its search wants every word; its own language filter counts
+German subtitles; each release's info hash read once from its magnet link).
+
+Not offered: a release named as a Movies & Shows title its AniList match is not (the series Dark, not
+the OVA), an anime film Movies & Shows has with German audio, and names the user said are not the entry
+they were matched to ("Not this anime": ``rejected``).
 
 State: ``anime_german.json`` -- releases by id (the info hash, else a hash of name and size), each with
 its status (review, queued, discarded); ``cursors``: how far back each source has been read;
-``descriptions``: what a release's description said, read once; ``links``: names matched by hand.
+``descriptions``: what a release's description said, read once; ``links``: names matched by hand;
+``rejected``: name -> AniList entries it is not; ``anirena_hashes``: AniRena torrent id -> info hash.
 """
 
 from __future__ import annotations
@@ -67,7 +74,10 @@ DESCRIPTIONS_PER_PASS = 30
 # Fewer and it cannot download: German anime releases are thinly seeded.
 MIN_SEEDERS = 1
 
-SOURCE_LABEL = {"nekobt": "nekobt", "animez": "AnimeZ", "prowlarr": "Prowlarr", "nyaa": "nyaa"}
+SOURCE_LABEL = {"nekobt": "nekobt", "animez": "AnimeZ", "prowlarr": "Prowlarr", "nyaa": "nyaa", "anirena": "AniRena"}
+# AniRena's search wants every word, so "German Dub" misses "Ger Dub": its names say German in these.
+ANIRENA_QUERIES = ("German", "Ger", "GerDub", "Deutsch")
+ANIRENA_PAGES = 3
 
 
 # ---- telling German audio: the shared rules (``bankai.release_names``) --------------------------------
@@ -89,7 +99,7 @@ def _read() -> dict[str, Any]:
     except (OSError, ValueError):
         raw = {}
     raw = raw if isinstance(raw, dict) else {}
-    for key in ("releases", "cursors", "descriptions", "links", "rejected"):
+    for key in ("releases", "cursors", "descriptions", "links", "rejected", "anirena_hashes"):
         if not isinstance(raw.get(key), dict):
             raw[key] = {}
     if not isinstance(raw.get("discarded_names"), list):
@@ -294,6 +304,49 @@ async def _nyaa(found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) 
                 unsure.append(row)
 
 
+async def _anirena(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) -> None:
+    """AniRena's German releases: names that say German audio, and names that mention German (their
+    descriptions read). Each one's info hash is asked once (its magnet link) and kept: one torrent, whichever
+    site lists it."""
+    from bankai.web import anirena
+
+    hashes: dict[str, str] = data["anirena_hashes"]
+    async with anirena._client() as client:
+        for query in ANIRENA_QUERIES:
+            progress.update(step=f"Searching AniRena for {query}")
+            for page in range(ANIRENA_PAGES):
+                try:
+                    entries, more, _url = await anirena.listing(query, page=page, client=client)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("AniRena search %r failed: %r", query, exc)
+                    break
+                for entry in entries:
+                    if not mentions_german(entry["title"]) or entry["seeders"] < MIN_SEEDERS:
+                        continue
+                    if entry["id"] not in hashes:
+                        try:
+                            magnet, info_hash = await anirena.magnet(entry["id"], client=client)
+                        except Exception as exc:  # noqa: BLE001 -- asked again on the next pass
+                            log.info("AniRena magnet of %s not read: %r", entry["title"][:80], exc)
+                            continue
+                        hashes[entry["id"]] = info_hash
+                    info_hash = hashes[entry["id"]]
+                    row = _row(
+                        "anirena", title=entry["title"], size_bytes=entry["size_bytes"], seeders=entry["seeders"],
+                        leechers=entry["leechers"], published=entry["published_at"], info_url=entry["detail_url"],
+                        torrent_url=entry["download_url"], info_hash=info_hash, source_id=entry["id"],
+                        magnet_uri=f"magnet:?xt=urn:btih:{info_hash}&tr=https%3A%2F%2Ftracker.anirena.com%2Fannounce"
+                                   "&tr=udp%3A%2F%2Ftracker-udp.anirena.com%3A80%2Fannounce",
+                        german_by="name" if named_german(entry["title"]) else None,
+                    )
+                    if row["german_by"]:
+                        _keep(found, row)
+                    else:
+                        unsure.append(row)
+                if not more:
+                    break
+
+
 def _keep(found: dict[str, dict[str, Any]], row: dict[str, Any]) -> None:
     """The same torrent from another source: the best seeded listing, the surest German."""
     if row["seeders"] < MIN_SEEDERS:
@@ -307,9 +360,11 @@ def _keep(found: dict[str, dict[str, Any]], row: dict[str, Any]) -> None:
 
 async def _description(row: dict[str, Any]) -> str | None:
     """A release's description, as its source gives it; None when it cannot be read."""
-    from bankai.web import anime, nekobt
+    from bankai.web import anime, anirena, nekobt
 
     try:
+        if row["source"] == "anirena" and row.get("source_id"):
+            return (await anirena.detail(str(row["source_id"])))["description"]
         if row["source"] == "nekobt" and row.get("source_id"):
             return await nekobt.description(str(row["source_id"]))
         if row["source"] == "nyaa" and row.get("info_url"):
@@ -358,6 +413,7 @@ async def discover() -> dict[str, int]:
         await _animez(data, found)
         await _prowlarr(found)
         await _nyaa(found, unsure)
+        await _anirena(data, found, unsure)
         described = await _read_descriptions(data, found, unsure)
         progress.update(step="Matching names to AniList")
         rows = list(found.values())
@@ -411,6 +467,7 @@ async def discover() -> dict[str, int]:
         fresh = _read()
         fresh["cursors"] = data["cursors"]
         fresh["descriptions"].update(data["descriptions"])
+        fresh["anirena_hashes"].update(data["anirena_hashes"])
         for ident, row in data["releases"].items():
             old = fresh["releases"].get(ident)
             # A decision made meanwhile (downloaded, removed, linked) is kept.

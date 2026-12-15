@@ -77,6 +77,7 @@ type Saved = {
   nyaa: SourceView<NyaaFilters>;
   nekobt: SourceView<NekobtFilters>;
   animez: SourceView<AnimezFilters>;
+  anirena: SourceView<Common>;
 };
 
 const COMMON: Common = { quality: 'all', publisher: '', titleFilters: '', descriptionFilters: '', minSeeders: '' };
@@ -85,6 +86,7 @@ const DEFAULT_SAVED: Saved = {
   nyaa: { query: '', filters: { ...COMMON, category: '1_0' } },
   nekobt: { query: '', filters: { ...COMMON, subtitles: [], audio: [], batch: 'any' } },
   animez: { query: '', filters: { ...COMMON, subtitles: [], audio: [], batch: 'any', format: 'all', freeleech: false } },
+  anirena: { query: '', filters: { ...COMMON } },
 };
 // The source, each source's search and filters: the tab opens where it was left.
 const SAVED_KEY = 'bankai:anime-discover';
@@ -123,8 +125,8 @@ const KIND_ITEMS = [
   { value: 'show', label: 'Show episodes' },
   { value: 'movie', label: 'Movie' },
 ];
-const SOURCE_LABEL: Record<SearchSource, string> = { nyaa: 'Nyaa', nekobt: 'nekobt', animez: 'AnimeZ', erai: 'Erai-raws' };
-const SOURCES: SearchSource[] = ['nyaa', 'nekobt', 'animez', 'erai'];
+const SOURCE_LABEL: Record<SearchSource, string> = { nyaa: 'Nyaa', nekobt: 'nekobt', animez: 'AnimeZ', anirena: 'AniRena', erai: 'Erai-raws' };
+const SOURCES: SearchSource[] = ['nyaa', 'nekobt', 'anirena', 'animez', 'erai'];
 const rowSource = (source: SearchSource): AnimeSource => (source === 'erai' ? 'nyaa' : source);
 
 function strings(value: unknown, fallback: string[]): string[] {
@@ -143,6 +145,7 @@ function loadSaved(): Saved {
     const nyaa = (raw?.nyaa?.filters ?? old ?? {}) as Record<string, unknown>;
     const nekobt = (raw?.nekobt?.filters ?? {}) as Record<string, unknown>;
     const animez = (raw?.animez?.filters ?? {}) as Record<string, unknown>;
+    const anirena = (raw?.anirena?.filters ?? {}) as Record<string, unknown>;
     const common = (from: Record<string, unknown>): Common => ({
       quality: text(from.quality, COMMON.quality),
       publisher: text(from.publisher, ''),
@@ -173,6 +176,7 @@ function loadSaved(): Saved {
           freeleech: animez.freeleech === true,
         },
       },
+      anirena: { query: text(raw?.anirena?.query, ''), filters: common(anirena) },
     };
   } catch {
     return structuredClone(DEFAULT_SAVED);
@@ -198,10 +202,10 @@ function store(saved: Saved) {
 
 // Kept while the app runs: the searched view and its page, per source, and what came back.
 let discoverView: Saved = loadSaved();
-const pages: Record<AnimeSource, number> = { nyaa: 0, nekobt: 0, animez: 0 };
+const pages: Record<AnimeSource, number> = { nyaa: 0, nekobt: 0, animez: 0, anirena: 0 };
 const resultCache = new Map<string, AnimeSearchPage>();
 
-type AnyFilters = NyaaFilters | NekobtFilters | AnimezFilters;
+type AnyFilters = NyaaFilters | NekobtFilters | AnimezFilters | Common;
 
 function cacheKey(source: AnimeSource, view: SourceView<AnyFilters>, page: number) {
   return JSON.stringify([source, view, page]);
@@ -224,6 +228,10 @@ function fetchPage(source: AnimeSource, view: SourceView<AnyFilters>, page: numb
       ...common, subtitles: z.subtitles, audio: z.audio, batch,
       formats: z.format === 'all' ? undefined : [z.format], freeleech: z.freeleech,
     });
+  }
+  if (source === 'anirena') {
+    const { descriptionFilters: _unused, ...rest } = common;
+    return api.animeSearchAnirena(view.query, rest);
   }
   if (source === 'nekobt') {
     const n = f as NekobtFilters;
@@ -542,6 +550,8 @@ function DescriptionDrawer({ entry, onClose }: { entry: AnimeEntry | null; onClo
       ? api.nekobtDescription(String(entry.id)).then((result) => result.description)
       : entry.source === 'animez'
         ? api.animezDescription(String(entry.id)).then((result) => result.description)
+      : entry.source === 'anirena'
+        ? api.anirenaDescription(String(entry.id)).then((result) => result.description)
         : api.animeDetail(entry.detail_url).then((result) => result.description);
     load
       .then((value) => !cancelled && setBody(value || 'This release has no description.'))
@@ -778,6 +788,7 @@ export default function Anime() {
 
   const nekobt = source === 'nekobt';
   const animez = source === 'animez';
+  const anirena = source === 'anirena';
   // Both say per release what audio and subtitles it has: filtered by them.
   const languaged = nekobt || animez;
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIR));
@@ -788,6 +799,7 @@ export default function Anime() {
         <ToggleGroup aria-label='Source' value={[source]} onValueChange={(values) => { if (values[0]) switchSource(values[0] as SearchSource); }}>
           <ToggleGroupItem value='nyaa'>nyaa.si</ToggleGroupItem>
           <ToggleGroupItem value='nekobt'>nekobt.to</ToggleGroupItem>
+          <ToggleGroupItem value='anirena'>AniRena</ToggleGroupItem>
           <ToggleGroupItem value='animez'>AnimeZ</ToggleGroupItem>
           <ToggleGroupItem value='erai'>Erai-raws</ToggleGroupItem>
         </ToggleGroup>
@@ -817,7 +829,9 @@ export default function Anime() {
             value={draft.query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder='Anime title in English or Japanese — leave empty to browse'
+            placeholder={anirena
+              ? 'Anime title — "exact phrase", !word to leave out, group:name — leave empty to browse'
+              : 'Anime title in English or Japanese — leave empty to browse'}
             aria-label='Anime title'
             className='min-w-60 flex-1'
           />
@@ -830,7 +844,7 @@ export default function Anime() {
                 <SimpleSelect label='Format' items={FORMAT_ITEMS} value={(draft.filters as AnimezFilters).format} onChange={(value) => setFilter('format', value)} className='w-36' />
               )}
             </>
-          ) : (
+          ) : anirena ? null : (
             <SimpleSelect label='Nyaa category' items={CATEGORY_ITEMS} value={(draft.filters as NyaaFilters).category} onChange={(value) => setFilter('category', value)} className='w-40' />
           )}
         </div>
@@ -863,11 +877,11 @@ export default function Anime() {
             value={draft.filters.titleFilters}
             onChange={(event) => setFilter('titleFilters', event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder='Title contains — GER, German, Dual Audio'
-            aria-label='Title contains, any of these, comma separated'
+            placeholder='Title contains — GER, German, !720p to leave out'
+            aria-label='Title contains, any of these, comma separated; !word leaves out'
             className='min-w-40 flex-1'
           />
-          {!animez && <Input
+          {!animez && !anirena && <Input
             value={draft.filters.descriptionFilters}
             onChange={(event) => setFilter('descriptionFilters', event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && applySearch()}

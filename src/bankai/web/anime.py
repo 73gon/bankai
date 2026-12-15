@@ -83,7 +83,18 @@ def is_nyaa_url(url: str) -> bool:
 def split_filter_terms(raw: str | None) -> list[str]:
     if not raw:
         return []
-    return [term.strip().casefold() for term in re.split(r"[,;\n]+", raw) if term.strip()]
+    return [term.strip().strip('"').casefold() if not term.strip().startswith("!") else "!" + term.strip()[1:].strip().strip('"').casefold()
+            for term in re.split(r"[,;\n]+", raw) if term.strip().strip('"!').strip()]
+
+
+def terms_match(text: str, terms: list[str]) -> bool:
+    """A filter's terms against a title or description: any of the plain ones in it (when there are any), none
+    of those written with ``!`` ("German, !720p" -- German, and not 720p; AniRena's own way to leave out)."""
+    text = text.casefold()
+    wanted = [term for term in terms if not term.startswith("!")]
+    if any(term[1:] in text for term in terms if term.startswith("!")):
+        return False
+    return not wanted or any(term in text for term in wanted)
 
 
 # Pure functions of a release name, asked about the same tens of thousands
@@ -882,11 +893,9 @@ def _matches_filters(
         return False
     if entry.seeders < min_seeders:
         return False
-    if title_terms and not any(term in entry.title.casefold() for term in title_terms):
+    if title_terms and not terms_match(entry.title, title_terms):
         return False
-    return not description_terms or any(
-        term in entry.description.casefold() for term in description_terms
-    )
+    return not description_terms or terms_match(entry.description, description_terms)
 
 
 async def search(
@@ -1011,6 +1020,7 @@ __all__ = [
     "release_episode_info",
     "search",
     "split_filter_terms",
+    "terms_match",
 ]
 
 

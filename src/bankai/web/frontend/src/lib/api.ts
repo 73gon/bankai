@@ -620,7 +620,7 @@ export interface AnimeAniListMatch {
 }
 
 /** Where Search finds releases: Erai-raws has a listing of its own (``eraiReleases``), the rest these rows. */
-export type AnimeSource = 'nyaa' | 'nekobt' | 'animez';
+export type AnimeSource = 'nyaa' | 'nekobt' | 'animez' | 'anirena';
 
 export interface AnimeEntry {
   source: AnimeSource;
@@ -2475,6 +2475,18 @@ export const api = {
     if (options.minSeeders) params.set('min_seeders', String(options.minSeeders));
     return request<AnimeSearchPage>(`/api/anime/nekobt?${params.toString()}`);
   },
+  /** AniRena: the query goes as typed, its operators and all ("exact phrase", !word, group:name). */
+  animeSearchAnirena: (q: string, options: AnimeSearchOptions = {}) => {
+    const params = new URLSearchParams({ q });
+    if (options.page != null) params.set('page', String(options.page));
+    if (options.quality) params.set('quality', options.quality);
+    if (options.publisher) params.set('publisher', options.publisher);
+    if (options.titleFilters) params.set('title_filters', options.titleFilters);
+    if (options.minSeeders) params.set('min_seeders', String(options.minSeeders));
+    return request<AnimeSearchPage>(`/api/anime/anirena?${params.toString()}`);
+  },
+  anirenaDescription: (id: string) =>
+    request<{ description: string }>(`/api/anime/anirena/description?id=${encodeURIComponent(id)}`),
   animeSearchAnimez: (q: string, options: AnimezSearchOptions = {}) => {
     const params = new URLSearchParams({ q });
     if (options.page != null) params.set('page', String(options.page));

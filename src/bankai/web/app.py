@@ -666,7 +666,7 @@ class AnimeDownloadRequest(BaseModel):
     # A movie from the search page stages, for the movies' Transfer.
     publish: bool = False
     # Where it was found: "nyaa", "nekobt" -- by its magnet alone, no .torrent link --, or
-    # "animez" -- by its .torrent alone (a private tracker: no magnet).
+    # "animez" -- by its .torrent alone (a private tracker: no magnet) --, or "anirena" (its magnet asked at download).
     source: str = "nyaa"
     # Where an anime film goes, said by hand: "anime" or "movie" (else ``anilist.film_home`` decides).
     film_home: str | None = None
@@ -2147,6 +2147,44 @@ def create_app() -> Any:
             raise HTTPException(status_code=502, detail=f"nekobt search failed: {exc}") from exc
         await asyncio.to_thread(anime_mod.mark_owned, result["items"])
         return result
+
+    @app.get("/api/anime/anirena")
+    async def anime_search_anirena(
+        q: str = Query(""),
+        page: int = Query(0, ge=0),
+        quality: str | None = Query(None),
+        publisher: str | None = Query(None),
+        title_filters: str | None = Query(None),
+        min_seeders: int = Query(0, ge=0),
+    ) -> dict:
+        """Search's AniRena source: its listing, the query passed on with its operators ("exact phrase",
+        !word, group:name), rows as Nyaa's come."""
+        from bankai.web import anirena
+
+        try:
+            result = await _kept_listing(
+                ("anirena", q, page, quality, publisher, title_filters, min_seeders),
+                lambda: anirena.search(
+                    q, page=page, quality=quality, publisher=publisher, title_filters=title_filters, min_seeders=min_seeders,
+                ),
+            )
+        except Exception as exc:
+            log.warning("AniRena search failed: %r", exc)
+            raise HTTPException(status_code=502, detail=f"AniRena search failed: {exc}") from exc
+        await asyncio.to_thread(anime_mod.mark_owned, result["items"])
+        return result
+
+    @app.get("/api/anime/anirena/description")
+    async def anime_anirena_description(id: str = Query(..., min_length=1)) -> dict:
+        from bankai.web import anirena
+
+        try:
+            found = await anirena.detail(id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"AniRena did not answer: {exc}") from exc
+        return {"description": found["description"]}
 
     @app.get("/api/anime/animez")
     async def anime_search_animez(
@@ -3908,6 +3946,19 @@ def create_app() -> Any:
 
         from_nekobt = req.source == "nekobt"
         from_animez = req.source == "animez"
+        if req.source == "anirena":
+            # AniRena's rows carry no info hash: its magnet link (a redirect) gives it, asked now.
+            from bankai.web import anirena
+
+            ident = anirena.torrent_id(req.detail_url)
+            if ident is None or anirena.torrent_id(req.torrent_url) != ident:
+                raise HTTPException(status_code=422, detail="an AniRena download needs its AniRena links")
+            try:
+                magnet, info_hash = await anirena.magnet(ident)
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"AniRena gave no magnet: {exc}") from exc
+            req = req.model_copy(update={"magnet_uri": magnet, "info_hash": info_hash})
+            from_nekobt = True  # by its magnet alone, as nekobt's
         if from_animez:
             if avistaz.site_of(req.torrent_url) != "animez" or avistaz.site_of(req.detail_url) != "animez":
                 raise HTTPException(status_code=422, detail="an AnimeZ download needs its AnimeZ links")

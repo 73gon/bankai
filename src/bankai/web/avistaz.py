@@ -408,7 +408,7 @@ async def anime_search(
             return False
         if wanted_publisher and wanted_publisher not in anime_mod._compact(row["publisher"] or row["title"]):
             return False
-        if title_terms and not any(term in row["title"].casefold() for term in title_terms):
+        if title_terms and not anime_mod.terms_match(row["title"], title_terms):
             return False
         if subtitles and not set(subtitles) & set(row["sub_langs"]):
             return False

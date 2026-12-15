@@ -180,10 +180,10 @@ def _keep(
         return False
     if publisher and not _publisher_matches(publisher, row):
         return False
-    if title_terms and not any(term in row["title"].casefold() for term in title_terms):
+    if title_terms and not anime_mod.terms_match(row["title"], title_terms):
         return False
     description = _DESCRIPTIONS.get(row["id"], "").casefold()
-    if description_terms and not any(term in description for term in description_terms):
+    if description_terms and not anime_mod.terms_match(description, description_terms):
         return False
     if subtitles and not set(subtitles) & set(row["sub_langs"] + row["fansub_langs"]):
         return False

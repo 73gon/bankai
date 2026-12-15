@@ -178,6 +178,7 @@ def test_the_pass_keeps_german_releases_and_reads_descriptions(known, monkeypatc
     monkeypatch.setattr(german, "_animez", nothing)
     monkeypatch.setattr(german, "_prowlarr", nothing)
     monkeypatch.setattr(german, "_nyaa", nothing)
+    monkeypatch.setattr(german, "_anirena", nothing)
     monkeypatch.setattr(german, "_description", description)
     monkeypatch.setattr(anime, "anilist_matches", matches)
 
@@ -332,3 +333,38 @@ def test_a_queued_release_leaves_when_its_download_ends(known, monkeypatch: pyte
     assert rows["b"]["status"] == "review" and rows["b"]["failed"] == "no seeders"
     german.mark_queued("b", "job")
     assert german.load()["releases"]["b"]["failed"] is None
+
+
+def test_anirena_s_german_releases_with_their_info_hash_asked_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from bankai.web import anirena
+
+    def entry(ident: str, title: str) -> dict:
+        return {"id": ident, "title": title, "size_bytes": 5, "seeders": 2, "leechers": 0, "published_at": None,
+                "detail_url": anirena.detail_url(ident), "download_url": anirena.torrent_url(ident)}
+
+    listed = [
+        entry("019d5dfe-076e-7d90-9eed-dab3a972fe38", "My Star - Oshi no Ko S2 Ger Dub HDR (1080p)"),
+        entry("019d5dfe-0000-7d90-9eed-dab3a972fe38", "[Kitsune] Papillon Rose (sub Ita, Eng, Ger)"),
+        entry("019d5dfe-1111-7d90-9eed-dab3a972fe38", "[SubsPlease] Frieren - 05 (1080p)"),
+    ]
+    asked: list[str] = []
+
+    async def listing(query, *, page=0, client=None):
+        return listed, False, ""
+
+    async def magnet(ident, *, client=None):
+        asked.append(ident)
+        return f"magnet:?xt=urn:btih:{'b' * 40}", "b" * 40
+
+    monkeypatch.setattr(anirena, "listing", listing)
+    monkeypatch.setattr(anirena, "magnet", magnet)
+    data = {"anirena_hashes": {}}
+    found: dict = {}
+    unsure: list = []
+    asyncio.run(german._anirena(data, found, unsure))
+    (row,) = found.values()
+    assert row["source"] == "anirena" and row["info_hash"] == "b" * 40 and row["german_by"] == "name"
+    assert row["source_id"] == listed[0]["id"] and row["magnet_uri"].startswith("magnet:?xt=urn:btih:" + "b" * 40)
+    assert listed[1]["title"] in [entry["title"] for entry in unsure]
+    # Every query lists them again: each magnet asked once.
+    assert len(asked) == len(set(asked)) == 2
