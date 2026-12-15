@@ -474,7 +474,7 @@ export interface AnimeGermanRelease {
   status: 'review' | 'queued';
   found_at: number;
   /** How German audio was told: the source lists it, the name says it, or the description does. */
-  german_by: 'listed' | 'name' | 'description' | null;
+  german_by: 'listed' | 'name' | 'description' | 'unsure' | null;
   episode: number | null;
   indexer?: string | null;
   /** First and last episode it holds; null when not known. */

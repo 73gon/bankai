@@ -16,6 +16,8 @@ waits under Unmatched, to be linked by hand or removed.
 Where German audio is told from (``german_by``):
 - ``listed``: the source names each release's audio languages (nekobt, AnimeZ) and German is one;
 - ``name``: the release's name says German audio ("German Dub", "GerDub", "German DL", "Deutsch");
+- ``unsure``: German is only a tag in the name ("[GER]") or one of a list of languages ("JAP.ENG.GER"), and no
+  description says it is audio: shown, tagged Unsure (``name_evidence``; Erai-raws' "[GER]" is subtitles and left out);
 - ``description``: the release's page says so -- a MediaInfo audio track in German, or an
   "Audio: Japanese, German" line. Descriptions are often clearer than names ("[GerSub]" names whose
   description lists a German dub too), so a release whose name mentions German without saying it is
@@ -84,6 +86,48 @@ ANIRENA_PAGES = 3
 
 from bankai.release_names import german_audio_named as named_german  # noqa: E402
 from bankai.release_names import german_in_description, mentions_german  # noqa: E402,F401
+
+# How sure each way of telling German audio is: a surer one found later replaces a less sure one.
+_SURE = {None: 0, "unsure": 1, "name": 2, "description": 2, "listed": 3}
+# Words that make a German in a name audio: "Ger Dub", "GerDub", "German DL", "Dual Audio [English + German]".
+_AUDIO_WORDS = {"dub", "dubbed", "gerdub", "gerdubbed", "synchro", "audio", "dual", "dl"}
+# An audio codec right after "German" is its track: "German AC3", "German DTS-HD".
+_CODEC_WORDS = {"ac3", "eac3", "dts", "dd", "ddp", "dd5", "ddp5", "aac", "truehd", "flac", "opus", "mp3", "atmos"}
+# Other languages beside German in a list: "JAP.ENG.GER", "Rus.Eng.Fre.Ger", "Japanese+German+Polish" -- audio
+# or subtitles, the name does not say.
+_LANGUAGE_WORDS = {
+    "eng", "en", "english", "jap", "jpn", "ja", "japanese", "rus", "russian", "fre", "fra", "french", "ita", "italian",
+    "spa", "spanish", "esp", "pol", "polish", "por", "pt", "portuguese", "kor", "korean", "chi", "chinese", "multi", "ara",
+}
+_GERMAN_WORDS = {"german", "ger", "deu", "deutsch"}
+
+
+def name_evidence(title: str) -> str | None:
+    """What a release's name says of German audio, as anime groups write names: ``"name"`` when it says so
+    plainly ("Ger Dub", "GerDub", "German DL", "Dual Audio ... German", "German AC3", a scene name's bare
+    "German"); ``"weak"`` when German is only a tag ("[GER]") or one of a list of languages ("JAP.ENG.GER"),
+    which is subtitles as often as audio; None when it does not say German audio at all -- and Erai-raws' own
+    "[GER]", their tag for German subtitles ("[Erai-raws] Made in Abyss - 01 ~ 13 [1080p][GER]" was offered
+    as a dub, Dec 2026)."""
+    if not named_german(title):
+        return None
+    words = re.findall(r"[a-z0-9]+", title.casefold())
+    said = {word for at, word in enumerate(words) if not (word == "dl" and at and words[at - 1] == "web")}
+    if said & _AUDIO_WORDS or "multiaudio" in title.casefold().replace(" ", "").replace("-", ""):
+        return "name"
+    german_at = [at for at, word in enumerate(words) if word in _GERMAN_WORDS]
+    if any(at + 1 < len(words) and words[at + 1] in _CODEC_WORDS for at in german_at):
+        return "name"
+    listed = any(
+        (at and words[at - 1] in _LANGUAGE_WORDS) or (at + 1 < len(words) and words[at + 1] in _LANGUAGE_WORDS)
+        for at in german_at
+    )
+    tagged = re.search(r"[\[(]\s*(?:ger|german|deu)\s*[\])]", title, re.I) is not None
+    if not listed and not tagged:
+        return "name"  # a scene name: "Show S01 German 1080p WEB" is German audio, its subtitles would say Subbed
+    if re.match(r"\s*\[erai-raws\]", title, re.I):
+        return None
+    return "weak"
 
 
 # ---- the store --------------------------------------------------------------------------------------
@@ -203,10 +247,10 @@ async def _nekobt(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure
         for item in answer["items"]:
             if _listed_german(item.get("audio_langs") or []):
                 _keep(found, _nekobt_row(item, "listed"))
-            elif named_german(item["title"]):
+            elif name_evidence(item["title"]) == "name":
                 _keep(found, _nekobt_row(item, "name"))
             else:
-                unsure.append(_nekobt_row(item, None))
+                unsure.append({**_nekobt_row(item, None), "weak": name_evidence(item["title"]) == "weak"})
 
 
 def _nekobt_row(item: dict[str, Any], german_by: str | None) -> dict[str, Any]:
@@ -264,13 +308,15 @@ async def _prowlarr(found: dict[str, dict[str, Any]]) -> None:
                 log.warning("Prowlarr search %r failed: %r", query, exc)
                 continue
             for candidate in candidates:
-                if not named_german(candidate.title):
+                evidence = name_evidence(candidate.title)
+                if evidence is None:
                     continue
                 row = _row(
                     "prowlarr", title=candidate.title, size_bytes=candidate.size_bytes, seeders=candidate.seeders,
                     leechers=candidate.leechers, published=candidate.publish_date, info_url=candidate.info_url,
                     torrent_url=candidate.download_url, magnet_uri=candidate.magnet_uri, info_hash=candidate.info_hash,
-                    german_by="name",
+                    # No description to read: a name that only lists German stays unsure.
+                    german_by="name" if evidence == "name" else "unsure",
                 )
                 row["indexer"] = candidate.indexer
                 _keep(found, row)
@@ -296,8 +342,10 @@ async def _nyaa(found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) 
             row = _row(
                 "nyaa", title=entry.title, size_bytes=entry.size_bytes, seeders=entry.seeders, leechers=entry.leechers,
                 published=entry.published_at, info_url=entry.detail_url, torrent_url=entry.download_url,
-                magnet_uri=entry.magnet_uri, info_hash=entry.info_hash, german_by="name" if named_german(entry.title) else None,
+                magnet_uri=entry.magnet_uri, info_hash=entry.info_hash,
+                german_by="name" if name_evidence(entry.title) == "name" else None,
             )
+            row["weak"] = name_evidence(entry.title) == "weak"
             if row["german_by"]:
                 _keep(found, row)
             else:
@@ -337,8 +385,9 @@ async def _anirena(data: dict[str, Any], found: dict[str, dict[str, Any]], unsur
                         torrent_url=entry["download_url"], info_hash=info_hash, source_id=entry["id"],
                         magnet_uri=f"magnet:?xt=urn:btih:{info_hash}&tr=https%3A%2F%2Ftracker.anirena.com%2Fannounce"
                                    "&tr=udp%3A%2F%2Ftracker-udp.anirena.com%3A80%2Fannounce",
-                        german_by="name" if named_german(entry["title"]) else None,
+                        german_by="name" if name_evidence(entry["title"]) == "name" else None,
                     )
+                    row["weak"] = name_evidence(entry["title"]) == "weak"
                     if row["german_by"]:
                         _keep(found, row)
                     else:
@@ -353,9 +402,11 @@ def _keep(found: dict[str, dict[str, Any]], row: dict[str, Any]) -> None:
         return
     old = found.get(row["id"])
     if old is None or row["seeders"] > old["seeders"]:
-        if old is not None and old.get("german_by") == "listed":
-            row["german_by"] = "listed"
+        if old is not None and _SURE.get(old.get("german_by"), 0) > _SURE.get(row.get("german_by"), 0):
+            row["german_by"] = old["german_by"]
         found[row["id"]] = row
+    elif _SURE.get(row.get("german_by"), 0) > _SURE.get(old.get("german_by"), 0):
+        old["german_by"] = row["german_by"]
 
 
 async def _description(row: dict[str, Any]) -> str | None:
@@ -394,6 +445,9 @@ async def _read_descriptions(data: dict[str, Any], found: dict[str, dict[str, An
             data["descriptions"][row["id"]] = known
         if known.get("german"):
             _keep(found, {**row, "german_by": "description"})
+        elif row.get("weak"):
+            # The name lists German, the description does not say it is audio: shown, said to be unsure.
+            _keep(found, {**row, "german_by": "unsure"})
     return read
 
 
@@ -448,7 +502,8 @@ async def discover() -> dict[str, int]:
             if not kept.get("linked"):
                 # Matched again: a better reading (the shared matcher's) reaches releases found before it.
                 kept.update(anilist_id=anilist_id, episode=episode)
-            if row.get("german_by") == "listed" or not kept.get("german_by"):
+            if _SURE.get(row.get("german_by"), 0) >= _SURE.get(kept.get("german_by"), 0) or kept.get("german_by") == "name":
+                # "name" as an earlier pass read it: read again by today's rule (Erai-raws' "[GER]" is no dub).
                 kept["german_by"] = row.get("german_by")
             kept["seen_at"] = now
             continue
@@ -854,6 +909,11 @@ def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
             "status", "found_at", "german_by", "episode", "indexer", "failed",
         )}
         release["source_label"] = SOURCE_LABEL.get(row["source"], row["source"])
+        if release["german_by"] == "name" and (evidence := name_evidence(row["title"])) != "name":
+            # Kept by an earlier, looser reading of names: a German tag alone is unsure, Erai-raws' is subtitles.
+            if evidence is None:
+                continue
+            release["german_by"] = "unsure"
         aid = row.get("anilist_id")
         if not aid:
             unmatched.append(release)

@@ -368,3 +368,31 @@ def test_anirena_s_german_releases_with_their_info_hash_asked_once(monkeypatch: 
     assert listed[1]["title"] in [entry["title"] for entry in unsure]
     # Every query lists them again: each magnet asked once.
     assert len(asked) == len(set(asked)) == 2
+
+
+@pytest.mark.parametrize(
+    ("title", "evidence"),
+    [
+        ("My Star - Oshi no Ko S2 Ger Dub HDR (1080p)", "name"),
+        ("Show S01 GerDub 1080p", "name"),
+        ("Title.2019.German.DL.1080p.x264.AC3", "name"),
+        ("Dark (2017) S01 720p NF WEB-DL Dual Audio [English + German]", "name"),
+        ("Show.S01.German.AC3.1080p", "name"),
+        ("Frieren S01 German 1080p WEB x264", "name"),  # a scene name: subtitles would say Subbed
+        ("Chainsaw Man the Movie Reze Arc 1080p.JAP.ENG.GER H.265 10bit", "weak"),  # a list of languages
+        ("Frieren S01 [GER] 1080p", "weak"),  # a tag
+        ("[Erai-raws] Made in Abyss - 01 ~ 13 [1080p][GER]", None),  # Erai-raws' tag for German subtitles
+        ("[Group] Show - 05 [GerSub]", None),
+    ],
+)
+def test_what_a_name_says_of_german_audio(title: str, evidence) -> None:
+    assert german.name_evidence(title) == evidence
+
+
+def test_a_release_kept_by_the_looser_reading_is_read_again(known) -> None:
+    german._write({"releases": {
+        "a": {**_release("a", "[Erai-raws] Frieren - 01 ~ 28 [1080p][GER]", 1), "german_by": "name"},
+        "b": {**_release("b", "Frieren 1080p.JAP.ENG.GER", 1), "german_by": "name"},
+    }})
+    (card,) = german.review()["titles"]
+    assert [(release["id"], release["german_by"]) for release in card["releases"]] == [("b", "unsure")]

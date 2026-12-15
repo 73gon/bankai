@@ -445,7 +445,7 @@ function ReleaseRow({
   const anime = row.anime;
   const replace = (row.replaces?.length ?? 0) > 0;
   const facts = [
-    row.german_by ? `German ${row.german_by === 'listed' ? 'listed' : `in the ${row.german_by}`}` : null,
+    row.german_by && row.german_by !== 'unsure' ? `German ${row.german_by === 'listed' ? 'listed' : `in the ${row.german_by}`}` : null,
     span(row),
     effect(row, (anime?.owned ?? 0) > 0),
     row.source === 'animez' ? 'seeds after' : null,
@@ -482,7 +482,16 @@ function ReleaseRow({
         ) : (
           <span className='block truncate font-mono text-xs' title={row.title}>{row.title}</span>
         )}
-        {facts && <div className='truncate text-[0.68rem] text-muted-foreground' title={facts}>{facts}</div>}
+        {(facts || row.german_by === 'unsure') && (
+          <div className='flex min-w-0 items-center gap-1.5'>
+            {row.german_by === 'unsure' && (
+              <StatusTag variant='warning' title='Only a language tag in its name says German ("[GER]", "JAP.ENG.GER"), and no description says it is audio: it may be German subtitles alone'>
+                Unsure
+              </StatusTag>
+            )}
+            {facts && <div className='truncate text-[0.68rem] text-muted-foreground' title={facts}>{facts}</div>}
+          </div>
+        )}
         {row.failed && row.status !== 'queued' && (
           <div className='truncate text-[0.68rem] text-destructive' title={row.failed}>Download failed: {row.failed}</div>
         )}
