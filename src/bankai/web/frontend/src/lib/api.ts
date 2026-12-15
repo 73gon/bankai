@@ -3058,6 +3058,8 @@ export const api = {
   animeGermanQueued: (id: string) => request<{ ok: boolean }>(`/api/anime/german/${encodeURIComponent(id)}/queued`, { method: 'POST' }),
   animeGermanDiscard: (ids: string[]) =>
     request<{ discarded: number }>('/api/anime/german/discard', { method: 'POST', body: JSON.stringify({ ids }) }),
+  animeGermanReject: (ids: string[]) =>
+    request<{ rejected: number }>('/api/anime/german/reject', { method: 'POST', body: JSON.stringify({ ids }) }),
   animeGermanLink: (ids: string[], anilistId: number) =>
     request<{ linked: number }>('/api/anime/german/link', { method: 'POST', body: JSON.stringify({ ids, anilist_id: anilistId }) }),
   masReview: () => request<MasReview>('/api/mas/review'),

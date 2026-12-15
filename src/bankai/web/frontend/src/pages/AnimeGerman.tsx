@@ -1,6 +1,6 @@
 import { usePolled } from '@/lib/polling';
 import { useMemo, useState, type MouseEvent } from 'react';
-import { Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X } from 'lucide-react';
+import { Ban, Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X } from 'lucide-react';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
@@ -107,6 +107,16 @@ export default function AnimeGerman() {
       loading: 'Removing…',
       success: (result) => `${result.discarded} release${result.discarded === 1 ? '' : 's'} removed from the review`,
     }).then(() => load(), () => unhide(ids));
+  }
+
+  // Not the anime it was matched to: neither are later releases of its name (an indexer's leaves the review,
+  // as it is no anime; another source's waits under Unmatched).
+  function reject(ids: string[]) {
+    hide(ids);
+    void inBackground(api.animeGermanReject(ids), {
+      loading: 'Unmatching…',
+      success: (result) => `${result.rejected} release${result.rejected === 1 ? '' : 's'} unmatched; later ones of the name will be too`,
+    }).then(() => { unhide(ids); load(); }, () => unhide(ids));
   }
 
   // The ticked releases, checked in one dialog (GermanBatchDialog: each Replace's files asked of the swarm and
@@ -293,6 +303,7 @@ export default function AnimeGerman() {
                 // A blacklisted anime's downloads are refused: shown, tagged, not offered.
                 onDownload={row.anime?.blacklisted ? undefined : download}
                 onRemove={(r) => remove([r.id])}
+                onReject={(r) => reject([r.id])}
                 onLink={(r) => setLinking({ ids: [r.id], query: r.anime ? r.name : r.title })}
               />
             ))}
@@ -311,6 +322,11 @@ export default function AnimeGerman() {
           setLinking({ ids: pickedRows.map((row) => row.id), query: first.anime ? first.name : first.title });
         }}>
           <Link2 data-icon='inline-start' /> Link
+        </Button>
+        <Button size='sm' variant='secondary' disabled={!pickedRows.some((row) => row.anime)}
+          onClick={() => { reject(pickedRows.filter((row) => row.anime).map((row) => row.id)); picks.clear(); }}
+          title='Not the anime they were matched to; later releases of their names will not be either'>
+          <Ban data-icon='inline-start' /> Not this anime
         </Button>
         <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
           <X data-icon='inline-start' /> Remove
@@ -413,6 +429,7 @@ function ReleaseRow({
   onRowMouseDown,
   onDownload,
   onRemove,
+  onReject,
   onLink,
 }: {
   row: Row;
@@ -422,6 +439,7 @@ function ReleaseRow({
   onRowMouseDown: (event: MouseEvent) => void;
   onDownload?: (release: AnimeGermanRelease) => void;
   onRemove: (release: Row) => void;
+  onReject: (release: Row) => void;
   onLink: (release: Row) => void;
 }) {
   const anime = row.anime;
@@ -493,6 +511,12 @@ function ReleaseRow({
               <Button size='icon-sm' variant='ghost' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to an anime'} title={anime ? 'Wrong anime? Link it to another' : 'Link it to its anime'}>
                 <Link2 />
               </Button>
+              {anime && (
+                <Button size='icon-sm' variant='ghost' onClick={() => onReject(row)} aria-label={row.title + ' is not ' + row.name}
+                  title={`Not ${row.name}: neither are later releases of this name`}>
+                  <Ban />
+                </Button>
+              )}
               <Button size='icon-sm' variant='ghost' onClick={() => onRemove(row)} aria-label={'Remove ' + row.title} title='Remove from the review'>
                 <X />
               </Button>

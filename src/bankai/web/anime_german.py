@@ -54,6 +54,9 @@ _LOCK = threading.Lock()
 progress: dict[str, Any] = {}
 # Releases the review showed when last built: the sidebar's count (building it reads the library).
 _shown: int | None = None
+# The Movies & Shows library as the review was last handed it (``review(mas=...)``, from its snapshot): an
+# anime film it has in German is no news here, and a release named as one of its titles is not anime.
+_MAS: dict[str, Any] = {}
 
 # Pages read back into a source's older releases each pass, past its newest page.
 BACK_PAGES = {"nekobt": 4, "animez": 3}
@@ -86,7 +89,7 @@ def _read() -> dict[str, Any]:
     except (OSError, ValueError):
         raw = {}
     raw = raw if isinstance(raw, dict) else {}
-    for key in ("releases", "cursors", "descriptions", "links"):
+    for key in ("releases", "cursors", "descriptions", "links", "rejected"):
         if not isinstance(raw.get(key), dict):
             raw[key] = {}
     if not isinstance(raw.get("discarded_names"), list):
@@ -377,6 +380,9 @@ async def discover() -> dict[str, int]:
         linked = data["links"].get(name_key(row["title"]))
         anilist_id = int(linked) if linked else (match or {}).get("anilist_id")
         episode = (match or {}).get("episode") if not linked or (match or {}).get("anilist_id") == anilist_id else None
+        if not linked and _rejected(data, row["title"], anilist_id):
+            # "Not this anime", said of a release of the same name: new ones of it are not that entry either.
+            anilist_id = episode = None
         # A release Prowlarr found whose name is no anime is the Movies & Shows review's.
         if row["source"] == "prowlarr" and anilist_id is None:
             continue
@@ -681,12 +687,91 @@ def _span(episodes: list[Pair], anilist_id: int, title: str = "") -> list[int]:
     return [min(numbered), max(numbered)]
 
 
-def review() -> dict[str, Any]:
+def _rejected(data: dict[str, Any], title: str, anilist_id: object) -> bool:
+    """Whether the user said releases of this name are not this AniList entry."""
+    if not anilist_id:
+        return False
+    return int(anilist_id) in (data["rejected"].get(name_key(title)) or [])
+
+
+def _compact(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", name.casefold())
+
+
+def mas_index(library: dict[str, Any] | None) -> dict[str, Any]:
+    """The Movies & Shows library (its snapshot's payload) by TMDB id, and its titles by name."""
+    films: dict[int, dict[str, Any]] = {}
+    names: dict[str, list[dict[str, Any]]] = {}
+    for kind, key in (("movie", "movies"), ("show", "shows")):
+        for item in (library or {}).get(key) or []:
+            entry = {
+                "kind": kind, "tmdb_id": item.get("tmdb_id"), "title": item.get("title") or item.get("key"),
+                "year": item.get("year"), "german": bool(item.get("german")), "key": item.get("key"),
+            }
+            if kind == "movie" and item.get("tmdb_id"):
+                films[int(item["tmdb_id"])] = entry
+            for name in {item.get("title"), re.sub(r"\s*\((19|20)\d\d\)\s*$", "", str(item.get("key") or ""))}:
+                if name and _compact(name):
+                    names.setdefault(_compact(name), []).append(entry)
+    return {"films": films, "names": names}
+
+
+def mas_film(anilist_id: int, index: dict[str, Any]) -> dict[str, Any] | None:
+    """The Movies & Shows film an AniList film is: by the TMDB id the anime lists give it, else by one of
+    its names and its year (A Silent Voice, Scarlet: downloaded as films, Dec 2026)."""
+    from bankai.metadata import anilist, animelists
+
+    tmdb = animelists.ids(anilist_id).get("tmdb_movie")
+    if tmdb and int(tmdb) in index["films"]:
+        return index["films"][int(tmdb)]
+    if anilist.kind(anilist_id) != "MOVIE":
+        return None
+    media = anilist.media(anilist_id)
+    year = anilist.year(anilist_id)
+    for name in (anilist.name(anilist_id), media.get("english"), media.get("romaji")):
+        for entry in index["names"].get(_compact(name or ""), []) if name else []:
+            if entry["kind"] == "movie" and (not year or not entry["year"] or abs(int(entry["year"]) - int(year)) <= 1):
+                return entry
+    return None
+
+
+def mas_title(title: str, anilist_id: int, index: dict[str, Any]) -> dict[str, Any] | None:
+    """The Movies & Shows title a release is named as, when that is not the AniList entry it was matched to:
+    "Dark S01 GERMAN" is the series Dark (2017) the library has, not the OVA Dark (2000) -- removed by hand
+    again and again, each new release of it came back (Dec 2026)."""
+    from bankai.metadata import anilist, animelists
+
+    from bankai.web import anime
+
+    found = index["names"].get(_compact(name_key(title)))
+    readings = anime.release_readings(title)
+    said = readings[0][3] if readings else None
+    # A year in the name tells a remake or a namesake apart: "Iron Man (2010) S01" is the anime, not the film of 2008.
+    found = [entry for entry in found or [] if not (said and entry["year"] and abs(int(said) - int(entry["year"])) > 1)]
+    if not found:
+        return None
+    ids = animelists.ids(anilist_id)
+    mine = {ids.get("tmdb_movie"), ids.get("tmdb_tv")} - {None}
+    year = anilist.year(anilist_id)
+    for entry in found:
+        if entry["tmdb_id"] in mine:
+            return None
+        # The same work (kept in Movies & Shows) though the lists do not say so: its year agrees.
+        if year and entry["year"] and abs(int(entry["year"]) - int(year)) <= 1:
+            return None
+    return found[0]
+
+
+def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
     """What waits: a card per AniList entry -- in the library or not, how much of it has German -- with
-    its releases that would bring German; and the releases no entry answered for."""
+    its releases that would bring German; and the releases no entry answered for. ``mas``: the Movies &
+    Shows library (kept from the last call when not given): its films in German and its titles are left out."""
     from bankai.metadata import anilist
     from bankai.web import erai
 
+    if mas is not None:
+        _MAS["index"] = mas_index(mas)
+    index = _MAS.get("index") or mas_index(None)
     data = load()
     gone = set(data["discarded_names"])
     waiting = [
@@ -717,6 +802,15 @@ def review() -> dict[str, Any]:
             unmatched.append(release)
             continue
         aid = int(aid)
+        if _rejected(data, row["title"], aid):
+            if row["source"] != "prowlarr":
+                unmatched.append(release)
+            continue
+        if mas_title(row["title"], aid, index) is not None:
+            continue  # a Movies & Shows title, its German releases that review's
+        film = mas_film(aid, index)
+        if film is not None and film["german"]:
+            continue  # the film is in Movies & Shows with German audio
         have = held.get(aid, {})
         count = anilist.episode_count(aid)
         plan = _plan(row, held, aid)
@@ -805,6 +899,36 @@ def discard(ids: list[str]) -> int:
     return done
 
 
+def reject(ids: list[str]) -> int:
+    """These releases are not the AniList entry they were matched to, nor are others of their name: an
+    indexer's release then leaves the review (it is no anime), another source's waits under Unmatched."""
+    with _LOCK:
+        data = _read()
+        pairs: set[tuple[str, int]] = set()
+        for ident in ids:
+            row = data["releases"].get(ident)
+            if row is None or not row.get("anilist_id"):
+                continue
+            pairs.add((name_key(row["title"]), int(row["anilist_id"])))
+        for key, aid in pairs:
+            known = data["rejected"].setdefault(key, [])
+            if aid not in known:
+                known.append(aid)
+            if data["links"].get(key) == aid:
+                del data["links"][key]
+        done = 0
+        for row in data["releases"].values():
+            if row.get("status") != "review" or not row.get("anilist_id"):
+                continue
+            if (name_key(row["title"]), int(row["anilist_id"])) in pairs:
+                row.update(anilist_id=None, episode=None, linked=False)
+                if row.get("source") == "prowlarr":
+                    row["status"] = "discarded"
+                done += 1
+        _write(data)
+    return done
+
+
 def link(ids: list[str], anilist_id: int) -> int:
     """These releases are this AniList entry: their names are matched to it from now on."""
     with _LOCK:
@@ -815,6 +939,9 @@ def link(ids: list[str], anilist_id: int) -> int:
             if row is None:
                 continue
             data["links"][name_key(row["title"])] = int(anilist_id)
+            said = data["rejected"].get(name_key(row["title"])) or []
+            if int(anilist_id) in said:
+                said.remove(int(anilist_id))
             if row.get("anilist_id") != int(anilist_id):
                 row["episode"] = None
             row.update(anilist_id=int(anilist_id), linked=True)

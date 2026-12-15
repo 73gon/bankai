@@ -1722,7 +1722,13 @@ def create_app() -> Any:
     async def _anime_german_payload() -> dict:
         from bankai.web import anime_german
 
-        return await asyncio.to_thread(anime_german.review)
+        # The Movies & Shows library: anime films it has in German and its own titles are left out.
+        try:
+            mas = (await snaps["mas_library"].get()).value or {}
+        except Exception as exc:  # noqa: BLE001 -- the review without it, as it was
+            log.info("German dub review: no Movies & Shows library: %r", exc)
+            mas = None
+        return await asyncio.to_thread(anime_german.review, mas)
 
     # 1-2 s a build, reading the library's folders on G: (which can stall for minutes while qBittorrent
     # writes): kept built, rebuilt as the review, the file index or the track inventory change.
@@ -1759,6 +1765,16 @@ def create_app() -> Any:
         if not ids:
             raise HTTPException(status_code=422, detail="ids are required")
         return {"discarded": await asyncio.to_thread(anime_german.discard, ids)}
+
+    @app.post("/api/anime/german/reject")
+    async def anime_german_reject(req: dict) -> dict:
+        """These releases are not the anime they were matched to, nor are later ones of their name."""
+        from bankai.web import anime_german
+
+        ids = [str(ident) for ident in req.get("ids") or [] if ident]
+        if not ids:
+            raise HTTPException(status_code=422, detail="ids are required")
+        return {"rejected": await asyncio.to_thread(anime_german.reject, ids)}
 
     @app.post("/api/anime/german/link")
     async def anime_german_link(req: dict) -> dict:

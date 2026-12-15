@@ -202,6 +202,60 @@ def test_a_removed_release_stays_removed_however_listed(known) -> None:
     assert german.load()["releases"]["b"]["status"] == "discarded"
 
 
+def test_not_this_anime_holds_for_later_releases_of_the_name(known) -> None:
+    german._write({"releases": {
+        "a": {**_release("a", "Dark S01 GERMAN 2160p NF WEBRip", 2), "source": "prowlarr"},
+        "b": _release("b", "[X] Dark - 01 [GerDub]", 2),
+        "c": _release("c", "Frieren S01 GerDub", 1),
+    }})
+    assert german.reject(["a"]) == 2
+    rows = german.load()["releases"]
+    assert rows["a"]["status"] == "discarded"                     # an indexer's: no anime at all
+    assert rows["b"]["anilist_id"] is None and rows["b"]["status"] == "review"  # waits unmatched
+    assert rows["c"]["anilist_id"] == 1
+    assert german.load()["rejected"] == {"dark": [2]}
+    # A new release of the name, matched to the entry again by the pass, is not shown under it.
+    german._write({**german.load(), "releases": {"d": _release("d", "Dark S02 German DL 1080p", 2)}})
+    assert german.review()["titles"] == []
+    # Linked to the entry by hand after all: the word is taken back.
+    german.link(["d"], 2)
+    assert german.load()["rejected"] == {"dark": []}
+
+
+def test_movies_and_shows_titles_and_films_in_german_are_left_out(known, monkeypatch: pytest.MonkeyPatch) -> None:
+    from bankai.metadata import animelists
+
+    monkeypatch.setattr(german, "_MAS", {})
+    monkeypatch.setattr(animelists, "ids", lambda aid: {"tmdb_movie": 500} if int(aid) == 4 else {})
+    facts = {1: ("Frieren", 28, "TV", 2023), 2: ("Dark", 1, "OVA", 2000), 3: ("Iron Man", 12, "TV", 2010),
+             4: ("A Silent Voice", 1, "MOVIE", 2016), 5: ("Scarlet", 1, "MOVIE", 2025)}
+    from bankai.metadata import anilist
+
+    monkeypatch.setattr(anilist, "episode_count", lambda aid: facts[int(aid)][1])
+    monkeypatch.setattr(anilist, "name", lambda aid: facts[int(aid)][0])
+    monkeypatch.setattr(anilist, "kind", lambda aid: facts[int(aid)][2])
+    monkeypatch.setattr(anilist, "year", lambda aid: facts[int(aid)][3])
+    mas = {
+        "movies": [
+            {"key": "A Silent Voice The Movie (2016)", "title": "A Silent Voice The Movie", "tmdb_id": 500, "year": 2016, "german": True},
+            {"key": "Scarlet (2025)", "title": "Scarlet", "tmdb_id": 600, "year": 2025, "german": True},
+            {"key": "Iron Man (2008)", "title": "Iron Man", "tmdb_id": 700, "year": 2008, "german": True},
+        ],
+        "shows": [{"key": "Dark (2017)", "title": "Dark", "tmdb_id": 800, "year": 2017}],
+    }
+    german._write({"releases": {
+        "a": _release("a", "Dark S01 GERMAN 2160p NF WEBRip", 2),            # the series, not the OVA
+        "b": _release("b", "[tribute] Iron Man (2010) S01 German Dub", 3),   # the anime: its year says so
+        "c": _release("c", "A Silent Voice 2016 German DL 1080p", 4),        # by its TMDB id
+        "d": _release("d", "Scarlet 2025 German DL 1080p", 5),               # by its name and year
+        "e": _release("e", "Frieren S01 GerDub", 1),
+    }})
+    cards = {card["anilist_id"] for card in german.review(mas)["titles"]}
+    assert cards == {1, 3}
+    # Kept for the calls that do not hand it in (the pass's count).
+    assert {card["anilist_id"] for card in german.review()["titles"]} == {1, 3}
+
+
 def test_a_queued_release_covers_its_episodes_for_the_others(known) -> None:
     """Half Dubbed's batch queued: its single episodes bring nothing it does not."""
     german._write({"releases": {
