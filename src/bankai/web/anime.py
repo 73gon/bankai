@@ -453,6 +453,10 @@ _BARE_NUMBER = re.compile(r"\s(\d{1,4})(?:v\d+)?(?=\s*(?:[\[({]|$|END\b|-\s))", 
 _NOT_A_NAME = re.compile(r"^(?:" + _TECH + r"|multi-?subs?|dual-?audio|multi-?audio|vf|french|japanese \w+|.*\bsubs?\b.*)$", re.I)
 
 
+# A resolution standing bare in a scene name ends the title: "Chainsaw Man the Movie Reze Arc 1080p.JAP.ENG.GER".
+_RESOLUTION = re.compile(r"(?<![a-z0-9])(?:\d{3,4}p|[48]k)(?![a-z0-9])", re.I)
+
+
 def _cut(value: str, *patterns: re.Pattern[str]) -> int:
     starts = [match.start() for pattern in patterns if (match := pattern.search(value))]
     return min(starts, default=len(value))
@@ -498,7 +502,7 @@ def release_readings(title: str) -> tuple[tuple[str, int | None, int | None, int
             word = se and re.search(r"E(\d{1,4})", se[0], re.I) or _EPISODE_WORD.search(segment) or _DASH_NUMBER.search(segment)
             episode = int(word[1]) if word else None
     span = _RANGE.search(head)
-    end = _cut(head, _SE, _SEASON_TAG, _SEASON_WORDS, _EPISODE_WORD, _DASH_NUMBER, _TECH_GROUP, _YEAR, _RANGE)
+    end = _cut(head, _SE, _SEASON_TAG, _SEASON_WORDS, _EPISODE_WORD, _DASH_NUMBER, _TECH_GROUP, _YEAR, _RANGE, _RESOLUTION)
     names: list[str] = []
     bare = None
     if not batch and episode is None and not (span and span.start() <= end):
@@ -536,6 +540,12 @@ def release_readings(title: str) -> tuple[tuple[str, int | None, int | None, int
         elif bare is not None:
             number = int(bare[1])
         readings.append((name, season, number, year))
+    # Two names joined by a spaced dash, each side a name of its own, tried after the whole: "Sousou no Frieren -
+    # Beyond Journeys End S1", "My Star - Oshi no Ko S2" (AniRena, Dec 2026).
+    for name, *facts in list(readings):
+        sides = [side.strip(" -–:") for side in re.split(r"\s+[-–]\s+", name)]
+        if len(sides) == 2:
+            readings.extend((side, *facts) for side in sides if len(_normalise(side)) >= 4 and not _normalise(side).isdigit())
     return tuple(dict.fromkeys(readings))
 
 

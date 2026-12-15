@@ -626,3 +626,13 @@ def test_a_show_the_index_does_not_know_is_looked_up_once(anilist_data, monkeypa
     assert (matches[0]["anilist_id"], matches[0]["episode"]) == (30, 1)
     assert asyncio.run(anilist.look_up_names(["TANK CHAIR"])) == {"TANK CHAIR": 30}
     assert asked == ["TANK CHAIR"]  # the second time from what was kept
+
+
+def test_two_names_joined_by_a_dash_and_a_bare_resolution() -> None:
+    from bankai.web.anime import release_readings
+
+    names = [reading[0] for reading in release_readings("Sousou no Frieren - Beyond Journeys End S1 Ger Dub (1080p) HDR")]
+    assert names == ["Sousou no Frieren - Beyond Journeys End", "Sousou no Frieren", "Beyond Journeys End"]
+    assert release_readings("My Star - Oshi no Ko S2 Ger Dub HDR (1080p)")[-1] == ("Oshi no Ko", 2, None, None)
+    names = [reading[0] for reading in release_readings("Chainsaw Man the Movie Reze Arc 1080p.JAP.ENG.GER H.265 10bit")]
+    assert names == ["Chainsaw Man the Movie Reze Arc"]
