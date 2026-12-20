@@ -246,4 +246,110 @@ def flush() -> None:
         _PENDING.clear()
 
 
-__all__ = ["LOOK", "available", "choose", "extra_letters", "flush", "languages", "ranked", "read", "titles_differ", "verdict"]
+# -- logos: light ones first ------------------------------------------------------------------------
+#
+# ZonTV draws every logo on a dark background, where a black one all but disappears (Avatar: The Last
+# Airbender's). A logo's tone is the mean luminance of its opaque pixels (0 black .. 1 white); one under
+# DARK is passed over where a lighter one exists in the languages wanted. Kept in artwork_tone.json by
+# TMDB path; a logo not measured yet keeps its place, as an unread picture does.
+
+DARK = 0.35
+_TONE_LOOK = 6
+_TONES: list[tuple[float, dict[str, float]]] = []
+_TONES_PENDING: dict[str, float] = {}
+
+
+def _tones_path() -> Path:
+    return _path().with_name("artwork_tone.json")
+
+
+def _tones() -> dict[str, float]:
+    path = _tones_path()
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        return dict(_TONES_PENDING)
+    if not (_TONES and _TONES[0][0] == stamp):
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rows = {}
+        _TONES[:] = [(stamp, rows if isinstance(rows, dict) else {})]
+    return {**_TONES[0][1], **_TONES_PENDING}
+
+
+def tone(item: dict) -> float | None:
+    return _tones().get(str(item.get("path")))
+
+
+def measure(data: bytes) -> float | None:
+    """Mean luminance (Rec. 709, 0..1) of a picture's opaque pixels; None for one with none."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    with Image.open(BytesIO(data)) as image:
+        rgba = image.convert("RGBA")
+        rgba.thumbnail((300, 300))
+        data = rgba.tobytes()
+    total = count = 0.0
+    for index in range(0, len(data), 4):
+        r, g, b, a = data[index:index + 4]
+        if a < 128:
+            continue
+        total += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        count += 1
+    return round(total / count, 3) if count else None
+
+
+def light_first(groups: list[list[dict]]) -> dict | None:
+    """The first logo, in language order, that is not dark (or not measured yet); only dark ones: the first."""
+    for group in groups:
+        for item in group[:_TONE_LOOK]:
+            value = tone(item)
+            if value is None or value >= DARK:
+                return item
+    return next((group[0] for group in groups if group), None)
+
+
+async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None = None) -> int:
+    """Measure the logos ``light_first`` looks at, in its order, until a light one is found. Returns how many."""
+    done = 0
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=30, follow_redirects=True)
+    try:
+        for group in groups:
+            for item in group[:_TONE_LOOK]:
+                value = tone(item)
+                if value is None:
+                    try:
+                        response = await client.get(tmdb.url(str(item["path"]), "w300"))
+                        response.raise_for_status()
+                        value = await asyncio.to_thread(measure, response.content)
+                    except (httpx.HTTPError, OSError, ValueError) as error:
+                        log.debug("logo %s: %s", item.get("path"), error)
+                        continue
+                    with _LOCK:
+                        _TONES_PENDING[str(item["path"])] = -1.0 if value is None else value
+                    done += 1
+                if value is not None and value >= DARK:
+                    return done
+    finally:
+        if own:
+            await client.aclose()
+        if done:
+            await asyncio.to_thread(flush_tones)
+    return done
+
+
+def flush_tones() -> None:
+    with _LOCK:
+        if not _TONES_PENDING:
+            return
+        rows = {**_tones(), **_TONES_PENDING}
+        write_json(_tones_path(), rows, ensure_ascii=False)
+        _TONES_PENDING.clear()
+
+
+__all__ = ["DARK", "LOOK", "available", "choose", "extra_letters", "flush", "languages", "light_first", "measure",
+           "ranked", "read", "read_tones", "titles_differ", "tone", "verdict"]

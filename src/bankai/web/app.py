@@ -994,6 +994,7 @@ def create_app() -> Any:
         queue_task: asyncio.Task | None = None
         snapshot_task: asyncio.Task | None = None
         artwork_task: asyncio.Task | None = None
+        index_task: asyncio.Task | None = None
         # asyncio.to_thread's pool: Python's default is cores + 4 (10 here), and the passes that read
         # for minutes (episode check, library walk, track inventory) held them while requests and
         # snapshot builds queued behind -- builds with no network of their own took 76-86 s (Nov 2026).
@@ -1052,6 +1053,11 @@ def create_app() -> Any:
                 from bankai.web import mas_artwork
 
                 artwork_task = asyncio.create_task(mas_artwork.keep(artwork_cards))
+
+                # Every 15 minutes the library index ZonTV reads (library.db): web.library_index.
+                from bankai.web import library_index
+
+                index_task = asyncio.create_task(library_index.keep(artwork_cards))
         except Exception:
             pass
         try:
@@ -1074,6 +1080,8 @@ def create_app() -> Any:
             if artwork_task is not None:
                 # A pass running in its thread finishes the title it is on; nothing waits for it.
                 artwork_task.cancel()
+            if index_task is not None:
+                index_task.cancel()
             await erai_mod.shutdown()
             if queue_task is not None:
                 queue_task.cancel()

@@ -242,7 +242,7 @@ down hung the next test waiting on it.
 | `library-upkeep.md` | The library worker's passes: Tracks, browser audio, track names, Shrink, Encode |
 | `movies-and-shows.md` | Torrents page and `direct-download`, a match renames, the German review, uploaders followed, followed shows |
 | `manga.md` | Manga and light novels: identity, names, library, releases, chapters, auto review, plan, collections |
-| `genres-and-library.md` | Curated genres, FSK age ratings, the Library page and moves between roots |
+| `genres-and-library.md` | Curated genres, FSK age ratings, the Library page and moves between roots, the library index for ZonTV |
 | `frontend.md` | The SPA: zon/ui, fonts, shared library and queue components, split view, speed rules |
 | `dub-pipeline.md` | The original dub pipeline: extraction, torrent, sync, remux, drift, review state, `_is_german`, torrent guards |
 | `legacy-windows.md` | keller's disabled Windows service, the dark mediaserver, PowerShell pitfalls, old one-liners |
@@ -270,6 +270,9 @@ Architecture notes for the code itself:
   cards renders its first ones at once and the rest just after (`lib/progressive.ts`, `useProgressive`); icons
   and the component library are one build file each (`vite.config.ts` `manualChunks`); per-job rows parsed from
   logs are kept on disk (`job_rows.json`); after a restart the Dashboard's snapshots are built first.
+- The library index `library.db` (`web/library_index.py`, docs/agents/genres-and-library.md §15d3) is what ZonTV
+  reads; its schema and ids are agreed with the ZonTV session -- change them only in step with it
+  (`SCHEMA_VERSION`, `meta.schema_version`).
 - Manga folder caches survive restarts (`manga_folder_stats.json`, `manga_contents_folders.json`): a folder unchanged
   since its archives were checked is trusted without a stat per book; `manga_library.forget` drops a folder bankai
   changed.

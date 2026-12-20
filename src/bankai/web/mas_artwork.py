@@ -269,13 +269,17 @@ def _targets(kind: str, card: dict[str, Any]) -> dict[str, list[tuple[Path, str]
     return out
 
 
-def _logo(logos: list[dict], wanted: list[str]) -> dict | None:
-    """The best voted PNG logo (Jellyfin reads logo.png; TMDB has some as SVG only) in the wanted
-    languages in order, else any language's; a logo is the title, so it is not read."""
+def _logo_groups(logos: list[dict], wanted: list[str]) -> list[list[dict]]:
+    """The PNG logos (Jellyfin reads logo.png; TMDB has some as SVG only), best voted first, in the
+    wanted languages in order, then any language's."""
     usable = [item for item in logos or [] if str(item.get("path") or "").casefold().endswith(".png")]
-    for group in artwork_pick.ranked(usable, wanted):
-        return group[0]
-    return None
+    return artwork_pick.ranked(usable, wanted)
+
+
+def _logo(logos: list[dict], wanted: list[str]) -> dict | None:
+    """The best voted logo that reads on a dark background (ZonTV's): a light one first, in language order;
+    a logo is the title, so its text is not read."""
+    return artwork_pick.light_first(_logo_groups(logos, wanted))
 
 
 def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | None, str]]:
@@ -313,6 +317,7 @@ async def read(kind: str, tmdb_id: int, languages: set[str], client: Any = None)
             done += await artwork_pick.read(kept.get(key) or [], wanted, titles, slot, client)
         for posters in (kept.get("seasons") or {}).values():
             done += await artwork_pick.read(posters or [], wanted, titles, "poster", client)
+        done += await artwork_pick.read_tones(_logo_groups(kept.get("logos") or [], wanted), client)
     return done
 
 

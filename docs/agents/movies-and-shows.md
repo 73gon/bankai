@@ -126,7 +126,11 @@ German-dubbed anime file has German subtitles already (Dec 2026, 2,123 files).
 Every card in ZonTV (and Jellyfin) should carry the title: the poster (Primary) and the landscape thumb (Thumb) are chosen
 by bankai for every film and show matched to TMDB (Dec 2026). The other slots too since: the logo (best voted PNG in the
 wanted language -- Jellyfin had fetched Avatar's Vietnamese one for a wrongly matched film), the backdrop (best voted
-textless) and the season posters (as the poster). The rule for poster, thumb and season posters, per folder:
+textless) and the season posters (as the poster). A logo must read on a dark background, where ZonTV draws every one:
+`artwork_pick.light_first` passes over a logo whose opaque pixels' mean luminance is under 0.35 (`DARK`; measured at w300,
+kept in `artwork_tone.json`) where a lighter one exists in the wanted languages, in order; anime logos alike
+(`anime_artwork._automatic`). Only dark ones: the best voted stays, ZonTV brightens it. The rule for poster, thumb and
+season posters, per folder:
 
 - **Language**: a folder in an English library (Jellyfin's library language, `root_languages`; by the root's name, `_en`,
   without Jellyfin) takes English. A German one follows `metadata.artwork_title_language`: `auto` takes English unless the

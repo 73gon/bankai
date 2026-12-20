@@ -147,3 +147,35 @@ def test_logo_in_the_wanted_language_and_a_textless_backdrop(monkeypatch):
     assert auto["logo"][0].endswith("/en.png")
     assert auto["fanart"][0].endswith("/bare.jpg")
     assert auto["landscape"][0].endswith("/en-back.jpg")
+
+
+def _png(colour: tuple[int, int, int, int]) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    image = Image.new("RGBA", (40, 10), (0, 0, 0, 0))
+    for x in range(20):
+        for y in range(10):
+            image.putpixel((x, y), colour)
+    out = BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def test_a_logo_tone_counts_only_its_opaque_pixels():
+    assert artwork_pick.measure(_png((255, 255, 255, 255))) == 1.0
+    assert artwork_pick.measure(_png((0, 0, 0, 255))) == 0.0
+
+
+def test_a_light_logo_comes_before_a_dark_one_in_its_language_or_a_later_one(monkeypatch):
+    tones = {"/de-black.png": 0.05, "/de-white.png": 0.95, "/en-black.png": 0.1, "/en-red.png": 0.4}
+    monkeypatch.setattr(artwork_pick, "_tones", lambda: tones)
+    de_black, de_white = {"path": "/de-black.png"}, {"path": "/de-white.png"}
+    en_black, en_red = {"path": "/en-black.png"}, {"path": "/en-red.png"}
+    assert artwork_pick.light_first([[de_black, de_white], [en_red]]) is de_white
+    assert artwork_pick.light_first([[de_black], [en_black, en_red]]) is en_red
+    # Only dark ones: the best voted stays.
+    assert artwork_pick.light_first([[de_black], [en_black]]) is de_black
+    # Not measured yet: keeps its place.
+    assert artwork_pick.light_first([[{"path": "/new.png"}, de_white]])["path"] == "/new.png"

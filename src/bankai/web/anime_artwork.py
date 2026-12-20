@@ -247,9 +247,20 @@ def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool, taken: fro
         # A thumb with the title on it, clean before an advertisement; textless only without either.
         item, _verdict = _texted(from_tmdb, titles)
         pick = [item] if item is not None else from_tmdb[:1]
-    else:  # fanart, logo
+    elif slot == "logo":
+        # One that reads on a dark background (ZonTV's): a light one first, English before the rest.
+        light = artwork_pick.light_first(_logo_groups(from_tmdb))
+        pick = [light] if light is not None else from_anilist[:1]
+    else:  # fanart
         pick = from_tmdb[:1] or from_anilist[:1]
     return pick[0]["url"] if pick else None
+
+
+def _logo_groups(logos: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """TMDB's logo candidates (English first already) as language groups: English, then the rest."""
+    english = [item for item in logos if item.get("lang") == "en"]
+    rest = [item for item in logos if item.get("lang") != "en"]
+    return [group for group in (english, rest) if group]
 
 
 def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool,
@@ -310,6 +321,8 @@ async def read_texts(pairs: Iterable[tuple[collections.Collection, collections.P
                 found = await asyncio.to_thread(candidates, row, plan)
                 titles = _titles(row)
                 wanted = artwork_pick.languages(LANGUAGE, titles)
+                done += await artwork_pick.read_tones(
+                    _logo_groups([item for item in found.get("logo") or [] if item["source"] == "tmdb"]), client)
                 for slot, items in found.items():
                     if done >= limit:
                         break

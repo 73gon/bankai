@@ -43,3 +43,34 @@ drive copied into `.<name>.bankai-move` beside the target (fsync, sizes checked,
 renamed into place, and only then the source deleted. Never over an existing title, refused without room or
 while the library worker rewrites a file of it. One at a time in a bankai-web thread; a move cut off by a restart has its partial copy removed at startup and
 is queued again (`recover`), the rest carry on. Progress: the Dashboard's Workers card, lane "Moves" (`library_moves.listing()`).
+
+## 15d3. The library index (`library.db`, for ZonTV)
+
+`web/library_index.py` keeps `library.db` in the state directory: what the library holds, for ZonTV
+(the Jellyfin client being built on seireitei) to read instead of asking Jellyfin. bankai is the only
+writer; ZonTV opens it read-only (WAL). The module's docstring has the tables and the ids.
+
+- **Rows.** Films and shows from the Movies & Shows library cards (`mas_library`, episodes included),
+  anime collections from the file index and the layout's plan (`anime_files`, `Layout.place`), so a
+  season and episode number is the one bankai lays the file out under. Texts, cast, collection (film
+  series), keywords, trailer and the German age rating come from `metadata/tmdb_details.py`: one TMDB
+  call per title, a show's seasons in German and English appended, kept two weeks
+  (`anime_metadata/tmdb_details.json`). Curated genres and approved age ratings win over TMDB's.
+- **Change log.** Each entity (title, season, episode, file, artwork) is hashed (`_entities`); only a
+  changed one is rewritten, and every write or removal gets a `changes` row (`seq`). Changes older than
+  30 days are trimmed and `meta.min_seq` says how far: a reader behind it reads everything again.
+  `meta.refreshed_at` is written on every pass, changes or not.
+- **`added_at`** is set once per title and episode (`_added`) and never reset -- a rename, an encode or
+  a layout move keeps it. On the very first build, files Jellyfin already had take its `DateCreated`
+  (`jellyfin.added_dates`); after that, the time bankai first sees the file.
+- **Files.** `web/file_probe.py` reads each file once with ffprobe (container, codec, profile, level,
+  bit depth, HDR10/HDR10+/HLG/DV with its profile, duration, audio and subtitle streams), kept in
+  `file_probe.json` by path with size and mtime, so a re-encoded file is read again. About 0.2 s a
+  file. The pass reads for up to 10 minutes and stops while anyone plays something in Jellyfin
+  (`jellyfin.watching`).
+- **Episode stills.** TMDB's still of each Movies & Shows episode is saved beside it as
+  `<episode>-thumb.jpg` (Jellyfin reads that name too), at most 300 a pass, none while someone
+  watches; a `-thumb.jpg` bankai did not save is left alone (`episode_stills.json`). Anime episodes
+  have their frame grabs already (`anime_thumbs`).
+- **When.** bankai-web's lifespan runs `library_index.keep`: 3 minutes after start, then every 15
+  minutes. A build takes about 20 s (in a thread: it lists picture files on G:).

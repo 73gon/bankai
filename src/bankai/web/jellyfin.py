@@ -339,4 +339,50 @@ async def flush(*, limit: int = _BATCH) -> dict[str, int]:
     return {"refreshed": refreshed, "not_in_jellyfin": unknown, "remaining": len(rest)}
 
 
-__all__ = ["configured", "flush", "queue"]
+def local_path(path: str) -> str:
+    """A Jellyfin path as bankai sees it: ``G:\\media\\x`` -> ``/mnt/g/media/x`` (a POSIX path stays)."""
+    text = str(path or "")
+    if len(text) > 2 and text[1] == ":" and text[0].isalpha():
+        return "/mnt/" + text[0].lower() + PureWindowsPath(text[2:]).as_posix()
+    return text
+
+
+async def added_dates() -> dict[str, str]:
+    """When Jellyfin first took in each film and episode (``DateCreated``), by bankai's path of the file:
+    the library index's "added" for files it did not see arrive. Empty when Jellyfin is not set up."""
+    if not configured():
+        return {}
+    out: dict[str, str] = {}
+    async with _client() as client:
+        start = 0
+        while True:
+            response = await client.get("/Items", params={
+                "Recursive": "true", "IncludeItemTypes": "Movie,Episode", "Fields": "Path,DateCreated",
+                "StartIndex": start, "Limit": 2000, "EnableImages": "false", "EnableUserData": "false",
+            })
+            response.raise_for_status()
+            rows = (response.json() or {}).get("Items") or []
+            for row in rows:
+                if row.get("Path") and row.get("DateCreated"):
+                    out[local_path(row["Path"])] = str(row["DateCreated"])
+            if len(rows) < 2000:
+                return out
+            start += len(rows)
+
+
+async def watching() -> int:
+    """How many people are playing something in Jellyfin now (paused counts: they come back). A pass
+    that loads the server's disks (the library index's probe) waits while this is not 0. Not set up or
+    not answering: 0."""
+    if not configured():
+        return 0
+    try:
+        async with _client() as client:
+            response = await client.get("/Sessions", params={"activeWithinSeconds": 120})
+            response.raise_for_status()
+            return sum(1 for row in response.json() or [] if row.get("NowPlayingItem"))
+    except (httpx.HTTPError, ValueError):
+        return 0
+
+
+__all__ = ["added_dates", "configured", "flush", "local_path", "queue", "watching"]
