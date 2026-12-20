@@ -40,6 +40,7 @@ class DiscoverItem:
     is_new: bool = False
     release_date: str | None = None  # ISO date (YYYY-MM-DD) when known
     status: str | None = None  # e.g. "Released", "Ended", "Planned" where TMDB says
+    votes: int = 0  # TMDB's vote count: a known title from an obscure one of the same name
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +97,7 @@ def _item(record: dict, kind: str, *, is_new: bool = False) -> DiscoverItem:
         is_new=is_new,
         release_date=date,
         status=record.get("status") or None,
+        votes=int(record.get("vote_count") or 0),
     )
 
 

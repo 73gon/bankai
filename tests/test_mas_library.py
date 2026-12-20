@@ -263,3 +263,27 @@ def test_english_subtitles_in_a_file_beside_the_episode_count_as_the_followed_vi
     rows = [{"path": path, "root": str(tmp_path)} for path in inventory]
     mas_library._tag(rows)
     assert [row["english_subs"] for row in rows] == [True, False, False]
+
+
+def test_the_folder_year_picks_among_films_of_one_name(monkeypatch):
+    """A year either way (a festival year in the folder name), a known film before an obscure one of the exact
+    year, and the saved match kept apart per year: Cinderella (2015) was handed the 1950 film."""
+    import asyncio
+
+    from bankai.web import anime_library, discover
+
+    films = [
+        discover.DiscoverItem(name="Talk to Me", kind="movie", tmdb_id=1, year=2023, votes=4177),
+        discover.DiscoverItem(name="Talk to Me", kind="movie", tmdb_id=2, year=2022, votes=1),
+        discover.DiscoverItem(name="Cinderella", kind="movie", tmdb_id=3, year=1950, votes=7410),
+        discover.DiscoverItem(name="Cinderella", kind="movie", tmdb_id=4, year=2015, votes=7603),
+    ]
+
+    async def search(query, *, kind, limit=10):
+        return [item for item in films if item.name.casefold() == query.casefold()]
+
+    monkeypatch.setattr(anime_library.discover, "search", search)
+    lookup = anime_library._lookup_any_title
+    assert asyncio.run(lookup("Talk to Me (2022)", "movie"))["tmdb_id"] == 1
+    assert asyncio.run(lookup("Cinderella (2015)", "movie"))["tmdb_id"] == 4
+    assert asyncio.run(lookup("Cinderella (1950)", "movie"))["tmdb_id"] == 3

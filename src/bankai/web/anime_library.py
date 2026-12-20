@@ -167,8 +167,10 @@ def _search_title(title: str) -> str:
 async def show_metadata(title: str, kind: str = "show") -> dict:
     """TMDB's film or series of this name, for the Movies & Shows library."""
     # The kind is part of the key: a film and a series can share a name, and
-    # the movie library must not be handed the series' artwork.
-    key = f"all:{kind}:{_name(title)}"
+    # the movie library must not be handed the series' artwork. So is the folder's
+    # year: "Cinderella (2015)" was handed the 1950 film kept for "Cinderella (1950)".
+    year = _FOLDER_YEAR.search(title)
+    key = f"all:{kind}:{_name(title)}" + (f":{year[1]}" if year else "")
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < 900:
         return hit[1]
@@ -219,6 +221,8 @@ async def _fetch_metadata(key: str, title: str, kind: str) -> dict:
 
 
 _FOLDER_YEAR = re.compile(r"\((\d{4})\)\s*$")
+# Votes on TMDB from which a title counts as known, not an obscure namesake.
+_KNOWN_VOTES = 20
 
 
 async def _lookup_any_title(title: str, kind: str) -> dict:
@@ -235,10 +239,19 @@ async def _lookup_any_title(title: str, kind: str) -> dict:
     year = _FOLDER_YEAR.search(title)
     if year and len(exact) != 1:
         # Several of that name, or none exactly ("RoboCop" for "Robocop"):
-        # the year decides, among titles that at least contain the name.
+        # the year decides, among titles that at least contain the name -- a year
+        # either way, as a folder may carry the festival year ("Talk to Me (2022)",
+        # released 2023), and a known title before an obscure one of the exact year
+        # (a short with one vote).
         pool = exact or [item for item in results if item.kind == kind and wanted in _name(item.name)]
-        dated = [item for item in pool if item.year == int(year[1])]
-        exact = dated if len(dated) == 1 else exact
+        wanted_year = int(year[1])
+        near = [item for item in pool if item.year is not None and abs(item.year - wanted_year) <= 1]
+        known = [item for item in near if item.votes >= _KNOWN_VOTES] or near
+        dated = [item for item in known if item.year == wanted_year]
+        if len(dated) == 1:
+            exact = dated
+        elif len(known) == 1:
+            exact = known
     if len(exact) != 1:
         return {}
     item = exact[0]
