@@ -120,8 +120,8 @@ def test_movies_and_shows_pick_per_folder_language(monkeypatch, tmp_path):
     written = {Path(picture.path).parent.parent.name: picture.url for picture in pictures if picture.path.name == "poster.jpg"}
     assert written["movies"].endswith("/de.jpg")
     assert written["movies_en"].endswith("/en.jpg")
-    # No backdrop with text: the thumb is left to Jellyfin and the title marked.
-    assert not any(picture.path.name == "landscape.jpg" for picture in pictures)
+    # No backdrop with text: a textless thumb rather than none, and the title still marked.
+    assert all(picture.url.endswith("/bare.jpg") for picture in pictures if picture.path.name == "landscape.jpg")
     assert verdicts == {"poster": "clean", "landscape": "none"}
     assert gone == []
 
@@ -166,6 +166,8 @@ def _png(colour: tuple[int, int, int, int]) -> bytes:
 def test_a_logo_tone_counts_only_its_opaque_pixels():
     assert artwork_pick.measure(_png((255, 255, 255, 255))) == 1.0
     assert artwork_pick.measure(_png((0, 0, 0, 255))) == 0.0
+    # A saturated red reads well on black: not dark.
+    assert artwork_pick.measure(_png((220, 20, 30, 255))) >= artwork_pick.DARK
 
 
 def test_a_light_logo_comes_before_a_dark_one_in_its_language_or_a_later_one(monkeypatch):
@@ -179,3 +181,42 @@ def test_a_light_logo_comes_before_a_dark_one_in_its_language_or_a_later_one(mon
     assert artwork_pick.light_first([[de_black], [en_black]]) is de_black
     # Not measured yet: keeps its place.
     assert artwork_pick.light_first([[{"path": "/new.png"}, de_white]])["path"] == "/new.png"
+
+
+def test_a_lighter_logo_in_a_language_nobody_reads_does_not_win(monkeypatch):
+    tones = {"/en-dark.png": 0.347, "/ja-white.png": 0.74}
+    monkeypatch.setattr(artwork_pick, "_tones", lambda: tones)
+    en_dark, ja_white = {"path": "/en-dark.png", "lang": "en"}, {"path": "/ja-white.png", "lang": "ja"}
+    assert artwork_pick.light_first([[en_dark]], [ja_white]) is en_dark
+    # No English or German logo at all: the other languages'.
+    assert artwork_pick.light_first([], [ja_white]) is ja_white
+
+
+def test_text_in_another_script_is_never_clean(monkeypatch):
+    titles = {"en": "Flowers of Evil", "original": "惡の華"}
+    assert artwork_pick.foreign_script(["惡の華"])
+    assert not artwork_pick.foreign_script(["Flowers of Evil", "惡"])
+    assert artwork_pick.foreign_script(["死亡游", "食。", "Playing Death Games", "Put Food on the Table"])
+    _reading(monkeypatch, {"/ja.jpg": ["惡の華"], "/en-ad.jpg": ["FLOWERS OF EVIL", "IN CINEMAS OCTOBER 15"]})
+    items = [{"path": "/ja.jpg", "lang": "ja"}, {"path": "/en-ad.jpg", "lang": "en"}]
+    # Neither is clean: the one in our script goes first.
+    assert artwork_pick.choose(items, ["en", "de"], titles) == (items[1], "ad")
+    assert artwork_pick.choose(items[:1], ["en", "de"], titles) == (items[0], "ad")
+
+
+def test_an_anime_thumb_with_only_japanese_text_gives_way_to_a_textless_one(monkeypatch):
+    _reading(monkeypatch, {"/ja.jpg": ["惡の華"]})
+    items = [
+        {"url": "u-ja", "path": "/ja.jpg", "lang": "ja", "source": "tmdb"},
+        {"url": "u-none", "path": "/none.jpg", "lang": None, "source": "tmdb"},
+    ]
+    assert anime_artwork._automatic("landscape", items, True, titles={"en": "Flowers of Evil"}) == "u-none"
+
+
+def test_a_film_without_a_texted_backdrop_still_gets_a_thumb(monkeypatch):
+    from bankai.metadata import tmdb
+
+    monkeypatch.setattr(tmdb, "images", lambda kind, tmdb_id: {
+        "titles": {"en": "Dogs of Berlin"}, "backdrops": [{"path": "/plain.jpg", "lang": None}], "posters": [], "logos": []})
+    url, verdict = mas_artwork.automatic("show", 76652, "de")["landscape"]
+    assert url.endswith("/plain.jpg") and verdict == "none"

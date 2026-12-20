@@ -165,12 +165,31 @@ def extra_letters(words: list[str], titles: dict[str, str]) -> int:
     return extra
 
 
+def foreign_script(words: list[str]) -> bool:
+    """Whether a picture's text is in another script than ours (Japanese, Korean, Cyrillic ...): letters the
+    title check cannot weigh -- it reads only Latin ones -- and nobody here can read. A Japanese key visual
+    passed as clean and became the anime cards' thumb (Flowers of Evil's 惡の華, Dec 2026)."""
+    letters = [char for word in words for char in word if char.isalpha()]
+    other = sum(1 for char in letters if not unicodedata.name(char, "").startswith("LATIN"))
+    # Half the text, or a title's worth of it beside an English line (SHIBOYUGI's 死亡遊戯で飯を食う。 over
+    # "Playing Death Games ...").
+    return bool(letters) and (other * 2 >= len(letters) or other >= 3)
+
+
 def verdict(item: dict, titles: dict[str, str]) -> str | None:
-    """"clean", "ad" (more text than the title), or None: not read."""
+    """"clean", "ad" (more text than the title), "foreign" (text in another script), or None: not read."""
     words = _readings().get(str(item.get("path")))
     if words is None:
         return None
+    if foreign_script(words):
+        return "foreign"
     return "clean" if extra_letters(words, titles) <= _SLACK else "ad"
+
+
+def foreign(item: dict | None) -> bool:
+    """Whether a picture was read and its text is in another script (``foreign_script``)."""
+    words = _readings().get(str((item or {}).get("path")))
+    return words is not None and foreign_script(words)
 
 
 def choose(items: list[dict], wanted: list[str], titles: dict[str, str]) -> tuple[dict | None, str]:
@@ -179,13 +198,15 @@ def choose(items: list[dict], wanted: list[str], titles: dict[str, str]) -> tupl
     - "clean": the title alone (or not read, where pictures cannot be read)
     - "unread": the next picture to look at is not read yet -- taken for now, so a choice does
       not go elsewhere and back before ``read`` has reached it
-    - "ad": only advertisement-style pictures have the title -- the best voted of them
+    - "ad": only advertisement-style pictures have the title -- the best voted of them, one in our
+      script before one in another (``foreign``: also "ad", the caller may ask ``foreign``)
     - "none": no picture has text
     """
     groups = ranked(items, wanted)
     if not groups:
         return None, "none"
     reading = available()
+    looked: list[tuple[dict, str | None]] = []
     for group in groups:
         for item in group[:LOOK]:
             seen = verdict(item, titles)
@@ -193,7 +214,9 @@ def choose(items: list[dict], wanted: list[str], titles: dict[str, str]) -> tupl
                 return item, "clean"
             if seen is None:
                 return item, "unread"
-    return groups[0][0], "ad"
+            looked.append((item, seen))
+    ours = next((item for item, seen in looked if seen == "ad"), None)
+    return ours or groups[0][0], "ad"
 
 
 async def read(items: list[dict], wanted: list[str], titles: dict[str, str], slot: str,
@@ -249,7 +272,7 @@ def flush() -> None:
 # -- logos: light ones first ------------------------------------------------------------------------
 #
 # ZonTV draws every logo on a dark background, where a black one all but disappears (Avatar: The Last
-# Airbender's). A logo's tone is the mean luminance of its opaque pixels (0 black .. 1 white); one under
+# Airbender's). A logo's tone is the mean HSV value of its opaque pixels (0 black .. 1 white or full colour); one under
 # DARK is passed over where a lighter one exists in the languages wanted. Kept in artwork_tone.json by
 # TMDB path; a logo not measured yet keeps its place, as an unread picture does.
 
@@ -260,7 +283,8 @@ _TONES_PENDING: dict[str, float] = {}
 
 
 def _tones_path() -> Path:
-    return _path().with_name("artwork_tone.json")
+    # artwork_tone.json held luminance (Dec 20 2026): measured anew.
+    return _path().with_name("artwork_value.json")
 
 
 def _tones() -> dict[str, float]:
@@ -283,7 +307,7 @@ def tone(item: dict) -> float | None:
 
 
 def measure(data: bytes) -> float | None:
-    """Mean luminance (Rec. 709, 0..1) of a picture's opaque pixels; None for one with none."""
+    """Mean brightest channel (HSV value, 0..1) of a picture's opaque pixels; None for one with none."""
     from io import BytesIO
 
     from PIL import Image
@@ -297,23 +321,36 @@ def measure(data: bytes) -> float | None:
         r, g, b, a = data[index:index + 4]
         if a < 128:
             continue
-        total += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        # The brightest channel (HSV value), not luminance: a saturated red reads well on black and
+        # measures 0.21 as luminance (Spider-Man's logo was swapped for a white one over it).
+        total += max(r, g, b) / 255
         count += 1
     return round(total / count, 3) if count else None
 
 
-def light_first(groups: list[list[dict]]) -> dict | None:
-    """The first logo, in language order, that is not dark (or not measured yet); only dark ones: the first."""
+def light_first(groups: list[list[dict]], rest: list[dict] | None = None) -> dict | None:
+    """The first logo in the wanted languages (``groups``, in order) that is not dark, or not measured yet;
+    only dark ones there: the first of them. ``rest`` (other languages: a Japanese logo is no title anyone
+    here reads) only where the wanted languages have none."""
     for group in groups:
         for item in group[:_TONE_LOOK]:
             value = tone(item)
             if value is None or value >= DARK:
                 return item
-    return next((group[0] for group in groups if group), None)
+    first = next((group[0] for group in groups if group), None)
+    if first is not None:
+        return first
+    for item in (rest or [])[:_TONE_LOOK]:
+        value = tone(item)
+        if value is None or value >= DARK:
+            return item
+    return (rest or [None])[0]
 
 
-async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None = None) -> int:
+async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None = None, rest: list[dict] | None = None) -> int:
     """Measure the logos ``light_first`` looks at, in its order, until a light one is found. Returns how many."""
+    if not any(groups) and rest:
+        groups = [rest]
     done = 0
     own = client is None
     client = client or httpx.AsyncClient(timeout=30, follow_redirects=True)
@@ -351,5 +388,5 @@ def flush_tones() -> None:
         _TONES_PENDING.clear()
 
 
-__all__ = ["DARK", "LOOK", "available", "choose", "extra_letters", "flush", "languages", "light_first", "measure",
+__all__ = ["DARK", "LOOK", "available", "choose", "extra_letters", "flush", "foreign", "foreign_script", "languages", "light_first", "measure",
            "ranked", "read", "read_tones", "titles_differ", "tone", "verdict"]

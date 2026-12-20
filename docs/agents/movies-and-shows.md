@@ -127,10 +127,11 @@ Every card in ZonTV (and Jellyfin) should carry the title: the poster (Primary) 
 by bankai for every film and show matched to TMDB (Dec 2026). The other slots too since: the logo (best voted PNG in the
 wanted language -- Jellyfin had fetched Avatar's Vietnamese one for a wrongly matched film), the backdrop (best voted
 textless) and the season posters (as the poster). A logo must read on a dark background, where ZonTV draws every one:
-`artwork_pick.light_first` passes over a logo whose opaque pixels' mean luminance is under 0.35 (`DARK`; measured at w300,
-kept in `artwork_tone.json`) where a lighter one exists in the wanted languages, in order; anime logos alike
+`artwork_pick.light_first` passes over a logo whose opaque pixels' mean HSV value (brightest channel -- a red logo is not dark) is under 0.35
+(`DARK`; measured at w300, kept in `artwork_value.json`) where a lighter one exists in the wanted languages, in order; anime logos alike
 (`anime_artwork._automatic`). Only dark ones: the best voted stays, ZonTV brightens it. The rule for poster, thumb and
-season posters, per folder:
+season posters, per folder (a thumb falls back to the best textless backdrop where TMDB has none with text -- a card
+needs a picture; the library still marks it):
 
 - **Language**: a folder in an English library (Jellyfin's library language, `root_languages`; by the root's name, `_en`,
   without Jellyfin) takes English. A German one follows `metadata.artwork_title_language`: `auto` takes English unless the

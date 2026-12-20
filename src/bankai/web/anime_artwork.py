@@ -95,14 +95,20 @@ def _members(row: collections.Collection) -> list[int]:
 
 
 def _show_ref(row: collections.Collection) -> tuple[str, int] | None:
-    """The TMDB show (else film) the collection is: its title entry's, else its first member's that has one."""
+    """The TMDB show (else film) the collection is: its title entry's, else its first member's that has one;
+    else the show its approved age rating was matched to (age_ratings, in its tvshow.nfo) -- the anime lists
+    lag behind new shows, and Release that Witch, Crowned in a Hundred Days and Victoria of Many Faces had
+    no TMDB picture at all, no logo, while their NFO named the show (Dec 2026)."""
+    from bankai.web import age_ratings
+
     members = _members(row)
     for kind in ("tv", "movie"):
         for aid in members:
             found = animelists.ids(aid).get(f"tmdb_{kind}")
             if found:
                 return kind, int(found)
-    return None
+    approved = age_ratings.nfo_rating(row.id)[1] if getattr(row, "id", None) is not None else None
+    return ("tv", int(approved)) if approved else None
 
 
 def _season_numbers(plan: collections.Plan) -> set[int]:
@@ -246,21 +252,25 @@ def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool, taken: fro
     elif slot == "landscape":
         # A thumb with the title on it, clean before an advertisement; textless only without either.
         item, _verdict = _texted(from_tmdb, titles)
-        pick = [item] if item is not None else from_tmdb[:1]
+        if artwork_pick.foreign(item):
+            # Only Japanese text (or another script) on offer: a textless one reads better.
+            textless = [candidate for candidate in from_tmdb if not candidate.get("lang")]
+            pick = textless[:1] or [item]
+        else:
+            pick = [item] if item is not None else from_tmdb[:1]
     elif slot == "logo":
         # One that reads on a dark background (ZonTV's): a light one first, English before the rest.
-        light = artwork_pick.light_first(_logo_groups(from_tmdb))
+        light = artwork_pick.light_first(*_logo_groups(from_tmdb))
         pick = [light] if light is not None else from_anilist[:1]
     else:  # fanart
         pick = from_tmdb[:1] or from_anilist[:1]
     return pick[0]["url"] if pick else None
 
 
-def _logo_groups(logos: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """TMDB's logo candidates (English first already) as language groups: English, then the rest."""
-    english = [item for item in logos if item.get("lang") == "en"]
-    rest = [item for item in logos if item.get("lang") != "en"]
-    return [group for group in (english, rest) if group]
+def _logo_groups(logos: list[dict[str, Any]]) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+    """TMDB's logo candidates: English and German (in that order), and the other languages' apart."""
+    groups = [[item for item in logos if item.get("lang") == language] for language in ("en", "de")]
+    return [group for group in groups if group], [item for item in logos if item.get("lang") not in ("en", "de")]
 
 
 def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool,
@@ -321,8 +331,8 @@ async def read_texts(pairs: Iterable[tuple[collections.Collection, collections.P
                 found = await asyncio.to_thread(candidates, row, plan)
                 titles = _titles(row)
                 wanted = artwork_pick.languages(LANGUAGE, titles)
-                done += await artwork_pick.read_tones(
-                    _logo_groups([item for item in found.get("logo") or [] if item["source"] == "tmdb"]), client)
+                groups, rest = _logo_groups([item for item in found.get("logo") or [] if item["source"] == "tmdb"])
+                done += await artwork_pick.read_tones(groups, client, rest)
                 for slot, items in found.items():
                     if done >= limit:
                         break

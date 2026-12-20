@@ -269,17 +269,19 @@ def _targets(kind: str, card: dict[str, Any]) -> dict[str, list[tuple[Path, str]
     return out
 
 
-def _logo_groups(logos: list[dict], wanted: list[str]) -> list[list[dict]]:
-    """The PNG logos (Jellyfin reads logo.png; TMDB has some as SVG only), best voted first, in the
-    wanted languages in order, then any language's."""
+def _logo_groups(logos: list[dict], wanted: list[str]) -> tuple[list[list[dict]], list[dict]]:
+    """The PNG logos (Jellyfin reads logo.png; TMDB has some as SVG only), best voted first: by wanted
+    language in order, and the other languages' apart."""
     usable = [item for item in logos or [] if str(item.get("path") or "").casefold().endswith(".png")]
-    return artwork_pick.ranked(usable, wanted)
+    groups = [[item for item in usable if item.get("lang") == language] for language in wanted]
+    return [group for group in groups if group], [item for item in usable if item.get("lang") not in wanted]
 
 
 def _logo(logos: list[dict], wanted: list[str]) -> dict | None:
-    """The best voted logo that reads on a dark background (ZonTV's): a light one first, in language order;
-    a logo is the title, so its text is not read."""
-    return artwork_pick.light_first(_logo_groups(logos, wanted))
+    """The best voted logo that reads on a dark background (ZonTV's): a light one first, in the wanted
+    languages in order; a logo is the title, so its text is not read."""
+    groups, rest = _logo_groups(logos, wanted)
+    return artwork_pick.light_first(groups, rest)
 
 
 def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | None, str]]:
@@ -295,6 +297,11 @@ def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | N
     out: dict[str, tuple[str | None, str]] = {}
     for slot, key in AUTOMATIC.items():
         item, verdict = artwork_pick.choose(kept.get(key) or [], wanted, titles)
+        if item is None and slot == "landscape":
+            # No backdrop with the title at all (Dogs of Berlin, High Society): a textless one rather than no
+            # thumb -- ZonTV's cards are thumbs. Still "none", so the library marks it.
+            textless = [candidate for candidate in kept.get(key) or [] if not candidate.get("lang")]
+            item = textless[0] if textless else None
         out[slot] = (tmdb.url(item["path"]) if item else None, verdict)
     logo = _logo(kept.get("logos") or [], wanted)
     out["logo"] = (tmdb.url(logo["path"]) if logo else None, "clean" if logo else "none")
@@ -317,7 +324,8 @@ async def read(kind: str, tmdb_id: int, languages: set[str], client: Any = None)
             done += await artwork_pick.read(kept.get(key) or [], wanted, titles, slot, client)
         for posters in (kept.get("seasons") or {}).values():
             done += await artwork_pick.read(posters or [], wanted, titles, "poster", client)
-        done += await artwork_pick.read_tones(_logo_groups(kept.get("logos") or [], wanted), client)
+        groups, rest = _logo_groups(kept.get("logos") or [], wanted)
+        done += await artwork_pick.read_tones(groups, client, rest)
     return done
 
 
