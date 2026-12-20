@@ -1,5 +1,5 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowRight, CircleArrowUp, ExternalLink, Search, Download, FileVideo, Images, Trash2, Ban, Link2, Network, Pencil, RotateCcw, TextCursorInput, Split, Unlink, X, Magnet, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CircleArrowUp, ExternalLink, Search, Download, FileVideo, Images, Trash2, Ban, Link2, Network, Pencil, RotateCcw, TextCursorInput, Split, Unlink, X, Magnet, ShieldCheck, ImageOff } from 'lucide-react';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeLibraryEntry, type AnimeLibraryShow, type AnimeLibraryEpisode, type AnimeEntry, type AnimeBulkKind, type AnimeBulkShow, type HevcUpgradePlan, type MissingRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -14,6 +14,7 @@ import { SortHeader, nextSort, type SortDir, type SortState } from '@/components
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
 import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { StatusTag } from '@/components/status-tag';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
@@ -377,6 +378,8 @@ export default function AnimeLibrary() {
   const [onlyBlacklisted, setOnlyBlacklisted] = useState(() => storedFilters().onlyBlacklisted);
   // Only the cards no AniList entry is known for.
   const [onlyUnmatched, setOnlyUnmatched] = useState(() => storedFilters().onlyUnmatched);
+  // Only the shows whose poster or thumb has no clean picture with the title on it.
+  const [onlyTextless, setOnlyTextless] = useState(false);
   const { view, setView, wide, split } = useLibraryView('anime');
   const [sort, setSort] = useState<SortState<LibrarySortKey> | null>(() => storedFilters().sort);
   const [selected, setSelected] = useState<string | null>(null);
@@ -999,6 +1002,7 @@ export default function AnimeLibrary() {
     const matched = shows.filter((show) =>
       (!onlyBlacklisted || show.blacklisted)
       && (!onlyUnmatched || isUnmatched(show))
+      && (!onlyTextless || missingTextArt(show.artwork_text).length > 0)
       && show.title.toLocaleLowerCase().includes(needle));
     if (!sort) return matched;
     const pick = LIBRARY_SORTERS[sort.key];
@@ -1011,7 +1015,7 @@ export default function AnimeLibrary() {
       }
       return (a === b ? 0 : a < b ? -1 : 1) * factor;
     });
-  }, [shows, needle, sort, onlyBlacklisted, onlyUnmatched]);
+  }, [shows, needle, sort, onlyBlacklisted, onlyUnmatched, onlyTextless]);
   const blacklistedCount = useMemo(() => shows.filter((show) => show.blacklisted).length, [shows]);
   // What the bulk buttons offer: the shows' "Upgrade for N" and "N available", blacklisted ones left out.
   const bulkCounts = useMemo(() => shows.reduce((acc, show) => (show.blacklisted || isUnmatched(show) ? acc : {
@@ -1025,6 +1029,7 @@ export default function AnimeLibrary() {
     ? (bulkShows ?? []).filter((row) => (bulkPlans[row.key] ?? []).some((plan) => bulkPlanPicked.has(plan.info_hash))).length
     : bulkPicked.size;
   const unmatchedCount = useMemo(() => shows.filter((show) => isUnmatched(show)).length, [shows]);
+  const textlessCount = useMemo(() => shows.filter((show) => missingTextArt(show.artwork_text).length > 0).length, [shows]);
   const totals = useMemo(() => visible.reduce((acc, show) => ({
     size: acc.size + show.size,
     episodes: acc.episodes + show.episode_count,
@@ -2172,6 +2177,16 @@ export default function AnimeLibrary() {
               <Link2 data-icon='inline-start' /> Unmatched ({unmatchedCount})
             </Button>
           )}
+          {(textlessCount > 0 || onlyTextless) && (
+            <Button
+              variant={onlyTextless ? 'primary' : 'secondary'}
+              aria-pressed={onlyTextless}
+              onClick={() => setOnlyTextless((current) => !current)}
+              title='Shows whose poster or landscape thumb has no clean picture with the title on it: choose one in Artwork'
+            >
+              <ImageOff data-icon='inline-start' /> No text artwork ({textlessCount})
+            </Button>
+          )}
           {(bulkCounts.upgrade > 0 || bulkRunning === 'upgrade') && (
             <Button
               variant='secondary'
@@ -2223,7 +2238,8 @@ export default function AnimeLibrary() {
             onOpen={() => goShow(show.key)}
             onIntent={() => prefetchShow(show.key)}
             onLeave={stopPrefetch}
-            topLeft={show.blacklisted ? <StatusTag variant='destructive' className={CORNER_TAG}>Blacklisted</StatusTag> : null}
+            topLeft={show.blacklisted ? <StatusTag variant='destructive' className={CORNER_TAG}>Blacklisted</StatusTag>
+              : <TextArtTag art={show.artwork_text} className={CORNER_TAG} />}
             topRight={isUnmatched(show)
               ? <StatusTag variant='warning' className={CORNER_TAG} title='No AniList entry is known for these files: match it from its details'>Unmatched</StatusTag>
               : null}

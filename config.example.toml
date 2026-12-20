@@ -44,6 +44,11 @@ interactive_pick = false
 # lists. The anime library takes show artwork from it too: backdrops, logos,
 # landscape thumbs, season posters.
 tmdb_api_key = ""
+# The title on the posters and landscape thumbs bankai picks for the German
+# libraries: "auto" takes the English artwork unless the German title differs
+# (then the German), "de" / "en" always that language. Artwork in the cinema
+# advertisement style (actors, taglines, dates) is passed over for clean ones.
+artwork_title_language = "auto"
 
 [transfer]
 # Safe moves use: rsync --ignore-existing --remove-source-files

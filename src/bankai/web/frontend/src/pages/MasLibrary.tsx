@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { FollowPanel, FollowedShowView } from '@/components/EnglishTorrent';
 import { ArtworkDialog, type MasArtworkTarget } from '@/components/ArtworkDialog';
+import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { Checkbox } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
@@ -263,7 +264,8 @@ function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; f
       rule={tone}
       topLeft={following
         ? <StatusTag variant='torrent' className={CORNER_TAG}>Following</StatusTag>
-        : !row.tmdb_id ? <StatusTag variant='muted' className={CORNER_TAG}>Not matched</StatusTag> : null}
+        : !row.tmdb_id ? <StatusTag variant='muted' className={CORNER_TAG}>Not matched</StatusTag>
+        : <TextArtTag art={row.artwork_text} className={CORNER_TAG} />}
       // Two roots means the same title is stored twice over (a followed show keeps German and English apart).
       topRight={row.roots.length > 1 && !following ? <StatusTag variant='warning' className={CORNER_TAG}>{row.roots.length} copies</StatusTag> : null}
     >
@@ -360,7 +362,7 @@ export default function MasLibrary() {
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   // Only the titles to sort out: not matched to TMDB, or stored twice.
-  const [only, setOnly] = useState<'unmatched' | 'duplicates' | null>(null);
+  const [only, setOnly] = useState<'unmatched' | 'duplicates' | 'text-art' | null>(null);
   const [tab, setTab] = useState<'movies' | 'shows'>(() => (Number(new URLSearchParams(window.location.search).get('follow')) ? 'shows' : 'movies'));
   const [movieSort, setMovieSort] = useState<SortState<MovieSort> | null>(null);
   const [showSort, setShowSort] = useState<SortState<ShowSort> | null>(null);
@@ -490,20 +492,25 @@ export default function MasLibrary() {
   }
 
   const isUnmatched = (row: Row) => !row.tmdb_id && !row.key.startsWith('follow:');
+  // No clean picture with the title for its poster or thumb (web/artwork_pick.py).
+  const isTextless = (row: Row) => missingTextArt(row.artwork_text).length > 0;
   // A followed show keeps German and English apart on purpose: that is not a duplicate.
   const isDuplicate = (row: Row) => row.roots.length > 1 && !(isShow(row) && row.tmdb_id && followed.has(row.tmdb_id));
   function onlyRows<T extends Row>(rows: T[]): T[] {
     if (only === 'unmatched') return rows.filter(isUnmatched);
     if (only === 'duplicates') return rows.filter(isDuplicate);
+    if (only === 'text-art') return rows.filter(isTextless);
     return rows;
   }
   const tabRows: Row[] = tab === 'movies' ? visibleMovies : visibleShows;
   const unmatchedCount = tabRows.filter(isUnmatched).length;
   const duplicateCount = tabRows.filter(isDuplicate).length;
+  const textlessCount = tabRows.filter(isTextless).length;
   // A filter with nothing left in it lets go, rather than show an empty list.
   useEffect(() => {
-    if ((only === 'unmatched' && unmatchedCount === 0) || (only === 'duplicates' && duplicateCount === 0)) setOnly(null);
-  }, [only, unmatchedCount, duplicateCount]);
+    if ((only === 'unmatched' && unmatchedCount === 0) || (only === 'duplicates' && duplicateCount === 0)
+      || (only === 'text-art' && textlessCount === 0)) setOnly(null);
+  }, [only, unmatchedCount, duplicateCount, textlessCount]);
 
   function rowProps(row: Row) {
     return {
@@ -549,6 +556,7 @@ export default function MasLibrary() {
                 <Dub german={row.german} />
                 {row.roots.length > 1 && <StatusTag variant='warning'>{row.roots.length} copies</StatusTag>}
                 {!row.tmdb_id && <StatusTag variant='muted'>Not matched</StatusTag>}
+                <TextArtTag art={row.artwork_text} />
               </div>
             </TableCell>
             <TableCell numeric className='align-middle text-xs text-foreground'>{formatSize(row.size)}</TableCell>
@@ -589,6 +597,7 @@ export default function MasLibrary() {
                   {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
                   {row.roots.length > 1 && !isFollowed && <StatusTag variant='warning'>{row.roots.length} copies</StatusTag>}
                   {!row.tmdb_id && !row.key.startsWith('follow:') && <StatusTag variant='muted'>Not matched</StatusTag>}
+                  <TextArtTag art={row.artwork_text} />
                 </div>
               </TableCell>
             </TableRow>
@@ -961,6 +970,11 @@ export default function MasLibrary() {
           {duplicateCount > 0 && (
             <Button size='sm' variant={only === 'duplicates' ? 'secondary' : 'ghost'} aria-pressed={only === 'duplicates'} onClick={() => setOnly(only === 'duplicates' ? null : 'duplicates')} title='Only the titles stored under more than one root'>
               Duplicates <span className='font-mono tabular-nums text-muted-foreground'>{duplicateCount}</span>
+            </Button>
+          )}
+          {textlessCount > 0 && (
+            <Button size='sm' variant={only === 'text-art' ? 'secondary' : 'ghost'} aria-pressed={only === 'text-art'} onClick={() => setOnly(only === 'text-art' ? null : 'text-art')} title='Only the titles whose poster or landscape thumb has no clean picture with the title on it'>
+              No text artwork <span className='font-mono tabular-nums text-muted-foreground'>{textlessCount}</span>
             </Button>
           )}
         </div>

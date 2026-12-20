@@ -12,25 +12,30 @@ the local image Jellyfin reads:
     banner     banner.jpg       wide banner
     season:N   Season NN/poster.jpg
 
-Posters go to TMDB's with the title in English first (its language tag says the text's), AniList's cover -- art
-without the title -- when TMDB has none. A slot chosen by hand (any picture's URL, offered from both sources in the
+Posters go to TMDB's with the title on them, a clean one (web.artwork_pick: the title alone, not a cinema
+advertisement) in English first, then German, then any language; AniList's cover -- art without the title -- when
+TMDB has no clean one. The thumb likewise: a clean backdrop with the title, else one with more text, else textless. A slot chosen by hand (any picture's URL, offered from both sources in the
 show's Artwork dialog) is kept in ``anime_artwork.json`` by collection id and
 wins over the automatic choice; "Automatic" forgets it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.metadata import anilist, animelists, tmdb
 from bankai.web import anime_collections as collections
+from bankai.web import artwork_pick
 
 SHOW_SLOTS: dict[str, tuple[str, str]] = {
     "poster": ("Poster", "poster.jpg"),
@@ -126,11 +131,14 @@ def _anilist(aid: int, url: str | None, label: str) -> dict[str, Any] | None:
     return {"url": url, "preview": url, "source": "anilist", "label": label, "anilist_id": aid, "lang": None}
 
 
-# How a picture's language ranks, by what the slot wants: text in English
-# first wherever there is text; a textless picture where the text would be in
-# the way (a backdrop), else straight after English.
-_ENGLISH_FIRST = {"en": 0, None: 1}
+# How a picture's language ranks, by what the slot wants: where there is text, English first, then
+# German, then any other language with text, textless last; a textless picture first where the
+# text would be in the way (a backdrop). The automatic choice of a poster or thumb goes further
+# (web.artwork_pick): a clean picture with the title over a cinema advertisement.
+_TEXT_FIRST = {"en": 0, "de": 1, None: 9}
 _TEXTLESS_FIRST = {None: 0, "en": 1}
+# The anime library is in English.
+LANGUAGE = "en"
 
 
 def _by_language(images: list[dict], rank: dict) -> list[dict]:
@@ -141,6 +149,7 @@ def _by_language(images: list[dict], rank: dict) -> list[dict]:
 def _tmdb(item: dict, label: str, preview: str = "w342") -> dict[str, Any]:
     return {
         "url": tmdb.url(item["path"]),
+        "path": item["path"],
         "preview": tmdb.url(item["path"], preview),
         "source": "tmdb",
         "label": label,
@@ -176,13 +185,13 @@ def candidates(row: collections.Collection, plan: collections.Plan) -> dict[str,
 
     ref = _show_ref(row)
     kept = tmdb.images(*ref) if ref is not None else {}
-    for item in _by_language(kept.get("posters"), _ENGLISH_FIRST):
+    for item in _by_language(kept.get("posters"), _TEXT_FIRST):
         add("poster", _tmdb(item, "TMDB"))
     # Textless backdrops first: the title on a backdrop sits under Jellyfin's own.
     for item in _by_language(kept.get("backdrops"), _TEXTLESS_FIRST):
         add("fanart", _tmdb(item, "TMDB", "w780"))
     # A thumb is the opposite: the title on it is the point, in English.
-    for item in _by_language(kept.get("backdrops"), _ENGLISH_FIRST):
+    for item in _by_language(kept.get("backdrops"), _TEXT_FIRST):
         add("landscape", _tmdb(item, "TMDB", "w780"))
     # Jellyfin reads logo.png; TMDB has some logos only as SVG. A logo is text: English first.
     for item in _by_language(kept.get("logos"), {"en": 0}):
@@ -191,42 +200,60 @@ def candidates(row: collections.Collection, plan: collections.Plan) -> dict[str,
     for aid in members:
         add("fanart", _anilist(aid, anilist.media(aid).get("banner"), collections.entry_name(aid)))
     if ref is not None and ref[0] == "tv" and plan.specials:
-        for item in _by_language((kept.get("seasons") or {}).get("0"), _ENGLISH_FIRST):
+        for item in _by_language((kept.get("seasons") or {}).get("0"), _TEXT_FIRST):
             add(season_slot(0), _tmdb(item, "TMDB Specials"))
     for aid, number in sorted(plan.seasons.items(), key=lambda pair: pair[1]):
         ids = animelists.ids(aid)
         if ids.get("tmdb_tv") and isinstance(ids.get("tmdb_season"), int):
             season = ids["tmdb_season"]
-            for item in _by_language((tmdb.images("tv", int(ids["tmdb_tv"])).get("seasons") or {}).get(str(season)), _ENGLISH_FIRST):
+            for item in _by_language((tmdb.images("tv", int(ids["tmdb_tv"])).get("seasons") or {}).get(str(season)), _TEXT_FIRST):
                 add(season_slot(number), _tmdb(item, f"TMDB season {season}"))
     return out
 
 
-def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool, taken: frozenset[str] = frozenset()) -> str | None:
+def _titles(row: collections.Collection) -> dict[str, str]:
+    """The show's titles as TMDB has them: what a clean poster's text may say."""
+    ref = _show_ref(row)
+    return dict(tmdb.images(*ref).get("titles") or {}) if ref is not None else {}
+
+
+def _texted(items: list[dict[str, Any]], titles: dict[str, str]) -> tuple[dict[str, Any] | None, str]:
+    """The best TMDB picture with the title on it (web.artwork_pick): a clean one in English, then
+    German, then any language; else the best advertisement-style one ("ad"); "none" without text."""
+    return artwork_pick.choose(items, artwork_pick.languages(LANGUAGE, titles), titles)
+
+
+def _automatic(slot: str, items: list[dict[str, Any]], tmdb_on: bool, taken: frozenset[str] = frozenset(),
+               titles: dict[str, str] | None = None) -> str | None:
     """The automatic choice of a slot, from its candidates. ``taken``: posters an earlier season already shows
     (two parts of one cour are one TMDB season), not given to this one."""
+    titles = titles or {}
     usable = [item for item in items if tmdb_on or item["source"] != "tmdb"]
     from_tmdb = [item for item in usable if item["source"] == "tmdb"]
     from_anilist = [item for item in usable if item["source"] == "anilist"]
     if slot == "poster" or (slot.startswith("season:") and slot != season_slot(0)):
-        # A poster with the title on it: TMDB's in English (its language tag says the text's), else AniList's
-        # cover -- art without the title -- of the title entry or the season's first entry.
-        texted = [item for item in from_tmdb if item.get("lang") == "en" and item["url"] not in taken]
-        pick = texted[:1] or from_anilist[:1] or from_tmdb[:1]
+        # A clean poster with the title on it, from TMDB (its language tag says the text's); else AniList's
+        # cover -- art without the title -- of the title entry or the season's first entry; a cinema
+        # advertisement only where there is neither.
+        item, verdict = _texted([item for item in from_tmdb if item["url"] not in taken], titles)
+        clean = [item] if item is not None and verdict in {"clean", "unread"} else []
+        pick = clean or from_anilist[:1] or ([item] if item is not None else []) or from_tmdb[:1]
     elif slot == "banner":
         pick = from_anilist[:1] or from_tmdb[:1]
     elif slot == season_slot(0):
         # Specials are no one entry: TMDB's specials season, else the first side story's cover.
         pick = from_tmdb[:1] or from_anilist[:1]
     elif slot == "landscape":
-        # Ordered English, textless, then the rest (see candidates).
-        pick = from_tmdb[:1]
+        # A thumb with the title on it, clean before an advertisement; textless only without either.
+        item, _verdict = _texted(from_tmdb, titles)
+        pick = [item] if item is not None else from_tmdb[:1]
     else:  # fanart, logo
         pick = from_tmdb[:1] or from_anilist[:1]
     return pick[0]["url"] if pick else None
 
 
-def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool) -> dict[str, str | None]:
+def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool,
+             titles: dict[str, str] | None = None) -> dict[str, str | None]:
     """Each slot's picture: chosen by hand, else automatic -- seasons in order, none getting a TMDB poster an
     earlier season already has."""
     chosen = load().get(str(cid)) or {}
@@ -234,16 +261,73 @@ def _choices(cid: int, slots: dict[str, list[dict[str, Any]]], tmdb_on: bool) ->
     seasons: set[str] = set()
     order = sorted(slots, key=lambda slot: (slot.startswith("season:"), int(slot.split(":", 1)[1]) if slot.startswith("season:") else 0))
     for slot in order:
-        url = chosen.get(slot) or _automatic(slot, slots[slot], tmdb_on, frozenset(seasons))
+        url = chosen.get(slot) or _automatic(slot, slots[slot], tmdb_on, frozenset(seasons), titles)
         if slot.startswith("season:") and url:
             seasons.add(url)
         out[slot] = url
     return {slot: out[slot] for slot in slots}
 
 
+def text_verdicts(cid: int, row: collections.Collection, plan: collections.Plan) -> dict[str, str]:
+    """Whether the show's poster and thumb have a clean picture with the title: slot -> "clean" / "ad" /
+    "none" -- "chosen" where one was chosen by hand. For the library's "no text artwork" mark."""
+    chosen = load().get(str(cid)) or {}
+    found = candidates(row, plan)
+    titles = _titles(row)
+    out: dict[str, str] = {}
+    for slot in ("poster", "landscape"):
+        if chosen.get(slot):
+            out[slot] = "chosen"
+            continue
+        _item, out[slot] = _texted([item for item in found.get(slot) or [] if item["source"] == "tmdb"], titles)
+    return out
+
+
+def _texts_path() -> Path:
+    return bgjobs.jobs_root().parent / "anime_artwork_text.json"
+
+
+def text_marks() -> dict[str, dict[str, str]]:
+    """What ``read_texts`` last found per collection id: slot -> "clean" / "unread" / "ad" / "none" / "chosen"."""
+    try:
+        raw = json.loads(_texts_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+async def read_texts(pairs: Iterable[tuple[collections.Collection, collections.Plan]], *, limit: int = 40) -> int:
+    """Read the text on the TMDB pictures the automatic poster, season posters and thumb look at
+    (web.artwork_pick), at most ``limit`` pictures a pass, and keep what each collection's poster and
+    thumb have (``text_marks``). Returns how many pictures were read."""
+    if not _tmdb_on():
+        return 0
+    done = 0
+    marks: dict[str, dict[str, str]] = {}
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        for row, plan in pairs:
+            if done < limit and artwork_pick.available():
+                found = await asyncio.to_thread(candidates, row, plan)
+                titles = _titles(row)
+                wanted = artwork_pick.languages(LANGUAGE, titles)
+                for slot, items in found.items():
+                    if done >= limit:
+                        break
+                    if slot == season_slot(0) or not (slot in {"poster", "landscape"} or slot.startswith("season:")):
+                        continue
+                    kind = "landscape" if slot == "landscape" else "poster"
+                    done += await artwork_pick.read(
+                        [item for item in items if item["source"] == "tmdb"], wanted, titles, kind, client
+                    )
+            marks[str(row.id)] = await asyncio.to_thread(text_verdicts, row.id, row, plan)
+    if marks != text_marks():
+        await asyncio.to_thread(write_json, _texts_path(), marks, ensure_ascii=False)
+    return done
+
+
 def resolved(cid: int, row: collections.Collection, plan: collections.Plan) -> dict[str, str]:
     """Each slot's picture: chosen by hand, else automatic. A slot with neither is left out."""
-    return {slot: url for slot, url in _choices(cid, candidates(row, plan), _tmdb_on()).items() if url}
+    return {slot: url for slot, url in _choices(cid, candidates(row, plan), _tmdb_on(), _titles(row)).items() if url}
 
 
 def panel(cid: int, row: collections.Collection, plan: collections.Plan) -> list[dict[str, Any]]:
@@ -252,7 +336,7 @@ def panel(cid: int, row: collections.Collection, plan: collections.Plan) -> list
     tmdb_on = _tmdb_on()
     slots = []
     found = candidates(row, plan)
-    picked = _choices(cid, found, tmdb_on)
+    picked = _choices(cid, found, tmdb_on, _titles(row))
     for slot, items in found.items():
         if slot.startswith("season:"):
             number = int(slot.split(":", 1)[1])
@@ -289,4 +373,7 @@ async def ensure(pairs: Iterable[tuple[collections.Collection, collections.Plan]
     return fetched
 
 
-__all__ = ["FILES", "SHOW_SLOTS", "candidates", "choose", "ensure", "load", "panel", "resolved", "season_slot", "wanted"]
+__all__ = [
+    "FILES", "LANGUAGE", "SHOW_SLOTS", "candidates", "choose", "ensure", "load", "panel", "read_texts", "resolved",
+    "season_slot", "text_marks", "text_verdicts", "wanted",
+]

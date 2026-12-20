@@ -993,6 +993,7 @@ def create_app() -> Any:
         erai_task: asyncio.Task | None = None
         queue_task: asyncio.Task | None = None
         snapshot_task: asyncio.Task | None = None
+        artwork_task: asyncio.Task | None = None
         # asyncio.to_thread's pool: Python's default is cores + 4 (10 here), and the passes that read
         # for minutes (episode check, library walk, track inventory) held them while requests and
         # snapshot builds queued behind -- builds with no network of their own took 76-86 s (Nov 2026).
@@ -1043,6 +1044,14 @@ def create_app() -> Any:
                     await registry.refresher()
 
                 snapshot_task = asyncio.create_task(keep_ready())
+
+                # Once a day the Movies & Shows posters and thumbs: clean art with the title (mas_artwork.keep).
+                async def artwork_cards() -> dict:
+                    return (await registry["mas_library"].get()).value
+
+                from bankai.web import mas_artwork
+
+                artwork_task = asyncio.create_task(mas_artwork.keep(artwork_cards))
         except Exception:
             pass
         try:
@@ -1062,6 +1071,9 @@ def create_app() -> Any:
                 snapshot_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await snapshot_task
+            if artwork_task is not None:
+                # A pass running in its thread finishes the title it is on; nothing waits for it.
+                artwork_task.cancel()
             await erai_mod.shutdown()
             if queue_task is not None:
                 queue_task.cancel()
@@ -3855,6 +3867,7 @@ def create_app() -> Any:
         "anime_hevc_checks.json",
         "anime_missing_checks.json",
         "anime_artwork.json",
+        "anime_artwork_text.json",
         "review.json",
     )
     snaps.add(

@@ -93,6 +93,10 @@ class MetadataSettings(BaseModel):
     # names and episode lists, the anime library's artwork, genres. (TheTVDB's
     # keys, until Oct 2026, are ignored where an old config still has them.)
     tmdb_api_key: str = ""
+    # Which title the poster and thumb of a film or show in the German libraries carry
+    # (web.artwork_pick): "auto" is English unless the German title differs, then German;
+    # "de" or "en" always that one. The English libraries always take English.
+    artwork_title_language: Literal["auto", "de", "en"] = "auto"
 
 
 class TransferSettings(BaseModel):

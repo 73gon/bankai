@@ -274,6 +274,20 @@ async def _resolve(title: str, kind: str) -> dict:
     return {}
 
 
+def _artwork_text(kind: str, tmdb_id: object) -> dict[str, str] | None:
+    """What the automatic poster and thumb found (mas_artwork.found), with slots chosen by hand as "chosen"."""
+    from bankai.web import mas_artwork
+
+    if not tmdb_id:
+        return None
+    key = f"{'tv' if kind == 'show' else 'movie'}:{int(tmdb_id)}"  # type: ignore[call-overload]
+    found = mas_artwork.found().get(key)
+    if found is None:
+        return None
+    mine = mas_artwork.load().get(key) or {}
+    return {slot: "chosen" if mine.get(slot) else verdict for slot, verdict in found.items()}
+
+
 async def movies(roots: list[str | Path], *, rescan: bool = False) -> list[dict]:
     """One card per film on the server."""
     entries = await asyncio.to_thread(_walk, roots, use_cache=not rescan)
@@ -295,6 +309,8 @@ async def movies(roots: list[str | Path], *, rescan: bool = False) -> list[dict]
             "tmdb_id": metadata.get("tmdb_id"),
             "year": metadata.get("year"),
             "poster_url": metadata.get("poster_url"),
+            # Whether its poster and thumb have a clean picture with the title (mas_artwork.found).
+            "artwork_text": _artwork_text("movie", metadata.get("tmdb_id")),
             "metadata_available": bool(metadata.get("tmdb_id")),
             "matched_by_hand": bool(metadata.get("by_hand")),
             "file_count": len(files),
@@ -358,6 +374,7 @@ async def shows(
             "tmdb_id": tmdb_id,
             "year": metadata.get("year"),
             "poster_url": metadata.get("poster_url"),
+            "artwork_text": _artwork_text("show", tmdb_id),
             "matched_by_hand": bool(metadata.get("by_hand")),
             "episode_count": len(files),
             "season_count": len(

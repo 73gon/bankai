@@ -28,8 +28,12 @@ log = get_logger(__name__)
 _API = "https://api.themoviedb.org/3"
 _IMAGES = "https://image.tmdb.org/t/p/"
 _TTL = 30 * 86400
-# Kept per kind, best first: enough to choose from, not TMDB's hundreds.
+# Kept per kind, best first: enough to choose from, not TMDB's hundreds -- and besides those the best
+# few of each language, so a picture with the title on it is kept where textless ones get all the votes.
 _KEEP = 40
+_KEEP_PER_LANGUAGE = 6
+# A row kept before the per-language rule is fetched again (``v``).
+_VERSION = 2
 # Languages asked for: English, Japanese, German, and none (textless).
 _LANGUAGES = "en,ja,de,null"
 
@@ -94,7 +98,31 @@ def _trim(images: list[dict]) -> list[dict]:
         if item.get("file_path")
     ]
     rows.sort(key=lambda row: (row["votes"], row["count"], row["w"] or 0), reverse=True)
-    return rows[:_KEEP]
+    kept = rows[:_KEEP]
+    per_language: dict[str | None, int] = {}
+    for row in kept:
+        per_language[row["lang"]] = per_language.get(row["lang"], 0) + 1
+    for row in rows[_KEEP:]:
+        if per_language.get(row["lang"], 0) < _KEEP_PER_LANGUAGE:
+            per_language[row["lang"]] = per_language.get(row["lang"], 0) + 1
+            kept.append(row)
+    return kept
+
+
+def _titles(details: dict) -> dict[str, str]:
+    """A film's or show's title in English and German, and its original, from a details answer with translations."""
+    from bankai.metadata import tmdb_titles
+
+    out = {
+        "en": str(details.get("title") or details.get("name") or "").strip(),
+        "original": str(details.get("original_title") or details.get("original_name") or "").strip(),
+        "de": tmdb_titles.german_name(details) or "",
+    }
+    for row in ((details.get("translations") or {}).get("translations")) or []:
+        if row.get("iso_639_1") == "en" and row.get("iso_3166_1") == "US":
+            data = row.get("data") or {}
+            out["en"] = str(data.get("title") or data.get("name") or "").strip() or out["en"]
+    return {key: value for key, value in out.items() if value}
 
 
 def images(kind: str, tmdb_id: int) -> dict[str, Any]:
@@ -104,7 +132,7 @@ def images(kind: str, tmdb_id: int) -> dict[str, Any]:
 
 def due(kind: str, tmdb_id: int, seasons: set[int] = frozenset()) -> bool:  # type: ignore[assignment]
     row = images(kind, tmdb_id)
-    if not row or time.time() - float(row.get("at") or 0) >= _TTL:
+    if not row or time.time() - float(row.get("at") or 0) >= _TTL or int(row.get("v") or 1) < _VERSION:
         return True
     kept = row.get("seasons") or {}
     return any(str(number) not in kept for number in seasons)
@@ -118,12 +146,15 @@ async def ensure(kind: str, tmdb_id: int, seasons: set[int] = frozenset(), *, fo
     key = f"{kind}:{tmdb_id}"
     rows = dict(_load())
     row = dict(rows.get(key) or {})
-    stale = force or not row or time.time() - float(row.get("at") or 0) >= _TTL
+    stale = force or not row or time.time() - float(row.get("at") or 0) >= _TTL or int(row.get("v") or 1) < _VERSION
     try:
         async with httpx.AsyncClient(timeout=30, headers=headers) as client:
             if stale:
+                # The details with the pictures and translations in one answer: the titles say which
+                # language a poster's text should be in (web.artwork_pick).
                 response = await client.get(
-                    f"{_API}/{kind}/{tmdb_id}/images", params={**params, "include_image_language": _LANGUAGES}
+                    f"{_API}/{kind}/{tmdb_id}",
+                    params={**params, "append_to_response": "images,translations", "include_image_language": _LANGUAGES},
                 )
                 if response.status_code == 404:
                     row = {"posters": [], "backdrops": [], "logos": [], "seasons": {}}
@@ -137,6 +168,7 @@ async def ensure(kind: str, tmdb_id: int, seasons: set[int] = frozenset(), *, fo
                         "seasons": {} if force else dict(row.get("seasons") or {}),
                     }
                 row["at"] = time.time()
+                row["v"] = _VERSION
             if kind == "tv":
                 kept = dict(row.get("seasons") or {})
                 for number in sorted(seasons):

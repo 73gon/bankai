@@ -1744,6 +1744,8 @@ export type CardNumbering = 'anilist' | 'files';
 
 export interface AnimeLibraryShow {
   numbering?: CardNumbering;
+  /** Whether the collection's poster and thumb have a clean picture with the title (anime_artwork.read_texts). */
+  artwork_text?: ArtworkText;
   /** The AniList entry the card is (the first, when a folder holds several). */
   anilist_id?: number | null;
   anilist_ids?: number[];
@@ -1974,6 +1976,11 @@ export interface CollectionArrangement {
 }
 
 /** A film on the server, as the Movies & Shows library presents it. */
+/** Whether the poster and landscape thumb have a clean picture with the title on it (web/artwork_pick.py):
+ *  "clean", "unread" (not read yet), "ad" (only cinema advertisements carry it), "none" (no art with text),
+ *  "chosen" (picked by hand). Null until the automatic choice has looked at the title. */
+export type ArtworkText = Partial<Record<'poster' | 'landscape', 'clean' | 'unread' | 'ad' | 'none' | 'chosen'>> | null;
+
 export interface MasMovie {
   key: string;
   folders: string[];
@@ -1982,6 +1989,7 @@ export interface MasMovie {
   year: number | null;
   poster_url: string | null;
   metadata_available: boolean;
+  artwork_text?: ArtworkText;
   /** Matched to its TMDB title by hand (the drawer's Match), not by the folder name. */
   matched_by_hand?: boolean;
   file_count: number;
@@ -2003,6 +2011,7 @@ export interface MasShow {
   tmdb_id: number | null;
   year: number | null;
   poster_url: string | null;
+  artwork_text?: ArtworkText;
   /** Matched to its TMDB title by hand (the drawer's Match), not by the folder name. */
   matched_by_hand?: boolean;
   episode_count: number;

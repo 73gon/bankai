@@ -120,3 +120,25 @@ German-dubbed anime file has German subtitles already (Dec 2026, 2,123 files).
 - State `mas_subs.json`: per file done / trying / unfit / none (the last two looked at again after 30 days).
   Of 664 files without (Dec 2026) 496 are cartoon episodes (Adventure Time, SpongeBob, Avatar) with German
   subtitles on neither site.
+
+## 15h. Artwork with the title on it (`web/mas_artwork.py`, `web/artwork_pick.py`)
+
+Every card in ZonTV (and Jellyfin) should carry the title: the poster (Primary) and the landscape thumb (Thumb) are chosen
+by bankai for every film and show matched to TMDB (Dec 2026); backdrops stay Jellyfin's, textless. The rule, per folder:
+
+- **Language**: a folder in an English library (Jellyfin's library language, `root_languages`; by the root's name, `_en`,
+  without Jellyfin) takes English. A German one follows `metadata.artwork_title_language`: `auto` takes English unless the
+  German title is another name (letters compared, `titles_differ`) -- then German; `de` / `en` always that. Then the other of
+  the two, then any language with text; textless never.
+- **Clean, not an advertisement**: TMDB's pictures are read with RapidOCR (`pip install .[artwork]`; without it votes alone
+  decide) and a picture counts as clean when every word read belongs to the title's English, German or original name (or a
+  word like "Chapter"/"Kapitel"). The best-voted four of each language are looked at, in order, until a clean one is found;
+  none clean: the best-voted with the title anyway, and the title marked.
+- TMDB's titles and pictures come in one request (`append_to_response=images,translations`, row `v: 2`); besides the best 40
+  the best six of each language are kept, as textless backdrops take all the votes.
+- `mas_artwork.run(cards, dry_run=...)` is the pass; it writes over a poster or thumb another program left (the user's
+  choice, Dec 2026) but never over one chosen by hand in the Artwork dialog. Jellyfin is asked for a normal refresh of the
+  folder, never "replace all".
+- What each title got is kept in `mas_artwork_auto.json` (`clean` / `unread` / `ad` / `none`): the library's
+  "No text artwork" tag and filter list the titles to fix by hand.
+

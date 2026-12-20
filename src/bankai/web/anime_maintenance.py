@@ -50,6 +50,8 @@ _LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 _LAYOUT_VERSION = 5  # 5: tvshow.nfo carries the TMDB show id whenever known (4: season names), Dec 2026
 # TMDB records fetched a pass at most, for the collections' artwork.
 _TMDB_PER_PASS = 25
+# Pictures whose text is read a pass (about a second each, web.artwork_pick).
+_TEXTS_PER_PASS = 60
 
 
 def _fingerprints_path() -> Path:
@@ -202,6 +204,14 @@ async def run(*, max_batches: int = 4, layout: bool = True) -> dict[str, Any]:
         result["artwork_fetched"] = await anime_artwork.ensure(
             ((row, built.plans[cid]) for cid, row in store.collections.items()), limit=_TMDB_PER_PASS
         )
+        # The text on the posters and thumbs the automatic choice looks at: a clean one with the title is
+        # chosen once read, which changes the fingerprint and lays the collection out anew.
+        try:
+            result["artwork_read"] = await anime_artwork.read_texts(
+                ((row, built.plans[cid]) for cid, row in store.collections.items()), limit=_TEXTS_PER_PASS
+            )
+        except Exception as exc:
+            log.warning("[anime artwork] reading the pictures' text failed: %s", exc)
         if tmdb.last_error:
             result["tmdb_error"] = dict(tmdb.last_error)
         published = await asyncio.to_thread(_published)

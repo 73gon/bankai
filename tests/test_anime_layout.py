@@ -706,16 +706,20 @@ def test_tmdb_fills_the_backdrop_thumb_logo_and_specials_poster(titan, roots, mo
 
 
 def test_a_poster_without_title_text_on_tmdb_leaves_anilist_s_cover(monkeypatch) -> None:
-    """Only a poster TMDB tags with English is taken for its text; a textless or Japanese one is not, and a
-    season never gets a TMDB poster an earlier season already shows."""
-    from bankai.web import anime_artwork
+    """Only a poster TMDB tags with a language is taken for its text -- English first, any language after; a
+    textless one is not, and a season never gets a TMDB poster an earlier season already shows."""
+    from bankai.web import anime_artwork, artwork_pick
+
+    # Not read (no reader): TMDB's tags and votes alone decide.
+    monkeypatch.setattr(artwork_pick, "available", lambda: False)
 
     def tmdb(url: str, lang: str | None) -> dict:
-        return {"url": url, "source": "tmdb", "lang": lang}
+        return {"url": url, "path": url, "source": "tmdb", "lang": lang}
 
     cover = {"url": "https://img/cover.jpg", "source": "anilist", "lang": None}
-    assert anime_artwork._automatic("poster", [cover, tmdb("t-none", None), tmdb("t-ja", "ja")], True) == "https://img/cover.jpg"
-    assert anime_artwork._automatic("poster", [cover, tmdb("t-en", "en")], True) == "t-en"
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-none", None)], True) == "https://img/cover.jpg"
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-none", None), tmdb("t-ja", "ja")], True) == "t-ja"
+    assert anime_artwork._automatic("poster", [cover, tmdb("t-ja", "ja"), tmdb("t-en", "en")], True) == "t-en"
     assert anime_artwork._automatic("poster", [cover, tmdb("t-en", "en")], False) == "https://img/cover.jpg"
     monkeypatch.setattr(anime_artwork, "load", lambda: {})
     season3 = {"url": "https://img/s3.jpg", "source": "anilist", "lang": None}

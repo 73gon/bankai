@@ -19,8 +19,19 @@ const QUALITY_ITEMS = [
 
 const SETTING_UI: Record<
   string,
-  { label: string; description: string; kind?: 'number' | 'quality' | 'paths' | 'switch'; min?: number; step?: number; suffix?: string }
+  { label: string; description: string; kind?: 'number' | 'quality' | 'paths' | 'switch' | 'choice'; min?: number; step?: number; suffix?: string;
+    choices?: Array<{ value: string; label: string }> }
 > = {
+  'metadata.artwork_title_language': {
+    label: 'Artwork title language',
+    description: 'The title on the posters and landscape thumbs bankai picks for the German libraries. Automatic takes the English artwork unless the German title is another name. Cinema-advertisement artwork (actors, taglines, dates) is passed over for clean artwork either way; the English libraries always take English.',
+    kind: 'choice',
+    choices: [
+      { value: 'auto', label: 'Automatic: German where the title differs' },
+      { value: 'de', label: 'Always German' },
+      { value: 'en', label: 'Always English' },
+    ],
+  },
   'web.server_movie_dirs': {
     label: 'Movie directories',
     description: 'Roots the Movies & Shows library scans for films. One per line.',
@@ -343,6 +354,21 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
                               <SelectGroup>
                                 <SelectItem value='1080p'>1080p</SelectItem>
                                 <SelectItem value='2160p'>2160p (4K)</SelectItem>
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        ) : ui?.kind === 'choice' && ui.choices ? (
+                          <Select
+                            items={ui.choices}
+                            value={String(val ?? '')}
+                            onValueChange={(v) => { if (v) setEdit(row.key, v, original); }}
+                          >
+                            <SelectTrigger className='w-72'>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                {ui.choices.map((choice) => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}
                               </SelectGroup>
                             </SelectContent>
                           </Select>

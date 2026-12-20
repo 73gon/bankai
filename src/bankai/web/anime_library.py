@@ -1032,6 +1032,8 @@ async def group_shows(
     from bankai.web import anime_artwork
 
     chosen_art = anime_artwork.load()
+    # Whether the poster and thumb have a clean picture with the title (anime_artwork.read_texts).
+    text_art = anime_artwork.text_marks()
 
     def upgrade_counts(episodes: list[dict]) -> dict:
         avc = [
@@ -1186,6 +1188,7 @@ async def group_shows(
                 "year": anilist.year(main),
                 # A poster chosen by hand in the Artwork dialog shows here too.
                 "poster_url": (chosen_art.get(str(slot["cid"])) or {}).get("poster") or anilist.cover(main),
+                "artwork_text": text_art.get(str(slot["cid"])),
                 "season_count": len({r["season_number"] for r in merged["episodes"] if r["season_number"] is not None}),
                 **counts(merged["episodes"]),
                 **merged,

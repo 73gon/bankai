@@ -71,9 +71,14 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         return stamps
 
     def _mas_inputs() -> tuple:
-        from bankai.web import library_walk
+        from bankai.web import library_walk, mas_artwork
 
-        return (library_walk.generation(),)
+        # What the automatic poster and thumb found: the cards' "no text artwork" mark.
+        try:
+            found = mas_artwork._auto_path().stat().st_mtime_ns
+        except OSError:
+            found = 0
+        return (library_walk.generation(), found)
 
     # The page asks with its episodes, so that is the answer kept ready.
     snaps.add(
@@ -508,6 +513,18 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         await asyncio.to_thread(mas_artwork.choose, kind, int(card["tmdb_id"]), slot, url)
         pictures = await mas_artwork.apply(kind, int(card["tmdb_id"]), card)
         return {"ok": True, "pictures": pictures}
+
+    @app.post("/api/mas/artwork/automatic")
+    async def mas_artwork_automatic(req: dict) -> dict:
+        """The automatic poster and thumb (clean art with the title) for every title, or the ones named
+        (``keys``); ``dry_run`` only says what would change."""
+        from bankai.web import mas_artwork
+
+        value = (await snaps["mas_library"].get()).value
+        keys = {str(key) for key in req.get("keys") or []} or None
+        summary = await mas_artwork.run_in_thread(value, dry_run=bool(req.get("dry_run")), only=keys)
+        snaps["mas_library"].invalidate()
+        return summary
 
     @app.get("/api/server/contents")
     def server_contents(rescan: bool = Query(False)) -> dict:

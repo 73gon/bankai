@@ -1,0 +1,132 @@
+"""Posters and thumbs with the title on them: the language wanted, clean pictures over cinema advertisements."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from bankai.web import anime_artwork, artwork_pick, mas_artwork
+
+FIGHT_CLUB = {"en": "Fight Club", "de": "Fight Club", "original": "Fight Club"}
+SPIRITED = {"en": "Spirited Away", "de": "Chihiros Reise ins Zauberland", "original": "千と千尋の神隠し"}
+WICK = {"en": "John Wick: Chapter 4", "de": "John Wick: Kapitel 4"}
+
+
+@pytest.mark.parametrize(
+    ("words", "titles", "clean"),
+    [
+        (["SPIRITEDAWAY"], SPIRITED, True),
+        (["CHIHIRO", "S", "REISEINSZAUBERLAND"], SPIRITED, True),
+        (["JOHN WICK", "CHAPTER4"], WICK, True),
+        (["JOHN WACK", "KAPITEL"], WICK, True),  # a letter misread
+        (["FGH"], FIGHT_CLUB, True),
+        (["BRAD PITT", "EDWARDNORTON", "CHTCLUB"], FIGHT_CLUB, False),  # actors over the title
+        (["UBERMUT.CHAOS.SEIFE"], FIGHT_CLUB, False),  # a tagline
+        (["IN CINEMAS OCTOBER 15"], FIGHT_CLUB, False),
+        (["KEANU REEVES"], WICK, False),
+    ],
+)
+def test_a_clean_picture_carries_the_title_alone(words, titles, clean):
+    assert (artwork_pick.extra_letters(words, titles) <= artwork_pick._SLACK) is clean
+
+
+def test_language_follows_the_library_and_the_german_title():
+    # The English libraries always English.
+    assert artwork_pick.languages("en", SPIRITED, "auto") == ["en", "de"]
+    # The German ones: English where the titles are one name, German where they differ.
+    assert artwork_pick.languages("de", FIGHT_CLUB, "auto") == ["en", "de"]
+    assert artwork_pick.languages("de", SPIRITED, "auto") == ["de", "en"]
+    assert artwork_pick.languages("de", {"en": "Iron-Man", "de": "Iron Man"}, "auto") == ["en", "de"]
+    # Or as the setting says.
+    assert artwork_pick.languages("de", FIGHT_CLUB, "de") == ["de", "en"]
+    assert artwork_pick.languages("de", SPIRITED, "en") == ["en", "de"]
+
+
+def _reading(monkeypatch, readings: dict[str, list[str]]) -> None:
+    monkeypatch.setattr(artwork_pick, "_readings", lambda: readings)
+    monkeypatch.setattr(artwork_pick, "available", lambda: True)
+
+
+def test_choose_takes_the_first_clean_picture_in_language_order(monkeypatch):
+    items = [
+        {"path": "/de-ad.jpg", "lang": "de"},
+        {"path": "/en-ad.jpg", "lang": "en"},
+        {"path": "/en-clean.jpg", "lang": "en"},
+        {"path": "/textless.jpg", "lang": None},
+    ]
+    _reading(monkeypatch, {
+        "/de-ad.jpg": ["BRAD PITT", "FIGHT CLUB"],
+        "/en-ad.jpg": ["EDWARD NORTON", "FIGHT CLUB"],
+        "/en-clean.jpg": ["FIGHT CLUB"],
+    })
+    item, verdict = artwork_pick.choose(items, ["de", "en"], FIGHT_CLUB)
+    assert (item["path"], verdict) == ("/en-clean.jpg", "clean")
+
+
+def test_choose_without_a_clean_picture_takes_the_best_advertisement(monkeypatch):
+    items = [{"path": "/en-ad.jpg", "lang": "en"}, {"path": "/textless.jpg", "lang": None}]
+    _reading(monkeypatch, {"/en-ad.jpg": ["BRAD PITT", "FIGHT CLUB"]})
+    assert artwork_pick.choose(items, ["en", "de"], FIGHT_CLUB) == (items[0], "ad")
+    # Nothing with text: nothing.
+    assert artwork_pick.choose(items[1:], ["en", "de"], FIGHT_CLUB) == (None, "none")
+
+
+def test_an_unread_picture_holds_its_place(monkeypatch):
+    items = [{"path": "/en-ad.jpg", "lang": "en"}, {"path": "/en-unread.jpg", "lang": "en"}, {"path": "/en-clean.jpg", "lang": "en"}]
+    _reading(monkeypatch, {"/en-ad.jpg": ["KEANU REEVES"], "/en-clean.jpg": ["JOHN WICK"]})
+    assert artwork_pick.choose(items, ["en", "de"], WICK) == (items[1], "unread")
+
+
+def test_without_the_reader_votes_decide(monkeypatch):
+    monkeypatch.setattr(artwork_pick, "_readings", lambda: {})
+    monkeypatch.setattr(artwork_pick, "available", lambda: False)
+    items = [{"path": "/textless.jpg", "lang": None}, {"path": "/ja.jpg", "lang": "ja"}, {"path": "/en.jpg", "lang": "en"}]
+    assert artwork_pick.choose(items, ["en", "de"], WICK) == (items[2], "clean")
+
+
+def test_anime_poster_prefers_a_clean_tmdb_poster_then_the_anilist_cover(monkeypatch):
+    _reading(monkeypatch, {"/ad.jpg": ["KEANU REEVES", "JOHN WICK"], "/clean.jpg": ["JOHN WICK"]})
+    cover = {"url": "https://anilist/cover.jpg", "source": "anilist", "lang": None}
+    ad = {"url": "https://tmdb/ad.jpg", "path": "/ad.jpg", "source": "tmdb", "lang": "en"}
+    clean = {"url": "https://tmdb/clean.jpg", "path": "/clean.jpg", "source": "tmdb", "lang": "ja"}
+    assert anime_artwork._automatic("poster", [cover, ad, clean], True, titles=WICK) == clean["url"]
+    assert anime_artwork._automatic("poster", [cover, ad], True, titles=WICK) == cover["url"]
+    # A thumb takes the advertisement with the title over a textless backdrop.
+    textless = {"url": "https://tmdb/bare.jpg", "path": "/bare.jpg", "source": "tmdb", "lang": None}
+    assert anime_artwork._automatic("landscape", [textless, ad], True, titles=WICK) == ad["url"]
+
+
+def test_movies_and_shows_pick_per_folder_language(monkeypatch, tmp_path):
+    german, english = tmp_path / "movies", tmp_path / "movies_en"
+    card = {
+        "files": [
+            {"path": str(german / "Spirited Away (2001)" / "a.mkv"), "root": str(german), "rel_path": "Spirited Away (2001)/a.mkv"},
+            {"path": str(english / "Spirited Away (2001)" / "a.mkv"), "root": str(english), "rel_path": "Spirited Away (2001)/a.mkv"},
+        ]
+    }
+    kept = {
+        "titles": SPIRITED,
+        "posters": [{"path": "/en.jpg", "lang": "en"}, {"path": "/de.jpg", "lang": "de"}],
+        "backdrops": [{"path": "/bare.jpg", "lang": None}],
+    }
+    monkeypatch.setattr(mas_artwork.tmdb, "images", lambda kind, tmdb_id: kept)
+    monkeypatch.setattr(mas_artwork, "chosen", lambda kind, tmdb_id: {})
+    monkeypatch.setattr(mas_artwork, "_ROOT_LANGUAGES", {str(german): "de", str(english): "en"})
+    _reading(monkeypatch, {"/en.jpg": ["SPIRITED AWAY"], "/de.jpg": ["CHIHIROS", "REISE INS ZAUBERLAND"]})
+    monkeypatch.setattr("bankai.web.anime_layout._pictures_path", lambda: tmp_path / "pictures.json")
+
+    pictures, gone, verdicts = mas_artwork.plan("movie", 129, card)
+    written = {Path(picture.path).parent.parent.name: picture.url for picture in pictures if picture.path.name == "poster.jpg"}
+    assert written["movies"].endswith("/de.jpg")
+    assert written["movies_en"].endswith("/en.jpg")
+    # No backdrop with text: the thumb is left to Jellyfin and the title marked.
+    assert not any(picture.path.name == "landscape.jpg" for picture in pictures)
+    assert verdicts == {"poster": "clean", "landscape": "none"}
+    assert gone == []
+
+
+def test_root_language_by_name_without_jellyfin(monkeypatch):
+    monkeypatch.setattr(mas_artwork, "_ROOT_LANGUAGES", {})
+    assert mas_artwork.language_of("/mnt/g/media/movies_en") == "en"
+    assert mas_artwork.language_of("/mnt/g/media/movies") == "de"

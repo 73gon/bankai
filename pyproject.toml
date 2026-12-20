@@ -53,6 +53,11 @@ web = [
     "websockets>=12.0",
     "httpx>=0.27",
 ]
+# Reading the text on posters (web/artwork_pick.py): clean title art over cinema advertisements.
+# Without it TMDB's votes alone choose.
+artwork = [
+    "rapidocr-onnxruntime>=1.3",
+]
 
 [project.scripts]
 bankai = "bankai.cli.main:app"
