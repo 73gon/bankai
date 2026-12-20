@@ -14,10 +14,11 @@ reads, which a normal refresh takes over the one it fetched:
 Kept in ``mas_artwork.json`` by TMDB id (``tv:1399``, ``movie:389``); a title must
 be matched to TMDB first.
 
-The poster and the landscape thumb are chosen automatically too (Dec 2026): a clean
-picture with the title on it, in the folder's library language (web.artwork_pick),
-written over whatever picture is there. "Automatic" gives a slot back to that choice;
-the other slots, and a poster or thumb with no picture with text, stay Jellyfin's own.
+Every slot is chosen automatically too (Dec 2026), in the folder's library language
+(web.artwork_pick), and written over whatever picture is there: poster, thumb and season
+posters a clean picture with the title on it, the logo the best voted in the language
+(Jellyfin had fetched Vietnamese ones), the backdrop the best voted textless one.
+"Automatic" gives a slot back to that choice; a slot TMDB has nothing for stays Jellyfin's.
 What the automatic choice found is kept in ``mas_artwork_auto.json``: the library marks
 a title whose poster or thumb has no clean picture with the title ("ad": only cinema
 advertisements; "none": nothing with text).
@@ -268,9 +269,22 @@ def _targets(kind: str, card: dict[str, Any]) -> dict[str, list[tuple[Path, str]
     return out
 
 
+def _logo(logos: list[dict], wanted: list[str]) -> dict | None:
+    """The best voted PNG logo (Jellyfin reads logo.png; TMDB has some as SVG only) in the wanted
+    languages in order, else any language's; a logo is the title, so it is not read."""
+    usable = [item for item in logos or [] if str(item.get("path") or "").casefold().endswith(".png")]
+    for group in artwork_pick.ranked(usable, wanted):
+        return group[0]
+    return None
+
+
 def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | None, str]]:
-    """The automatic poster and thumb for a folder of this library language, from what is read so far:
-    slot -> (the picture's URL or None, "clean" / "ad" / "none")."""
+    """Every slot's automatic picture for a folder of this library language, from what is read so far:
+    slot -> (the picture's URL or None, "clean" / "unread" / "ad" / "none").
+
+    Poster, thumb and season posters: a clean picture with the title (artwork_pick). Logo: the best
+    voted in the wanted language. Backdrop: the best voted textless one, the title being in the way.
+    """
     kept = tmdb.images(*ref(kind, tmdb_id))
     titles = kept.get("titles") or {}
     wanted = artwork_pick.languages(language, titles)
@@ -278,6 +292,13 @@ def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | N
     for slot, key in AUTOMATIC.items():
         item, verdict = artwork_pick.choose(kept.get(key) or [], wanted, titles)
         out[slot] = (tmdb.url(item["path"]) if item else None, verdict)
+    logo = _logo(kept.get("logos") or [], wanted)
+    out["logo"] = (tmdb.url(logo["path"]) if logo else None, "clean" if logo else "none")
+    textless = [item for item in kept.get("backdrops") or [] if not item.get("lang")]
+    out["fanart"] = (tmdb.url(textless[0]["path"]) if textless else None, "clean" if textless else "none")
+    for number, posters in (kept.get("seasons") or {}).items():
+        item, verdict = artwork_pick.choose(posters or [], wanted, titles)
+        out[f"season:{number}"] = (tmdb.url(item["path"]) if item else None, verdict)
     return out
 
 
@@ -290,6 +311,8 @@ async def read(kind: str, tmdb_id: int, languages: set[str], client: Any = None)
         wanted = artwork_pick.languages(language, titles)
         for slot, key in AUTOMATIC.items():
             done += await artwork_pick.read(kept.get(key) or [], wanted, titles, slot, client)
+        for posters in (kept.get("seasons") or {}).values():
+            done += await artwork_pick.read(posters or [], wanted, titles, "poster", client)
     return done
 
 
@@ -311,13 +334,13 @@ def plan(kind: str, tmdb_id: int, card: dict[str, Any]) -> tuple[list[Any], list
     for slot, pairs in targets.items():
         for path, language in pairs:
             url = mine.get(slot)
-            if not url and slot in AUTOMATIC:
+            if not url:
                 if language not in auto:
                     auto[language] = automatic(kind, tmdb_id, language)
-                url, verdict = auto[language][slot]
-                # The worst a folder of the title got is what the library shows.
+                url, verdict = auto[language].get(slot, (None, "none"))
+                # The worst a folder of the title got is what the library shows (poster and thumb).
                 order = ["clean", "unread", "ad", "none"]
-                if order.index(verdict) >= order.index(verdicts.get(slot, "clean")):
+                if slot in AUTOMATIC and order.index(verdict) >= order.index(verdicts.get(slot, "clean")):
                     verdicts[slot] = verdict
             if url:
                 pictures.append(anime_layout.Picture(path, url))
@@ -382,7 +405,8 @@ async def run(cards: dict[str, list[dict[str, Any]]], *, dry_run: bool = False, 
                 tmdb_id = int(card["tmdb_id"])
                 summary["titles"] += 1
                 if tmdb.configured():
-                    await tmdb.ensure(*ref(kind, tmdb_id))
+                    # A show's season posters too, for the seasons it has folders for.
+                    await tmdb.ensure(*ref(kind, tmdb_id), seasons(card) if kind == "show" else set())
                 languages = {language for pairs in (await asyncio.to_thread(_targets, kind, card)).values() for _path, language in pairs}
                 summary["read"] += await read(kind, tmdb_id, languages, client)
                 pictures, _gone, verdicts = await asyncio.to_thread(plan, kind, tmdb_id, card)

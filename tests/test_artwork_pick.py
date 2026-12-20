@@ -130,3 +130,20 @@ def test_root_language_by_name_without_jellyfin(monkeypatch):
     monkeypatch.setattr(mas_artwork, "_ROOT_LANGUAGES", {})
     assert mas_artwork.language_of("/mnt/g/media/movies_en") == "en"
     assert mas_artwork.language_of("/mnt/g/media/movies") == "de"
+
+
+def test_logo_in_the_wanted_language_and_a_textless_backdrop(monkeypatch):
+    kept = {
+        "titles": {"en": "Avatar: Fire and Ash"},
+        "posters": [],
+        "backdrops": [{"path": "/en-back.jpg", "lang": "en"}, {"path": "/bare.jpg", "lang": None}],
+        "logos": [{"path": "/vi.png", "lang": "vi"}, {"path": "/en.svg", "lang": "en"}, {"path": "/en.png", "lang": "en"}],
+        "seasons": {},
+    }
+    monkeypatch.setattr(mas_artwork.tmdb, "images", lambda kind, tmdb_id: kept)
+    _reading(monkeypatch, {"/en-back.jpg": ["AVATAR", "FIRE AND ASH"]})
+    auto = mas_artwork.automatic("movie", 83533, "de")
+    # Never the Vietnamese logo Jellyfin had taken, nor an SVG Jellyfin cannot read.
+    assert auto["logo"][0].endswith("/en.png")
+    assert auto["fanart"][0].endswith("/bare.jpg")
+    assert auto["landscape"][0].endswith("/en-back.jpg")
