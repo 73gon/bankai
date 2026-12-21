@@ -1,0 +1,11 @@
+# Jellyfin's transcode leftovers: a player that vanishes without reporting a stop (an app killed, a TV
+# unplugged) leaves its stream's segments behind -- Jellyfin kills ffmpeg after a while but keeps the
+# files, and its own daily task only takes files older than a day. 68 GB filled keller's C: in a day
+# (Dec 21 2026). Files not written for 2 hours are no running stream's: a playing one writes constantly.
+# User unit: ~/.config/systemd/user/, with jellyfin-transcode-clean.timer (every 30 minutes).
+[Unit]
+Description=Delete Jellyfin transcode segments untouched for 2 hours
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /mnt/f/jellyfin/transcodes /mnt/c/ProgramData/Jellyfin/Server/cache/transcodes -type f -mmin +120 ! -name .jellyfin-transcode -delete
