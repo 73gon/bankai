@@ -127,7 +127,7 @@ const SORTERS: Record<SortKey, (row: Row) => string | number> = {
 export default function MasReview() {
   const [kind, setKind] = useState<Kind>('all');
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'seeders', dir: 'desc' });
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
   // Releases being linked by hand, and of which kind.
   const [linking, setLinking] = useState<{ ids: string[]; kind: 'movie' | 'show'; query: string } | null>(null);

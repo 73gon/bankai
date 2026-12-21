@@ -82,9 +82,11 @@ def load() -> dict[str, Any]:
         return _read()
 
 
-def _same(title: str, size: int | None) -> str:
-    """One torrent, whichever indexer lists it and however: its name and size."""
-    return hashlib.sha1(f"{title.casefold().strip()}|{size or 0}".encode()).hexdigest()
+def _same(title: str, size: int | None = None) -> str:
+    """One torrent, whichever indexer lists it and however: its name (``plain_name``). Not its size: 1337x gives
+    another size on every search (Cold Hell at 1,660,004,859 bytes, then 1,658,931,118, ...), and each pass
+    added the release again -- 22 times for Cold Hell, 17 for Antibodies (Dec 2026)."""
+    return hashlib.sha1(plain_name(title).encode()).hexdigest()
 
 
 def _ident(candidate: Any) -> str:
@@ -98,8 +100,8 @@ _STATUS_WEIGHT = {"queued": 3, "discarded": 2, "review": 1}
 
 
 def _fold(releases: dict[str, Any]) -> dict[str, Any]:
-    """One row per torrent: rows of one name and size (the same release from several indexers, or
-    found again under a new link) made one, under its info hash when one of them has it."""
+    """One row per torrent: rows of one name (the same release from several indexers, or found again
+    under a new link or size) made one, under its info hash when one of them has it."""
     groups: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     for ident, row in releases.items():
         groups.setdefault(_same(row.get("title") or "", row.get("size_bytes")), []).append((ident, row))

@@ -207,6 +207,23 @@ def test_a_removed_release_stays_removed_from_another_indexer(monkeypatch) -> No
               "status": "review", "kind": "movie", "key": "movie|piaffe|2022"},
     }
     mas_releases._write({"releases": rows, "matches": {}})
-    assert mas_releases.discard(["tpb"]) == 1
+    # One release however its size is given: one row, and removing it removes it.
+    (ident,) = mas_releases.load()["releases"]
+    assert mas_releases.discard([ident]) == 1
     assert {row["status"] for row in mas_releases.load()["releases"].values()} == {"discarded"}
     assert mas_releases.review_count() == 0
+
+
+def test_a_release_found_again_at_another_size_is_one_row(monkeypatch) -> None:
+    """Cold Hell: 1337x gives the size anew on every search, and each pass added the release again (22 times)."""
+    from bankai.web import mas_releases
+
+    name = "Cold.Hell.2017.GERMAN.1080p.BluRay.x265-LKF"
+    rows = {f"r{n}": {"id": f"r{n}", "title": name, "size_bytes": size, "status": "review", "kind": "movie",
+                      "found_at": 100 + n, "seeders": n}
+            for n, size in enumerate((1660004859, 1658931118, 1657857376))}
+    rows["lime"] = {"id": "lime", "title": "Cold Hell 2017 GERMAN 1080p BluRay x265 LKF", "size_bytes": 1599875317,
+                    "status": "review", "kind": "movie", "found_at": 50}
+    mas_releases._write({"releases": rows, "matches": {}})
+    (row,) = mas_releases.load()["releases"].values()
+    assert row["found_at"] == 50 and row["seeders"] == 2

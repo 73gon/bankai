@@ -55,7 +55,7 @@ export default function AnimeGerman() {
   const [show, setShow] = useState<Show>('all');
   const [size, setSize] = useState<Size>('all');
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'seeders', dir: 'desc' });
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
   // Releases being linked to another AniList entry, and the name searched first.
   const [linking, setLinking] = useState<{ ids: string[]; query: string } | null>(null);
