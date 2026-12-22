@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger
 
@@ -81,7 +82,7 @@ async def _post(*, title: str, description: str, color: int) -> None:
         ]
     }
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with net.async_client(timeout=10.0) as client:
             await client.post(url, json=payload)
     except Exception as exc:
         log.warning("[notify] webhook post failed: %s", exc)

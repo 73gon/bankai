@@ -48,6 +48,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
@@ -213,7 +214,7 @@ def _client() -> httpx.Client:
     from bankai.metadata import tmdb
 
     headers, _ = tmdb._auth()
-    return httpx.Client(timeout=30, headers=headers, follow_redirects=True)
+    return net.client(timeout=30, headers=headers, follow_redirects=True)
 
 
 def _params() -> dict[str, str]:

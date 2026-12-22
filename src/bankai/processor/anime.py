@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -842,7 +843,18 @@ async def _locate_torrent(
     raise QBittorrentError("could not locate the Nyaa torrent in qBittorrent")
 
 
+_told: dict[str, tuple[float, bool, float]] = {}  # torrent -> (percent, moving, when) of its last line
+
+
 def _progress(status: TorrentStatus) -> None:
+    """The torrent's progress into the job's log, as it changes: a stalled download wrote a line every three
+    seconds for days (30 MB logs, Dec 2026). Moving: a point further or every 15 s; stalled: every 10 min."""
+    now, percent, moving = time.monotonic(), status.progress * 100, status.dlspeed > 0
+    told = _told.get(status.hash)
+    wait = 15.0 if told is None or moving or moving != told[1] else 600.0
+    if told is not None and percent < 100 and abs(percent - told[0]) < 1.0 and now - told[2] < wait:
+        return
+    _told[status.hash] = (percent, moving, now)
     log.info(
         "BANKAI_PROGRESS stage=torrent pct=%.1f speed=%d eta=%d",
         status.progress * 100,

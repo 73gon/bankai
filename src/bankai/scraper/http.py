@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.scraper.base import CloudflareBlocked
 
@@ -26,7 +27,7 @@ def make_client(**overrides: Any) -> httpx.AsyncClient:
         "http2": False,
     }
     kwargs.update(overrides)
-    return httpx.AsyncClient(**kwargs)
+    return net.async_client(**kwargs)
 
 
 _CF_MARKERS = (

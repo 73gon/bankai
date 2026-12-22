@@ -23,6 +23,7 @@ from pathlib import Path
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.kept_json import KeptJson, int_keys
@@ -144,7 +145,7 @@ async def ensure(wanted: list[tuple[int, bool]], *, max_requests: int = 8) -> in
         done = requests = 0
         touched: set[int] = set()
         ask = _page
-        async with httpx.AsyncClient(timeout=30, headers={"Accept": "application/json"}) as client:
+        async with net.async_client(timeout=30, headers={"Accept": "application/json"}) as client:
             for mal in queue:
                 # A long show takes several passes: it goes on from the page it got to.
                 kept = rows.get(mal) or {}

@@ -49,6 +49,7 @@ GONE_DAYS = 30
 SLICE = 30
 
 _kept: tuple[tuple[int, int] | None, dict[str, Any]] | None = None
+_kept_duplicates: tuple[tuple[int, int] | None, list[dict[str, Any]]] | None = None
 
 
 def _path() -> Path:
@@ -165,10 +166,13 @@ def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def _groups(prints: dict[str, dict[str, Any]]) -> list[list[str]]:
-    """Paths whose fingerprints are the same picture, in groups of two or more."""
-    buckets: dict[int, list[str]] = defaultdict(list)
-    for path, row in prints.items():
-        buckets[int(float(row["duration"]))].append(path)
+    """Paths whose fingerprints are the same picture, in groups of two or more: ``same`` for every pair of
+    about one length, with each frame read once (9,000 files make two million pairs, 40 s read per pair)."""
+    near = NEAR_BITS * BITS
+    spare = FRAMES - SAME_FRAMES
+    rows = {path: (float(row["duration"]), [(int(frame, 16), _flat(frame)) for frame in row["frames"]])
+            for path, row in prints.items()}
+    order = sorted(rows, key=lambda path: rows[path][0])
     parent: dict[str, str] = {}
 
     def root(x: str) -> str:
@@ -176,12 +180,27 @@ def _groups(prints: dict[str, dict[str, Any]]) -> list[list[str]]:
             x = parent[x]
         return x
 
-    for second, paths in buckets.items():
-        near = paths + buckets.get(second + 1, [])
-        for i, a in enumerate(paths):
-            for b in near[i + 1:]:
-                if a != b and root(a) != root(b) and same(prints[a], prints[b]):
-                    parent[root(b)] = root(a)
+    for i, a in enumerate(order):
+        length, left = rows[a]
+        for j in range(i + 1, len(order)):
+            b = order[j]
+            other, right = rows[b]
+            if other - length > SAME_SECONDS:
+                break
+            telling = alike = 0
+            for (x, x_flat), (y, y_flat) in zip(left, right):
+                if x_flat and y_flat:
+                    continue
+                telling += 1
+                if (x ^ y).bit_count() <= near:
+                    alike += 1
+                elif telling - alike > spare:
+                    break  # too many differ already
+            if telling - alike > spare or telling < SAME_FRAMES - 2 or alike < min(SAME_FRAMES, telling):
+                continue
+            first, second = root(a), root(b)
+            if first != second:
+                parent[second] = first
     groups: dict[str, list[str]] = defaultdict(list)
     for path in prints:
         groups[root(path)].append(path)
@@ -190,13 +209,21 @@ def _groups(prints: dict[str, dict[str, Any]]) -> list[list[str]]:
 
 def duplicates() -> list[dict[str, Any]]:
     """The same picture held twice or more: [{duration, files: [{path, size}]}], the most space first."""
-    prints = usable(load()["files"])
+    global _kept_duplicates
+    files = load()["files"]
+    stamp = _stamp()
+    kept = _kept_duplicates
+    if kept is not None and stamp is not None and kept[0] == stamp:
+        return kept[1]
+    prints = usable(files)
     out = []
     for members in _groups(prints):
         files = [{"path": path, "size": int(prints[path]["size"])} for path in members]
         out.append({"duration": prints[members[0]]["duration"], "files": files,
                     "spare_bytes": sum(row["size"] for row in files) - max(row["size"] for row in files)})
-    return sorted(out, key=lambda row: -row["spare_bytes"])
+    out.sort(key=lambda row: -row["spare_bytes"])
+    _kept_duplicates = (stamp, out)
+    return out
 
 
 def moved() -> dict[str, dict[str, Any]]:

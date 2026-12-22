@@ -28,8 +28,10 @@ def run_server(*, host: str | None = None, port: int | None = None) -> None:
     settings = get_settings()
     bind_host = host or settings.web.host
     bind_port = port or settings.web.port
+    from bankai.web import memory
     from bankai.web.app import create_app
 
+    memory.start()
     app = create_app()
     log.info("starting bankai web on http://%s:%s", bind_host, bind_port)
     global exit_after_shutdown

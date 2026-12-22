@@ -32,6 +32,7 @@ from urllib.parse import urlencode, urljoin
 import httpx
 from selectolax.parser import HTMLParser
 
+from bankai import net
 from bankai.atomic import write_json, write_text
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -342,7 +343,7 @@ def review_items(
     state: dict[str, Any] | None = None, table: Any = None
 ) -> list[dict[str, Any]]:
     """Group held releases into one card per AniList entry."""
-    state = _load_state() if state is None else state
+    state = state_for_reading() if state is None else state
     table = table if table is not None else anilist.cached_index()
     groups: dict[str, dict[str, Any]] = {}
     policies = _load_policies()
@@ -408,7 +409,7 @@ def review_releases(key: str) -> list[dict[str, Any]]:
     One Piece had sixty-three, some listing German and some not -- and the card
     only ever showed the first. Judging them needs all of them.
     """
-    state = _load_state()
+    state = state_for_reading()
     mappings = _load_mappings()
     recent = {item.get("info_hash"): item for item in state.get("held", [])}
     rows: list[dict[str, Any]] = []
@@ -778,7 +779,7 @@ async def review_card(info_hash: str) -> str:
 
     def find() -> str:
         with _STATE_LOCK:
-            release = (_load_state().get("releases", {}) or {}).get(info_hash)
+            release = (state_for_reading().get("releases", {}) or {}).get(info_hash)
         if not release or not release.get("title"):
             raise ValueError("Held release was not found")
         return _card_key(str(release["title"]))
@@ -1789,7 +1790,7 @@ async def _download_free_bytes(qbit: Any) -> int | None:
 
 
 def download_free_space_gib(state: dict[str, Any] | None = None) -> float | None:
-    value = (state or _load_state()).get("download_free_space_gib")
+    value = (state or state_for_reading()).get("download_free_space_gib")
     try:
         return float(value) if value is not None else None
     except (TypeError, ValueError):
@@ -2651,7 +2652,7 @@ async def _hevc_releases(
     shows = {_show_name_key(name) for name in names}
     pool = {key: item for key, item in pool.items() if _show_key(item.title) in shows}
     # Relative to Nyaa: _fetch_rss asks for "/".
-    async with httpx.AsyncClient(base_url=_NYAA_BASE, headers=headers, timeout=30, follow_redirects=True) as nyaa:
+    async with net.async_client(base_url=_NYAA_BASE, headers=headers, timeout=30, follow_redirects=True) as nyaa:
         for name in sorted(names):
             for page in range(3):
                 try:
@@ -2733,7 +2734,7 @@ def _record_hevc_checks(
 
 def upgrading_episodes(state: dict[str, Any] | None = None) -> set[tuple[int, int]]:
     """(AniList entry, episode) of each episode an HEVC upgrade is on its way for."""
-    state = state or _load_state()
+    state = state or state_for_reading()
     releases = state.get("releases") or {}
     found: set[tuple[int, int]] = set()
     for key, slot in (state.get("canonical") or {}).items():
@@ -2910,7 +2911,7 @@ async def upgrade_show_to_hevc(
     if not queue:
         available: list[tuple[int, int]] = []
         views: list[dict[str, Any]] = []
-        async with httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True) as client:
+        async with net.async_client(headers=headers, timeout=30, follow_redirects=True) as client:
             for plan in plans.values():
                 keys = [(plan["aid"], episode) for episode in plan["episodes"]]
                 if await _carries_german(plan["item"], client):
@@ -2943,7 +2944,7 @@ async def upgrade_show_to_hevc(
         await qbit.aclose()
         raise RuntimeError(f"qBittorrent is unavailable: {exc}") from exc
     try:
-        async with httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True) as client:
+        async with net.async_client(headers=headers, timeout=30, follow_redirects=True) as client:
             for plan in picked_plans:
                 twin, aid, episodes = plan["item"], plan["aid"], sorted(plan["episodes"])
                 if not await _carries_german(twin, client):
@@ -3162,7 +3163,7 @@ def _replacement_plan(key: str, info_hash: str, anilist_id: int | None = None) -
     says its AniList entry, and that entry's card is the one it stands for --
     unless the dialog picked another (``anilist_id``), for this release alone.
     """
-    state = _load_state()
+    state = state_for_reading()
     releases = state.get("releases") or {}
     own = releases.get(info_hash.casefold()) or {}
     row = erai_site.lookup(info_hash)
@@ -3277,7 +3278,7 @@ def _find_on_nyaa(name: str, info_hash: str) -> asyncio.Task:
 
     async def look() -> anime_mod.NyaaEntry | None:
         settings = get_settings()
-        async with httpx.AsyncClient(
+        async with net.async_client(
             headers={"User-Agent": settings.scraper.user_agent}, timeout=30, follow_redirects=True
         ) as client:
             return await _nyaa_release(name, info_hash, client)
@@ -3326,7 +3327,7 @@ async def replace_from_erai(
             "file(s) that can be watched in German; confirm that to take it anyway"
         )
     settings = get_settings()
-    saved = ((_load_state().get("releases") or {}).get(plan["info_hash"]) or {}).get("entry")
+    saved = ((state_for_reading().get("releases") or {}).get(plan["info_hash"]) or {}).get("entry")
     if saved and saved.get("magnet_uri"):
         entry = _entry_from_dict(saved)  # a held release: the torrent it was found as
     else:
@@ -4131,7 +4132,7 @@ async def run_cycle(*, prefill: bool = False, retries_only: bool = False, only: 
                             ),
                         }
                     )
-                async with httpx.AsyncClient(
+                async with net.async_client(
                     headers=headers, timeout=30, follow_redirects=True
                 ) as client:
                     _set_activity("Clearing holds already in the library")
@@ -4405,7 +4406,7 @@ def return_adopted_downloads() -> dict[str, int]:
     with _STATE_LOCK:
         adopted = {
             info_hash: dict(release)
-            for info_hash, release in (_load_state().get("releases") or {}).items()
+            for info_hash, release in (state_for_reading().get("releases") or {}).items()
             if isinstance(release, dict)
             and release.get("status") == "queued"
             and not release.get("canonical")
@@ -4660,7 +4661,7 @@ def _asked_for_hashes() -> dict[str, int]:
 
     asked = {
         info_hash.casefold(): int(release.get("size_bytes") or 0)
-        for info_hash, release in _load_state()["releases"].items()
+        for info_hash, release in state_for_reading()["releases"].items()
         if (release.get("replace_files") is not None or release.get("by_hand"))
         and release.get("status") in _ACTIVE_RELEASE_STATES
     }
@@ -5095,7 +5096,7 @@ def release_queue_rows(state: dict[str, Any] | None = None, torrents: dict[str, 
     hash) gives each its real progress, speed and time left, and why it waits:
     every row said 0%, and a paused one "Waiting for qBittorrent".
     """
-    state = _load_state() if state is None else state
+    state = state_for_reading() if state is None else state
     try:
         held = {str(item).casefold() for item in json.loads(_held_path().read_text(encoding="utf-8"))}
     except (OSError, ValueError, TypeError):

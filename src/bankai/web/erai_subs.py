@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import httpx
 from selectolax.parser import HTMLParser
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -314,7 +315,7 @@ class _Session:
 async def _session() -> AsyncIterator[_Session]:
     """The session, its cookies kept for the next one in this process."""
     global _COOKIES
-    async with httpx.AsyncClient(
+    async with net.async_client(
         base_url=BASE_URL,
         timeout=httpx.Timeout(60, connect=15),
         follow_redirects=True,

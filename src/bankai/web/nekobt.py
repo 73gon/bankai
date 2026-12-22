@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.web import anime as anime_mod
@@ -57,7 +58,7 @@ def detail_url(torrent_id: str) -> str:
 
 def _client() -> httpx.AsyncClient:
     headers = {"User-Agent": get_settings().scraper.user_agent, "Accept": "application/json"}
-    return httpx.AsyncClient(base_url=BASE, headers=headers, timeout=30, follow_redirects=True)
+    return net.async_client(base_url=BASE, headers=headers, timeout=30, follow_redirects=True)
 
 
 def _langs(raw: Any) -> list[str]:

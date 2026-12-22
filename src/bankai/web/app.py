@@ -29,6 +29,7 @@ from urllib.parse import quote, urlparse
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
+from bankai import net
 from bankai import __version__
 from bankai.cli import bgjobs as bgjobs_mod
 from bankai.config import (
@@ -1415,7 +1416,7 @@ def create_app() -> Any:
         if not url.startswith("https://") and not url.startswith("http://"):
             raise HTTPException(status_code=400, detail="invalid url")
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with net.async_client(timeout=15.0) as client:
                 r = await client.get(url)
                 r.raise_for_status()
         except httpx.HTTPError as exc:
@@ -2817,10 +2818,9 @@ def create_app() -> Any:
         # the backlog would be invisible -- with qBittorrent's own progress.
         torrents: dict[str, Any] = {}
         with suppress(Exception):
-            from bankai.torrent.qbittorrent import QBittorrentClient
+            from bankai.web import qbit_listing
 
-            async with QBittorrentClient(timeout=6.0) as client:
-                torrents = {str(t.hash).casefold(): t for t in await client.list_torrents(category=get_settings().qbittorrent.category)}
+            torrents = {str(t.hash).casefold(): t for t in await qbit_listing.torrents(max_age=5.0)}
         return [*rows, *await asyncio.to_thread(erai_mod.release_queue_rows, None, torrents)]
 
     # The whole queue, before any page's search, sort or slice. Kept as rows,
@@ -4127,7 +4127,7 @@ def create_app() -> Any:
         from bankai.web import erai_site
 
         releases = erai_site.load()["releases"]
-        state = erai_mod._load_state()
+        state = erai_mod.state_for_reading()
         tracked = state["releases"]
         rows = []
         for info_hash, row in releases.items():
@@ -5321,11 +5321,10 @@ def create_app() -> Any:
         return snapshots_mod.response(snapshot, request)
 
     async def _qbittorrent_payload() -> dict:
-        from bankai.torrent.qbittorrent import QBittorrentClient
+        from bankai.web import qbit_listing
 
         try:
-            async with QBittorrentClient(timeout=8.0) as client:
-                torrents = await client.list_torrents()
+            torrents = await qbit_listing.torrents(max_age=0.0 if snaps["qbittorrent"].behind else qbit_listing.KEEP_SECONDS)
         except Exception as exc:
             log.warning("qBittorrent listing failed: %r", exc)
             raise

@@ -28,6 +28,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
@@ -503,7 +504,7 @@ async def run(library: dict[str, Any] | None = None) -> dict[str, Any]:
             st["downloads"].append(time.time())
         _update(apply)
 
-    async with httpx.AsyncClient(timeout=30.0) as http:
+    async with net.async_client(timeout=30.0) as http:
         for item in todo:
             if reads <= 0 or result["searched"] >= PASS_SEARCHES:
                 break

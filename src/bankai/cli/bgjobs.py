@@ -420,6 +420,9 @@ def progress_snapshot(job: BgJob) -> ProgressSnapshot:
         overall = 100.0
     else:
         overall = _overall_percent(step=step, total=total, step_key=step_key, parts=parts)
+    if step_key is None and job.status == "running" and parts and next(reversed(parts)) == "torrent":
+        # A long download's stage marker has left the part of the log read: it said "Starting" at 34 %.
+        step_key, step_label = "torrent", "Downloading torrent"
 
     return ProgressSnapshot(
         step=step,

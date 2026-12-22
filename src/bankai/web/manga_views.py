@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.metadata import anilist
 from bankai.metadata import anilist_manga as manga_meta
@@ -613,7 +614,7 @@ async def search(query: str) -> list[dict[str, Any]]:
     if kept is not None and time.monotonic() - kept[0] < _SEARCH_KEEP_SECONDS:
         entries = kept[1]
     else:
-        async with httpx.AsyncClient(base_url="https://nyaa.si", headers=headers, timeout=30, follow_redirects=True) as client:
+        async with net.async_client(base_url="https://nyaa.si", headers=headers, timeout=30, follow_redirects=True) as client:
             entries = await releases_mod.feed(client, query.strip())
         for old_key in [k for k, (at, _e) in _SEARCHED.items() if time.monotonic() - at >= _SEARCH_KEEP_SECONDS]:
             _SEARCHED.pop(old_key, None)

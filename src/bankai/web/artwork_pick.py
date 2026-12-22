@@ -27,6 +27,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -260,7 +261,7 @@ async def read(items: list[dict], wanted: list[str], titles: dict[str, str], slo
     size = _SIZE.get(slot, "w500")
     done = 0
     own = client is None
-    client = client or httpx.AsyncClient(timeout=30, follow_redirects=True)
+    client = client or net.async_client(timeout=30, follow_redirects=True)
     try:
         for group in ranked(items, wanted):
             for item in group[:LOOK]:
@@ -386,7 +387,7 @@ async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None 
         groups = [rest]
     done = 0
     own = client is None
-    client = client or httpx.AsyncClient(timeout=30, follow_redirects=True)
+    client = client or net.async_client(timeout=30, follow_redirects=True)
     try:
         for group in groups:
             for item in group[:_TONE_LOOK]:

@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from bankai import net
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
 from bankai.metadata import tmdb, tmdb_details
@@ -691,7 +692,7 @@ async def save_stills(cards: dict[str, Any], *, limit: int = _STILLS_PER_PASS) -
     except (OSError, ValueError):
         done = {}
     saved = 0
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+    async with net.async_client(timeout=30.0, follow_redirects=True) as client:
         for picture, still in todo:
             if str(picture) not in done and await asyncio.to_thread(picture.exists):
                 done[str(picture)] = None  # someone else's: not ours to replace

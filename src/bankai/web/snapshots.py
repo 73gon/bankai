@@ -127,6 +127,11 @@ class Snapshot:
             return True
         return age >= self.min_interval and self._signature() != self.signature
 
+    @property
+    def behind(self) -> bool:
+        """A change made through the API is not in the answer held yet: what is built now must ask anew."""
+        return self._built < self._wanted
+
     def peek(self) -> bool:
         """Whether the answer held reflects every change made through the API, without waiting.
 

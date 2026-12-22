@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.logging import get_logger
 from bankai.metadata import tmdb
 from bankai.queue.models import MediaKind
@@ -59,7 +60,7 @@ def configured() -> bool:
 
 def client(timeout: float = 15.0) -> httpx.AsyncClient:
     headers, params = tmdb._auth()
-    return httpx.AsyncClient(base_url=_API + "/", headers=headers, params=params, timeout=timeout)
+    return net.async_client(base_url=_API + "/", headers=headers, params=params, timeout=timeout)
 
 
 def section(kind: str) -> str:

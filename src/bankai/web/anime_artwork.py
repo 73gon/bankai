@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -325,7 +326,7 @@ async def read_texts(pairs: Iterable[tuple[collections.Collection, collections.P
         return 0
     done = 0
     marks: dict[str, dict[str, str]] = {}
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+    async with net.async_client(timeout=30, follow_redirects=True) as client:
         for row, plan in pairs:
             if done < limit and artwork_pick.available():
                 found = await asyncio.to_thread(candidates, row, plan)

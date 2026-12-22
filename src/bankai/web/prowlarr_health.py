@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 
 WINDOW_HOURS = 24
@@ -87,7 +88,7 @@ async def report(*, fresh: bool = False) -> dict[str, Any]:
     settings = get_settings().prowlarr
     now = datetime.now(UTC)
     since = now - timedelta(hours=WINDOW_HOURS)
-    async with httpx.AsyncClient(base_url=settings.url.rstrip("/"), headers={"X-Api-Key": settings.api_key}, timeout=30) as client:
+    async with net.async_client(base_url=settings.url.rstrip("/"), headers={"X-Api-Key": settings.api_key}, timeout=30) as client:
         try:
             indexers = (await client.get("/api/v1/indexer")).raise_for_status().json()
             status = (await client.get("/api/v1/indexerstatus")).raise_for_status().json()

@@ -30,6 +30,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -304,7 +305,7 @@ class FeedMissing(FeedError):
 
 
 def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    return net.async_client(
         base_url=BASE_URL,
         timeout=httpx.Timeout(60, connect=15),
         follow_redirects=True,

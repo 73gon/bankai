@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.logging import get_logger
 
 log = get_logger(__name__)
@@ -243,7 +244,7 @@ async def run(budget: int = PAGES_PER_PASS) -> dict[str, int]:
     data = await asyncio.to_thread(load)
     read = german = 0
     headers = {"User-Agent": get_settings().scraper.user_agent}
-    async with httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True) as client:
+    async with net.async_client(headers=headers, timeout=30, follow_redirects=True) as client:
         for row in list(data["follow"]):
             site, name = row["site"], row["name"]
             base, who = SITES[site], _who(site, name)

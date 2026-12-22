@@ -141,7 +141,7 @@ def _published() -> set[str]:
 def _followed() -> set[int]:
     from bankai.web import erai
 
-    state = erai._load_state()
+    state = erai.state_for_reading()
     blocked = erai._policy_anilist_ids(erai._load_policies())
     return {int(aid) for aid in state.get("anime") or {} if str(aid).isdigit()} - blocked
 

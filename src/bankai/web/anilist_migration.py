@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from bankai import net
 from bankai.cli import bgjobs
 from bankai.config import active_config_path
 from bankai.logging import get_logger
@@ -242,7 +243,7 @@ async def shoko_groups() -> tuple[list[dict], list[dict]]:
     series_raw: list = []
     if key:
         try:
-            async with httpx.AsyncClient(base_url=url, timeout=120, headers={"apikey": key}) as client:
+            async with net.async_client(base_url=url, timeout=120, headers={"apikey": key}) as client:
                 answer = await client.get("/api/v3/Group", params={"pageSize": 0, "includeEmpty": "false"})
                 answer.raise_for_status()
                 groups_raw = (answer.json() or {}).get("List") or []
@@ -312,7 +313,7 @@ async def shoko_relations(series_ids: dict[int, int]) -> dict[int, list[tuple[in
     if not key or not series_ids:
         return found
     url = str(config.get("url") or "http://127.0.0.1:8111").rstrip("/")
-    async with httpx.AsyncClient(base_url=url, timeout=60, headers={"apikey": key}) as client:
+    async with net.async_client(base_url=url, timeout=60, headers={"apikey": key}) as client:
         for anidb, series_id in series_ids.items():
             try:
                 answer = await client.get(f"/api/v3/Series/{series_id}/AniDB/Relations")

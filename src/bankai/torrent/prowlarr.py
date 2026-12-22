@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import ProwlarrSettings, get_settings
 from bankai.logging import get_logger
 
@@ -170,7 +171,7 @@ class ProwlarrClient:
         self._settings = settings or get_settings().prowlarr
         if not self._settings.api_key:
             log.warning("Prowlarr api_key is empty â€” searches will fail")
-        self._client = httpx.AsyncClient(
+        self._client = net.async_client(
             base_url=self._settings.url.rstrip("/"),
             headers={"X-Api-Key": self._settings.api_key},
             timeout=30.0,

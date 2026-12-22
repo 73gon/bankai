@@ -178,7 +178,7 @@ def _torrents() -> dict[str, Any] | None:
         log.warning("disk usage: qBittorrent not readable: %s", exc)
         return None
     try:
-        releases = {key.casefold(): value for key, value in erai._load_state()["releases"].items()}
+        releases = {key.casefold(): value for key, value in erai.state_for_reading()["releases"].items()}
     except Exception:
         releases = {}
     groups: dict[str, list[int]] = {}

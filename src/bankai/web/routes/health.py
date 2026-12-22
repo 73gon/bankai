@@ -9,6 +9,10 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 import asyncio
 from typing import Any
 
+from fastapi import Request
+
+from bankai.cli import bgjobs
+
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
     from bankai.web.app import (  # noqa: F401 -- app.py's own names, as the code used them there
@@ -54,12 +58,12 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
 
         return await asyncio.to_thread(gather)
 
-    @app.get("/api/library/doctor")
-    async def library_doctor() -> dict:
-        """Every known problem of the libraries, per show or film, worst first (web.library_doctor)."""
+    snaps = ctx["snaps"]
+    snapshots_mod = ctx["snapshots_mod"]
+
+    async def _doctor_payload() -> dict:
         from bankai.web import fingerprints, library_doctor, track_cleanup
 
-        snaps = ctx["snaps"]
         anime, mas = await asyncio.gather(snaps["anime_library"].get(), snaps["mas_library"].get())
 
         def build() -> dict:
@@ -70,5 +74,19 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             )
 
         return await asyncio.to_thread(build)
+
+    # Finding the pictures held twice compares millions of pairs: 50 s a visit before it was kept (Dec 2026).
+    snaps.add(
+        "library_doctor", _doctor_payload,
+        inputs=snapshots_mod.file_stamps(
+            lambda: [bgjobs.jobs_root().parent / name for name in ("fingerprints.json", "track_inventory.json", "anime_verify.json")]
+        ),
+        tags={"anime", "mas", "tracks"}, min_interval=60.0, max_age=600.0,
+    )
+
+    @app.get("/api/library/doctor", response_model=None)
+    async def library_doctor(request: Request):
+        """Every known problem of the libraries, per show or film, worst first (web.library_doctor)."""
+        return snapshots_mod.response(await snaps["library_doctor"].get(), request)
 
     return {}

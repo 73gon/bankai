@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.kept_json import KeptJson, int_keys
@@ -277,7 +278,7 @@ async def fetch_into(
     """Ask AniList ``query`` about ``wanted``, ``_BATCH`` ids a request, and put each answer into ``rows`` as
     ``parse`` makes it; anime and manga both. How many came back. Stops at the first refusal."""
     fetched = 0
-    async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
+    async with net.async_client(timeout=30, headers={"Content-Type": "application/json"}) as client:
         for start in range(0, len(wanted), _BATCH):
             ids = wanted[start : start + _BATCH]
             try:
@@ -367,7 +368,7 @@ async def search(query: str, limit: int = 20) -> list[dict]:
         if found:
             await ensure([int(found[1])], refresh=False)
             return [as_choice(int(found[1]))] if media(int(found[1])) else []
-    async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
+    async with net.async_client(timeout=30, headers={"Content-Type": "application/json"}) as client:
         answer = await _ask(client, _SEARCH, {"q": query, "n": limit})
     rows = ((answer.get("data") or {}).get("Page") or {}).get("media") or []
     return [

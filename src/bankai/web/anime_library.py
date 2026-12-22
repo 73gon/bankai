@@ -19,6 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -722,7 +723,7 @@ async def search_episode(anilist_id: int, episode: int, query: str | None = None
         for row in index.get(field, {}).values()
     ]
     # Relative to Nyaa: _fetch_rss asks for "/".
-    async with httpx.AsyncClient(
+    async with net.async_client(
         base_url="https://nyaa.si",
         timeout=30,
         follow_redirects=True,

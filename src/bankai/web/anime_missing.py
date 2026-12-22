@@ -24,6 +24,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
@@ -304,7 +305,7 @@ async def _find_releases(
                 return
 
     # Relative to Nyaa: _fetch_rss asks for "/".
-    async with httpx.AsyncClient(base_url=erai._NYAA_BASE, headers=headers, timeout=30, follow_redirects=True) as nyaa:
+    async with net.async_client(base_url=erai._NYAA_BASE, headers=headers, timeout=30, follow_redirects=True) as nyaa:
         for aid in entries:
             for name in sorted(names[aid]):
                 await search(nyaa, f'"{name}"', 3)
@@ -334,7 +335,7 @@ async def _find_releases(
         return taken
 
     picked: dict[tuple[int, int], dict[str, Any]] = {}
-    async with httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True) as client:
+    async with net.async_client(headers=headers, timeout=30, follow_redirects=True) as client:
         for key in sorted(wanted):
             for _score, item, first, last in ranked.get(key, [])[:_GERMAN_TRIES]:
                 taken = await with_german(item, client)

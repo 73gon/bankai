@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.logging import get_logger
 from bankai.metadata import tmdb
 from bankai.web import artwork_pick, mas_artwork
@@ -295,7 +296,7 @@ async def read_all(kind: str, tmdb_id: int, *, limit: int = 80) -> dict[str, int
     for posters in (kept.get("seasons") or {}).values():
         todo.extend((item, "poster") for item in posters or [])
     texts = tones = 0
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+    async with net.async_client(timeout=30, follow_redirects=True) as client:
         if artwork_pick.available():
             for item, slot in todo:
                 if texts >= limit:

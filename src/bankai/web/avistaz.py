@@ -28,6 +28,7 @@ from urllib.parse import urlencode, urlparse
 
 import httpx
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger
 
@@ -158,7 +159,7 @@ async def _wait_turn(site: str) -> None:
 
 def _client(site: str) -> httpx.AsyncClient:
     headers = {"User-Agent": get_settings().scraper.user_agent, "Accept": "application/json"}
-    return httpx.AsyncClient(base_url=SITES[site], headers=headers, timeout=30, follow_redirects=True)
+    return net.async_client(base_url=SITES[site], headers=headers, timeout=30, follow_redirects=True)
 
 
 def _message(response: httpx.Response) -> str:

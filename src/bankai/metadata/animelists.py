@@ -19,6 +19,7 @@ from pathlib import Path
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.kept_json import KeptJson, int_keys
@@ -94,7 +95,7 @@ async def refresh(*, force: bool = False) -> bool:
         if fresh and not force:
             return False
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20), follow_redirects=True) as client:
+            async with net.async_client(timeout=httpx.Timeout(120, connect=20), follow_redirects=True) as client:
                 response = await client.get(_URL)
                 response.raise_for_status()
             rows = await asyncio.to_thread(condense, response.json())

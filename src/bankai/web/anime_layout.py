@@ -33,6 +33,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.logging import get_logger
@@ -697,7 +698,7 @@ async def fetch_pictures(pictures: list[Picture]) -> int:
     due = [p for p in pictures if not p.path.exists() or sources.get(str(p.path)) != p.url]
     fetched = 0
     fresh: list[Path] = []
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+    async with net.async_client(timeout=30, follow_redirects=True) as client:
         for index, picture in enumerate(due):
             progress.update(step="Downloading posters and artwork", done=index, total=len(due))
             try:

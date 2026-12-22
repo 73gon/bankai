@@ -22,6 +22,7 @@ from xml.etree import ElementTree as ET
 import httpx
 from selectolax.parser import HTMLParser
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.release_names import SEASON_EPISODE
@@ -405,7 +406,7 @@ async def detail(detail_url: str) -> tuple[str, str | None, str | None]:
     if not is_nyaa_url(detail_url):
         raise ValueError("description URL must point to nyaa.si")
     headers = {"User-Agent": get_settings().scraper.user_agent}
-    async with httpx.AsyncClient(
+    async with net.async_client(
         base_url=_NYAA_BASE, headers=headers, timeout=30, follow_redirects=True
     ) as client:
         return await _detail_url(client, detail_url)
@@ -943,7 +944,7 @@ async def search(
         feeds = [(f"{name} {term}".strip(), None) for name in names for term in queries]
         feeds += [(term, group) for term in queries]
     headers = {"User-Agent": get_settings().scraper.user_agent}
-    async with httpx.AsyncClient(
+    async with net.async_client(
         base_url=_NYAA_BASE, headers=headers, timeout=30, follow_redirects=True
     ) as client:
         fetched = await asyncio.gather(

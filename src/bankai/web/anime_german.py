@@ -1120,7 +1120,7 @@ def _outcome(row: dict[str, Any], jobs_by_hash: dict[str, Any] | None = None,
             return "failed", bgjobs.failure_reason(job) or job.status
         return None
     # Read once per settle by the caller: the reconciler's state is 20 MB, 0.8 s a read.
-    releases = erai_releases if erai_releases is not None else erai._load_state()["releases"]
+    releases = erai_releases if erai_releases is not None else erai.state_for_reading()["releases"]
     release = releases.get(str(row.get("info_hash") or row["id"]).casefold())
     status = (release or {}).get("status")
     # Filed, or its episodes were in the library already / taken by another release since.
@@ -1145,7 +1145,7 @@ def settle(*, deep: bool = True) -> int:
         return 0
     from bankai.web import erai
 
-    erai_releases = erai._load_state()["releases"]
+    erai_releases = erai.state_for_reading()["releases"]
     for row in queued:
         try:
             outcome = _outcome(row, jobs, erai_releases)

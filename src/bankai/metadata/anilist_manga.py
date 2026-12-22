@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.kept_json import KeptJson, int_keys
@@ -159,7 +160,7 @@ async def search(query: str, limit: int = 20, *, kind: str | None = None) -> lis
             await ensure([int(found[1])], refresh=False)
             return [as_choice(int(found[1]))] if name(int(found[1])) else []
     formats = sorted(NOVEL_FORMATS if kind == "novel" else MANGA_FORMATS if kind == "manga" else NOVEL_FORMATS | MANGA_FORMATS)
-    async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
+    async with net.async_client(timeout=30, headers={"Content-Type": "application/json"}) as client:
         answer = await anilist._ask(client, _SEARCH, {"q": query, "n": limit, "formats": formats})
     rows = ((answer.get("data") or {}).get("Page") or {}).get("media") or []
     return [

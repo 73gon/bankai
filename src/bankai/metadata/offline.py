@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from bankai import net
 from bankai.cli import bgjobs
 from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
@@ -142,7 +143,7 @@ async def refresh(*, force: bool = False) -> bool:
         try:
             download.parent.mkdir(parents=True, exist_ok=True)
             async with (
-                httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20), follow_redirects=True) as client,
+                net.async_client(timeout=httpx.Timeout(120, connect=20), follow_redirects=True) as client,
                 client.stream("GET", _URL) as response,
             ):
                 response.raise_for_status()

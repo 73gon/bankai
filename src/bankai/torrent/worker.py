@@ -26,6 +26,7 @@ import time as _time
 from pathlib import Path
 from typing import Any
 
+from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.queue.models import Artifact, JobKind
@@ -574,7 +575,7 @@ async def fetch_torrent(url: str) -> tuple[str | None, bytes | None]:
     """
     import httpx
 
-    async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
+    async with net.async_client(timeout=30, follow_redirects=False) as client:
         # Walk redirects manually so we can intercept magnet: targets.
         cur = url
         for _ in range(5):

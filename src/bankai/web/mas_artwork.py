@@ -35,6 +35,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -410,7 +411,7 @@ async def run(cards: dict[str, list[dict[str, Any]]], *, dry_run: bool = False, 
         sources = {}
     summary: dict[str, Any] = {"titles": 0, "read": 0, "write": 0, "replace_other": 0, "written": 0,
                                "clean": {}, "unread": {}, "ad": {}, "none": {}, "marked": []}
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+    async with net.async_client(timeout=30, follow_redirects=True) as client:
         for kind, rows in (("movie", cards.get("movies") or []), ("show", cards.get("shows") or [])):
             for card in rows:
                 if _STOP.is_set():

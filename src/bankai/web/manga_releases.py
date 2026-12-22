@@ -40,6 +40,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -561,7 +562,7 @@ async def _discover(settings: Any) -> dict[str, Any]:
     error = None
     headers = {"User-Agent": get_settings().scraper.user_agent}
     try:
-        async with httpx.AsyncClient(base_url=_NYAA, headers=headers, timeout=30, follow_redirects=True) as client:
+        async with net.async_client(base_url=_NYAA, headers=headers, timeout=30, follow_redirects=True) as client:
             progress.update(step="feed")
             found |= consider(await feed(client), index, followed, known)
             for aid in _due(state, followed):

@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.config import QBittorrentSettings, get_settings
 from bankai.logging import get_logger
 
@@ -101,7 +102,7 @@ class QBittorrentClient:
         """``timeout``: per request; listings the pages wait on take a short one, so a stalled
         qBittorrent costs the sidebar seconds, not the full 30 (it held it 279 s once, Nov 2026)."""
         self._settings = settings or get_settings().qbittorrent
-        self._client = httpx.AsyncClient(
+        self._client = net.async_client(
             base_url=self._settings.url.rstrip("/"),
             timeout=httpx.Timeout(timeout, connect=min(timeout, 5.0)),
             follow_redirects=True,

@@ -32,6 +32,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -114,7 +115,7 @@ def queue(paths: Iterable[Path], *, reprobe: bool = False) -> int:
 
 def _client() -> httpx.AsyncClient:
     settings = get_settings().jellyfin
-    return httpx.AsyncClient(
+    return net.async_client(
         base_url=settings.url.rstrip("/"),
         headers={"X-Emby-Token": settings.api_key, "Accept": "application/json"},
         timeout=60,

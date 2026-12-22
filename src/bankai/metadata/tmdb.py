@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -138,7 +139,7 @@ async def ensure(kind: str, tmdb_id: int, seasons: set[int] = frozenset(), *, fo
     row = dict(rows.get(key) or {})
     stale = force or not row or time.time() - float(row.get("at") or 0) >= _TTL or int(row.get("v") or 1) < _VERSION
     try:
-        async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+        async with net.async_client(timeout=30, headers=headers) as client:
             if stale:
                 # The details with the pictures and translations in one answer: the titles say which
                 # language a poster's text should be in (web.artwork_pick).
@@ -239,7 +240,7 @@ async def ensure_genres(items: list[tuple[str, int | str]], *, at_once: int = 8)
                 last_error.update(source="TMDB", error=str(exc))
                 log.warning("TMDB genres of %s %s: %s", kind, tmdb_id, exc)
 
-    async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+    async with net.async_client(timeout=30, headers=headers) as client:
         await asyncio.gather(*(ask(client, kind, tmdb_id) for kind, tmdb_id in due_items))
     if found:
         merged = {**_genre_rows(), **found}
@@ -304,7 +305,7 @@ async def ensure_content_ratings(ids: list[int | str], *, at_once: int = 8) -> i
                 last_error.update(source="TMDB", error=str(exc))
                 log.warning("TMDB content ratings of tv %s: %s", tmdb_id, exc)
 
-    async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+    async with net.async_client(timeout=30, headers=headers) as client:
         await asyncio.gather(*(ask(client, tmdb_id) for tmdb_id in due_ids))
     if found:
         merged = {**_ratings_rows(), **found}
@@ -320,7 +321,7 @@ async def search_tv(query: str, year: int | None = None) -> list[dict[str, Any]]
         return []
     headers, params = _auth()
     try:
-        async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+        async with net.async_client(timeout=30, headers=headers) as client:
             response = await client.get(
                 f"{_API}/search/tv",
                 params={**params, "query": query, **({"first_air_date_year": year} if year else {})},

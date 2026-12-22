@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -60,7 +61,7 @@ async def scan() -> str:
         return "not configured"
     base = get_settings().manga.openpanel_url.strip().rstrip("/")
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with net.async_client(timeout=20) as client:
             token = _kept_token() or await _login(client, base)
             response = await client.post(f"{base}/api/admin/scan", headers={"Authorization": f"Bearer {token}"})
             if response.status_code in (401, 403):

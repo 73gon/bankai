@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
@@ -160,7 +161,7 @@ def _fetch_completed_anime_hashes() -> frozenset[str]:
         if _QBIT_STATUS_CLIENT is not None:
             with suppress(Exception):
                 _QBIT_STATUS_CLIENT.close()
-        _QBIT_STATUS_CLIENT = httpx.Client(
+        _QBIT_STATUS_CLIENT = net.client(
             base_url=signature[0],
             timeout=httpx.Timeout(60.0, connect=10.0),
             follow_redirects=True,
@@ -1049,7 +1050,7 @@ def tidy_failed_anime(*, now: float | None = None) -> dict[str, int]:
     except (OSError, ValueError):
         attempts = {}
     held = anime_files.by_entry()
-    releases = erai._load_state().get("releases") or {}
+    releases = erai.state_for_reading().get("releases") or {}
     done_states = {erai.REPLACED_STATUS, "superseded"}
     # A blacklisted entry is never downloaded again: its failed jobs go, they are not run
     # again -- Utawarerumono's, run again the night after it was blacklisted (Oct 2026).
@@ -1181,7 +1182,7 @@ def _archive_jobs() -> int:
 
     # A release points at its job, and one in "transferring" with no job to
     # find would be counted as still running forever.
-    state = erai._load_state()
+    state = erai.state_for_reading()
     keep = {
         str(release["job_id"])
         for release in (state.get("releases") or {}).values()
