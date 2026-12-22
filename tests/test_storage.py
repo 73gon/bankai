@@ -40,6 +40,10 @@ def test_disk_usage_counts_a_linked_episode_once_and_breaks_areas_down(
         ),
     )
     monkeypatch.setattr(storage, "_torrents", lambda: None)
+    # The other roots default to the real manga library on D:, thousands of folders on a slow disk.
+    monkeypatch.setattr(storage, "_more_roots", list)
+    # Not this checkout with its .venv and node_modules: walking them took minutes on a busy disk.
+    monkeypatch.setattr(storage, "_install_root", lambda: tmp_path / "install")
 
     result = storage.scan()
     areas = {area["key"]: area for area in result["areas"]}

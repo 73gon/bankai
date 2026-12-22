@@ -402,6 +402,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
                     "job_status": "deleted" if is_deleted else j.get("status"),
                     "step_label": j.get("step_label"),
                     "overall_percent": j.get("overall_percent"),
+                    "swarm": j.get("swarm"),
                     "total_steps": j.get("total_steps"),
                     "pending": j.get("pending", False),
                     "action_required": j.get("action_required", False),

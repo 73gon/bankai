@@ -33,6 +33,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         return snapshots_mod.response(snapshot, request)
 
     async def _qbittorrent_payload() -> dict:
+        from bankai.torrent import swarm
         from bankai.web import qbit_listing
 
         try:
@@ -56,6 +57,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
                     "upspeed": torrent.upspeed,
                     "eta": torrent.eta,
                     "added_on": torrent.added_on,
+                    "swarm": swarm.of_torrent(torrent),
                 }
                 for torrent in torrents
             ]

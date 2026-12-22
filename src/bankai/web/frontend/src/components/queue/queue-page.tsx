@@ -31,6 +31,8 @@ import {
   cn,
 } from '@zonsh/ui';
 import { formatBytes } from '@/lib/utils';
+import type { SwarmVerdict } from '@/lib/api';
+import { SwarmNote } from '@/components/swarm-seeds';
 
 export function formatQueueTime(value: number | null | undefined) {
   return value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -80,11 +82,13 @@ export function QueueTick({ checked, indeterminate, label, disabled, onChange }:
 }
 
 /** One bar and its number. ``label`` names a number that is not the job's whole progress (Transfer). */
-export function QueueProgress({ percent, label, speed, secondsLeft, tone = 'primary' }: {
+export function QueueProgress({ percent, label, speed, secondsLeft, swarm, tone = 'primary' }: {
   percent: number | null | undefined;
   label?: string;
   speed?: number | null;
   secondsLeft?: number | null;
+  /** Nothing coming in: whether anybody has it. */
+  swarm?: SwarmVerdict | null;
   tone?: 'primary' | 'transfer' | 'repack';
 }) {
   const value = Math.max(0, Math.min(100, percent ?? 0));
@@ -98,7 +102,7 @@ export function QueueProgress({ percent, label, speed, secondsLeft, tone = 'prim
           <span className='text-muted-foreground'>
             {formatBytes(speed)}/s{secondsLeft && secondsLeft < 8_640_000 ? ` · ${eta(secondsLeft)}` : ''}
           </span>
-        ) : null}
+        ) : <SwarmNote swarm={swarm} />}
       </span>
       <div className='h-1.5 overflow-hidden rounded-full bg-secondary'>
         <div

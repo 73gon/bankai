@@ -112,3 +112,28 @@ def test_a_peer_says_what_it_holds(message, found):
         return got
 
     assert asyncio.run(main()) == found
+
+
+def _torrent(char, progress=0.1, **more):
+    from bankai.torrent.qbittorrent import TorrentStatus
+
+    return TorrentStatus(char * 40, char, "stalledDL", progress, "", "", 1, more.pop("dlspeed", 0), 0, **more)
+
+
+def test_downloads_are_asked_for_unless_a_seed_is_connected_or_private(monkeypatch):
+    from bankai.web import qbit_listing
+
+    async def torrents(max_age=0):
+        return [_torrent("a"), _torrent("b", seeds=2, dlspeed=9), _torrent("c", progress=1.0), _torrent("d", private=True)]
+
+    monkeypatch.setattr(qbit_listing, "torrents", torrents)
+    rows = asyncio.run(swarm.downloads())
+    assert [row["id"][0] for row in rows] == ["a", "d"]  # b: data is coming in
+    assert [row["id"][0] for row in swarm.due(rows)] == ["a"]
+
+
+def test_a_connected_seed_goes_before_what_the_checks_said():
+    assert swarm.of_torrent(_torrent("a", seeds=3, dlspeed=9))["state"] == "alive"
+    assert swarm.of_torrent(_torrent("a", seeds=3)) is None  # counted, sending nothing
+    assert swarm.of_torrent(_torrent("a")) is None  # never asked
+    assert swarm.of_torrent(_torrent("a", progress=1.0, seeds=3)) is None

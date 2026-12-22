@@ -467,6 +467,8 @@ export interface SwarmVerdict {
   checks?: number;
   checked_at?: number;
   alive_at?: number | null;
+  /** They are sending to qBittorrent right now. */
+  connected?: boolean;
 }
 
 /** One German release the Movies & Shows pass found. */
@@ -2189,6 +2191,8 @@ export interface QBittorrentItem {
   upspeed: number;
   eta: number;
   added_on: number;
+  /** Unfinished ones: whether anybody has it; null when not asked. */
+  swarm?: SwarmVerdict | null;
 }
 
 export interface EpisodeItem {
@@ -2224,6 +2228,8 @@ export interface Job {
   /** While downloading: bytes a second and seconds left, as the torrent reports them. */
   download_speed?: number | null;
   download_eta?: number | null;
+  /** A download with nothing coming in: whether anybody has it. */
+  swarm?: SwarmVerdict | null;
   pending: boolean;
   action_required: boolean;
   reason?: string | null;
@@ -2294,6 +2300,7 @@ export interface TitleRow {
   job_status: string | null;
   step_label: string | null;
   overall_percent: number | null;
+  swarm?: SwarmVerdict | null;
   total_steps: number | null;
   pending: boolean;
   action_required: boolean;
@@ -3248,7 +3255,7 @@ export const api = {
     request<{ linked: number }>('/api/anime/german/link', { method: 'POST', body: JSON.stringify({ ids, anilist_id: anilistId }) }),
   masReview: () => request<MasReview>('/api/mas/review'),
   /** Ask the swarms of these review releases now: up to a few minutes. */
-  swarmCheck: (review: 'mas' | 'anime', ids: string[]) =>
+  swarmCheck: (review: 'mas' | 'anime' | 'qbittorrent', ids: string[]) =>
     request<{ checked: number; alive: number; silent: number }>('/api/swarm/check', { method: 'POST', body: JSON.stringify({ review, ids }) }),
   masReviewRefresh: () => request<{ found: number; added: number; matched: number }>('/api/mas/review/refresh', { method: 'POST' }),
   masReviewDownload: (id: string) => request<{ id?: string; status?: string }>(`/api/mas/review/${encodeURIComponent(id)}/download`, { method: 'POST' }),

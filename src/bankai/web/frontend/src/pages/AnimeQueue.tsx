@@ -40,7 +40,7 @@ function JobProgress({ job }: { job: Job }) {
   const transferring = job.phase === 'transferring' && job.transfer_percent != null;
   return transferring
     ? <QueueProgress percent={job.transfer_percent} label='Transfer' tone='transfer' />
-    : <QueueProgress percent={job.overall_percent} speed={job.download_speed} secondsLeft={job.download_eta} />;
+    : <QueueProgress percent={job.overall_percent} speed={job.download_speed} secondsLeft={job.download_eta} swarm={job.swarm} />;
 }
 
 // The release lifecycle, in the order work actually flows through it, so the

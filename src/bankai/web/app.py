@@ -1177,15 +1177,20 @@ def create_app() -> Any:
 
     @app.post("/api/swarm/check")
     async def swarm_check(req: dict) -> dict:
-        """Ask the swarms of these review releases now (``{review: "mas" | "anime", ids}``)."""
+        """Ask the swarms of these review releases now (``{review: "mas" | "anime", ids}``), or of
+        torrents in qBittorrent (``{review: "qbittorrent", ids: hashes}``)."""
         from bankai.torrent import swarm
         from bankai.web import anime_german, mas_releases
 
         module = {"mas": mas_releases, "anime": anime_german}.get(str(req.get("review") or ""))
         ids = [str(ident) for ident in req.get("ids") or [] if ident]
-        if module is None or not ids:
-            raise HTTPException(status_code=422, detail="review (mas or anime) and ids are required")
-        stored = (await asyncio.to_thread(module.load))["releases"]
+        downloads = req.get("review") == "qbittorrent"
+        if (module is None and not downloads) or not ids:
+            raise HTTPException(status_code=422, detail="review (mas, anime or qbittorrent) and ids are required")
+        if downloads:
+            stored = {row["id"]: row for row in await swarm.downloads()}
+        else:
+            stored = (await asyncio.to_thread(module.load))["releases"]
         try:
             return await swarm.check([stored[ident] for ident in ids[:swarm.PER_PASS] if ident in stored])
         except RuntimeError as exc:

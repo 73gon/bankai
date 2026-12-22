@@ -21,10 +21,12 @@ import {
   TriangleAlert,
   Trash2,
   type LucideIcon,
+  Radar,
 } from 'lucide-react';
-import { toast } from '@/lib/toast';
+import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type QBittorrentItem } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
+import { SwarmDot } from '@/components/swarm-seeds';
 import { SortHeader, nextSort, type SortState } from '@/components/sort-header';
 import {
   AlertDialog,
@@ -562,7 +564,7 @@ export default function QBittorrent() {
                         <span className='w-10 text-right font-mono text-[0.68rem] tabular-nums'>{percent.toFixed(0)}%</span>
                       </div>
                     </TableCell>}
-                    {shown('seeds') && <TableCell numeric className='py-2 text-xs'>{item.seeds} ({item.seeds_total})</TableCell>}
+                    {shown('seeds') && <TableCell numeric className='py-2 text-xs'>{item.swarm && item.swarm.state !== 'unchecked' ? <SwarmDot swarm={item.swarm} /> : null}{item.seeds} ({item.seeds_total})</TableCell>}
                     {shown('peers') && <TableCell numeric className='py-2 text-xs'>{item.peers} ({item.peers_total})</TableCell>}
                     {shown('dlspeed') && <TableCell numeric className='py-2 text-xs'>{formatSpeed(item.dlspeed)}</TableCell>}
                     {shown('upspeed') && <TableCell numeric className='py-2 text-xs'>{formatSpeed(item.upspeed)}</TableCell>}
@@ -637,6 +639,25 @@ export default function QBittorrent() {
               >
                 <RotateCcw data-icon='inline-start' />
                 Retry all errored ({errored.length})
+              </Button>
+            )}
+            {contextTorrent.progress < 1 && (
+              <Button
+                variant='ghost'
+                size='sm'
+                className='w-full justify-start'
+                title='Connect to its peers now and see whether anybody has all of it'
+                onClick={() => {
+                  const { hash } = contextTorrent;
+                  setContextTorrent(null);
+                  void inBackground(api.swarmCheck('qbittorrent', [hash]), {
+                    loading: 'Asking its swarm…',
+                    success: (result) => (result.alive ? 'A seed answered' : result.checked ? 'No seed answered' : 'Not asked: a seed is sending to it, or is a private torrent'),
+                  }).catch(() => undefined);
+                }}
+              >
+                <Radar data-icon='inline-start' />
+                Check seeds
               </Button>
             )}
             <Separator className='my-1' />

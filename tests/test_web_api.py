@@ -202,6 +202,7 @@ def test_qbittorrent_torrents_returns_all_dashboard_fields(
         "upspeed": 100,
         "eta": 42,
         "added_on": 1_700_000_000,
+        "swarm": {"state": "alive", "seeds": 12, "listed": 383, "connected": True},
     }
 
 

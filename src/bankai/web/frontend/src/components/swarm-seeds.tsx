@@ -16,6 +16,7 @@ export function swarmWords(swarm: SwarmVerdict | undefined, seeders: number): st
   if (!swarm || swarm.state === 'unchecked') return `The site lists ${plural(seeders, 'seed')}; not checked yet`;
   const when = swarm.checked_at ? timeAgo(swarm.checked_at) : '';
   const listed = swarm.listed ? `, trackers count ${swarm.listed}` : '';
+  if (swarm.connected) return `${plural(swarm.seeds ?? 0, 'seed')} sending now${listed}`;
   if (swarm.state === 'alive') {
     if (swarm.seeds) return `${plural(swarm.seeds, 'seed')} answered${listed} (checked ${when})`;
     if ((swarm.whole ?? 0) >= 1) return `No single seed, but its peers hold all of it together (checked ${when})`;
@@ -35,6 +36,36 @@ export function SwarmSeeds({ swarm, seeders }: { swarm?: SwarmVerdict; seeders: 
       <TooltipTrigger render={<span className={cn('inline-flex items-center justify-end gap-1.5 tabular-nums', LOOK[state].text)} aria-label={words} />}>
         <span aria-hidden='true' className={cn('size-1.5 shrink-0 rounded-full', LOOK[state].dot)} />
         {state === 'dead' ? 'dead' : seeders}
+      </TooltipTrigger>
+      <TooltipContent>{words}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Only the dot, before qBittorrent's own numbers. */
+export function SwarmDot({ swarm }: { swarm: SwarmVerdict }) {
+  const words = swarmWords(swarm, swarm.listed ?? 0);
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className='mr-1.5 inline-flex p-1 align-middle' role='img' aria-label={words} />}>
+        <span aria-hidden='true' className={cn('size-1.5 rounded-full', LOOK[swarm.state].dot)} />
+      </TooltipTrigger>
+      <TooltipContent>{words}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const NOTE = { alive: 'has a seed', unsure: 'no seed answered', dead: 'dead', unchecked: '' } as const;
+
+/** On a download nothing is coming in for: whether anybody has it. */
+export function SwarmNote({ swarm }: { swarm?: SwarmVerdict | null }) {
+  if (!swarm || swarm.state === 'unchecked') return null;
+  const words = swarmWords(swarm, swarm.listed ?? 0);
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className='inline-flex items-center gap-1.5 whitespace-nowrap font-sans text-xs text-muted-foreground' aria-label={words} />}>
+        <span aria-hidden='true' className={cn('size-1.5 shrink-0 rounded-full', LOOK[swarm.state].dot)} />
+        {NOTE[swarm.state]}
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>
     </Tooltip>

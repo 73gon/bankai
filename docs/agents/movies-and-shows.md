@@ -184,3 +184,7 @@ peers and reads what they hold (bitfield / have-all); no piece is requested. Kep
 - **Private trackers' torrents are never asked for** (`swarm.private`): announcing them elsewhere breaks their rules.
 - A seed behind a NAT without a forwarded port cannot be connected to and is not seen: hence the several checks, and
   trackers counting 5 or more are believed.
+- **Downloads too**: the pass asks first for qBittorrent's unfinished torrents, running or stopped, that no seed is sending to
+  (`swarm.downloads`). qBittorrent's tab shows the dot at Seeds and "Check seeds" in a torrent's menu; the queues say
+  "has a seed" / "no seed answered" / "dead" beside a download nothing comes in for (`row["swarm"]`). It only says so: a
+  download is never stopped or failed for it (no stall limit).

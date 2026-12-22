@@ -79,6 +79,8 @@ class TorrentStatus:
     added_on: int = 0
     last_activity: int = 0
     completion_on: int = 0  # when it finished downloading; 0 while it has not
+    private: bool = False  # a private tracker's torrent
+    magnet_uri: str = ""
 
 
 _DONE_STATES = {"uploading", "stalledUP", "queuedUP", "pausedUP", "forcedUP", "checkingUP"}
@@ -465,4 +467,6 @@ def _to_status(row: dict[str, Any]) -> TorrentStatus:
         added_on=int(row.get("added_on") or 0),
         last_activity=max(0, int(row.get("last_activity") or 0)),
         completion_on=max(0, int(row.get("completion_on") or 0)),
+        private=bool(row.get("private")),
+        magnet_uri=str(row.get("magnet_uri") or ""),
     )

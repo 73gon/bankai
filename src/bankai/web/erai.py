@@ -5096,6 +5096,8 @@ def release_queue_rows(state: dict[str, Any] | None = None, torrents: dict[str, 
     hash) gives each its real progress, speed and time left, and why it waits:
     every row said 0%, and a paused one "Waiting for qBittorrent".
     """
+    from bankai.torrent import swarm
+
     state = state_for_reading() if state is None else state
     try:
         held = {str(item).casefold() for item in json.loads(_held_path().read_text(encoding="utf-8"))}
@@ -5158,6 +5160,7 @@ def release_queue_rows(state: dict[str, Any] | None = None, torrents: dict[str, 
                 "german_source_url": None,
                 "torrent_source_url": None,
                 "torrent_source_title": release.get("title"),
+                "swarm": swarm.of_torrent(torrent) if torrent is not None and speed is None else None,
             }
         )
     return rows

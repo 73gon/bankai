@@ -2025,6 +2025,11 @@ def snapshot(*, anime_only: bool = False) -> list[dict]:
         if anime_only:
             row["anilist_id"] = bgjobs.argument_value(j.args, "--anilist-id")
         row["action_required"] = bool(action and action.get("status") == "waiting")
+        if j.status == "running" and row.get("step_key") == "torrent" and not row.get("download_speed"):
+            # Nothing coming in: whether anybody has it (torrent.swarm).
+            from bankai.torrent import swarm
+
+            row["swarm"] = swarm.of_hash(torrent_actions.get_active_torrent(j.id) or bgjobs.argument_value(j.args, "--info-hash"))
         out.append(row)
     pending = _context_pending()
     visible_pending = [

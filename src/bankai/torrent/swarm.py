@@ -105,7 +105,7 @@ def private(row: dict[str, Any]) -> bool:
     if row.get("source") == "animez" or any(avistaz.site_of(str(row.get(key) or "")) for key in (*_LINKS, "info_url")):
         return True
     link = (_KEPT.get().get("links") or {}).get(str(row.get("id"))) or {}
-    return bool(link.get("private") or (torrent_files.known(info_hash(row)) or {}).get("private"))
+    return bool(row.get("private") or link.get("private") or (torrent_files.known(info_hash(row)) or {}).get("private"))
 
 
 def _trackers(row: dict[str, Any]) -> list[str]:
@@ -197,6 +197,22 @@ def dead(row: dict[str, Any]) -> bool:
     return verdict(row)["state"] == "dead"
 
 
+def of_hash(found: str | None) -> dict[str, Any] | None:
+    """The verdict of a torrent being downloaded, for the queues; None when never asked."""
+    said = verdict({"info_hash": found}) if found else {"state": "unchecked"}
+    return None if said["state"] == "unchecked" else said
+
+
+def of_torrent(torrent: Any) -> dict[str, Any] | None:
+    """An unfinished torrent of qBittorrent's: seeds sending to it now, else what the last checks said. Its seed count
+    alone says nothing: it counts addresses still being tried (Seven Deadly Sins "1 seed", 68 h without a byte)."""
+    if torrent.progress >= 1:
+        return None
+    if torrent.seeds and torrent.dlspeed:
+        return {"state": "alive", "seeds": torrent.seeds, "listed": torrent.seeds_total, "connected": True}
+    return of_hash(torrent.hash)
+
+
 # ---- asking -----------------------------------------------------------------------------------------
 
 
@@ -275,6 +291,17 @@ def _waiting() -> list[dict[str, Any]]:
     return out
 
 
+async def downloads() -> list[dict[str, Any]]:
+    """qBittorrent's unfinished torrents, as rows to ask for: running, stalled and stopped ones alike -- not those
+    a seed is sending to already."""
+    from bankai.web import qbit_listing
+
+    return [
+        {"id": one.hash, "info_hash": one.hash, "magnet_uri": one.magnet_uri, "private": one.private, "found_at": float("inf")}
+        for one in await qbit_listing.torrents(max_age=60.0) if one.progress < 1 and not (one.seeds and one.dlspeed)
+    ]
+
+
 def _due_at(row: dict[str, Any]) -> float:
     """When a release is to be asked for next; 0 for one never asked."""
     found = info_hash(row)
@@ -293,14 +320,19 @@ def due(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def run() -> dict[str, Any]:
-    """One pass: the reviews' releases never asked for first, then those due again."""
+    """One pass: the reviews' releases and qBittorrent's unfinished torrents (these first), never asked for before
+    those due again. It only says what it found: no download is stopped or given up for having no seed."""
     if not available():
         return {"skipped": "qBittorrent does not run behind gluetun here"}
     rows = await asyncio.to_thread(_waiting)
+    try:
+        rows += await downloads()
+    except Exception as exc:
+        log.info("Swarm check: qBittorrent's torrents not listed: %r", exc)
     wanted = await asyncio.to_thread(due, rows)
     result = await check(wanted[:PER_PASS]) if wanted else {"checked": 0, "alive": 0, "silent": 0}
     gone = await asyncio.to_thread(lambda: sum(1 for row in rows if dead(row)))
     return {**result, "remaining": max(0, len(wanted) - PER_PASS), "dead": gone}
 
 
-__all__ = ["available", "check", "dead", "dress", "due", "progress", "run", "verdict"]
+__all__ = ["available", "check", "dead", "downloads", "dress", "due", "of_hash", "of_torrent", "progress", "run", "verdict"]

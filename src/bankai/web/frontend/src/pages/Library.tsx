@@ -346,7 +346,7 @@ function RowProgress({ r }: { r: TitleRow }) {
   if (s === 'transferring') return <QueueProgress percent={r.transfer_percent} label='Transfer' tone='transfer' />;
   if (s === 'repacking') return <QueueProgress percent={r.repack_percent} label={r.repack_kind === 'torrent' ? 'Torrent' : 'Repack'} tone='repack' />;
   if (['starting', 'extracting', 'downloading', 'syncing', 'remuxing'].includes(s)) {
-    return <QueueProgress percent={r.overall_percent} />;
+    return <QueueProgress percent={r.overall_percent} swarm={r.swarm} />;
   }
   return <span className='text-muted-foreground'>—</span>;
 }
