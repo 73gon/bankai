@@ -13,7 +13,7 @@ import { CollectionGraph, type GraphTarget } from '@/components/CollectionGraph'
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
-import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { StatusTag } from '@/components/status-tag';
 import { cn } from '@zonsh/ui';
@@ -371,7 +371,6 @@ function DrawerSkeleton() {
 export default function AnimeLibrary() {
   // Started from the last answer this browser saw, refreshed straight after.
   const [shows, setShows] = useState<AnimeLibraryShow[]>(() => recall<{ shows: AnimeLibraryShow[] }>(pagePaths.animeLibrary)?.shows ?? []);
-  const [root, setRoot] = useState(() => recall<{ root: string }>(pagePaths.animeLibrary)?.root ?? '');
   const [query, setQuery] = useState(() => storedFilters().query);
   // Only the blacklisted shows still on disk. They are always listed, with their badge:
   // the library shows everything its folders hold.
@@ -466,7 +465,6 @@ export default function AnimeLibrary() {
       // same list, and the page is left as it is (a filtered copy laid out every row again).
       const fresh = removing.current.size ? result.shows.filter((show) => !removing.current.has(show.key)) : result.shows;
       setShows(fresh);
-      setRoot(result.root);
       return fresh;
     } catch (error: any) {
       toast.error(error.message);
@@ -2157,8 +2155,6 @@ export default function AnimeLibrary() {
     // As tall as the window: the grid, the table and the split view's panes scroll inside it.
     <div className='flex h-full min-h-0 flex-col gap-5'>
       <LibraryHeader
-        title='Library'
-        subtitle={<p className='break-all font-mono text-xs text-muted-foreground'>{root || 'Dedicated anime destination'}</p>}
         search={{ value: query, onChange: setQuery, placeholder: 'Search your Anime…', label: 'Search Anime library' }}
         view={view}
         onView={setView}
@@ -2248,7 +2244,7 @@ export default function AnimeLibrary() {
           >
             <div className='flex items-center gap-2'>
               <Progress show={show} fill />
-              <span className='shrink-0 whitespace-nowrap font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{formatSize(show.size)}</span>
+              <span className='shrink-0 whitespace-nowrap font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{shortSize(show.size)}</span>
             </div>
           </PosterCard>
         ))}

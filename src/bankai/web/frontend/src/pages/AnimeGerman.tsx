@@ -8,6 +8,7 @@ import { AnimePoster } from '@/components/AnimePoster';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { StatusTag } from '@/components/status-tag';
+import { ReleaseLine } from '@/components/release-line';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
@@ -221,9 +222,11 @@ export default function AnimeGerman() {
     });
   }, [review, show, size, gone, query, sort]);
   const counts = useMemo(() => {
-    const all = review?.titles ?? [];
-    const queued = all.reduce((sum, title) => sum + title.releases.filter((release) => release.status === 'queued').length, 0);
-    return { all: all.length, missing: all.filter((t) => t.state === 'missing').length, no_german: all.filter((t) => t.state === 'no_german').length, queued };
+    // Releases, as the table's rows and the sidebar's badge are, not titles.
+    const of = (state: string | null, queued = false) => (review?.titles ?? [])
+      .filter((title) => state === null || title.state === state)
+      .reduce((sum, title) => sum + title.releases.filter((release) => (release.status === 'queued') === queued).length, 0);
+    return { all: of(null) + (review?.unmatched.length ?? 0), missing: of('missing'), no_german: of('no_german'), queued: of(null, true) };
   }, [review]);
   // Hundreds of rows rendered at once took a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
@@ -281,14 +284,14 @@ export default function AnimeGerman() {
               </TableHead>
               <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Anime' column='name' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' align='right' />
-              <SortHeader label='Source' column='source' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
-              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} />
-              <TableHead><span className='sr-only'>Actions</span></TableHead>
+              <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
+              <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
+              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' align='right' />
+              <SortHeader label='Source' column='source' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' />
+              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <TableHead className='sticky right-0 bg-(--secondary)'><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -458,7 +461,7 @@ function ReleaseRow({
       <TableCell className='w-10 py-1'>
         <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-8 rounded-sm' />
       </TableCell>
-      <TableCell className='max-w-52 py-1.5 2xl:max-w-64'>
+      <TableCell className='max-w-52 py-1.5 max-md:max-w-0 max-md:w-full 2xl:max-w-64'>
         {anime ? (
           <div className='min-w-0'>
             <div className='flex items-center gap-1.5'>
@@ -475,8 +478,9 @@ function ReleaseRow({
         ) : (
           <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>
         )}
+        <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), `${row.seeders ?? 0} seeds`, timeAgo(row.found_at)]} />
       </TableCell>
-      <TableCell className='max-w-[13rem] py-1.5 2xl:max-w-[22rem]'>
+      <TableCell className='max-w-[13rem] py-1.5 max-md:hidden 2xl:max-w-[22rem]'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (
@@ -496,15 +500,15 @@ function ReleaseRow({
           <div className='truncate text-[0.68rem] text-destructive' title={row.failed}>Download failed: {row.failed}</div>
         )}
       </TableCell>
-      <TableCell className='py-1.5 font-mono text-xs'>{row.resolution ?? '–'}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs'>{formatSize(row.size_bytes)}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs'>{row.seeders}</TableCell>
-      <TableCell numeric className='hidden py-1.5 text-xs 2xl:table-cell'>{row.leechers}</TableCell>
-      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground 2xl:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
-      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground' title={new Date(row.found_at * 1000).toLocaleString()}>
+      <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{row.resolution ?? '–'}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(row.size_bytes)}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{row.seeders}</TableCell>
+      <TableCell numeric className='hidden py-1.5 text-xs min-[1800px]:table-cell'>{row.leechers}</TableCell>
+      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground min-[1800px]:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
+      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(row.found_at * 1000).toLocaleString()}>
         {timeAgo(row.found_at)}
       </TableCell>
-      <TableCell className='py-1.5'>
+      <TableCell className='sticky right-0 bg-background py-1.5'>
         <div className='flex items-center justify-end gap-1'>
           {row.status === 'queued' ? (
             <StatusTag variant='transfer'>Queued</StatusTag>
@@ -517,11 +521,11 @@ function ReleaseRow({
                   {replace ? <Replace /> : <Download />}
                 </Button>
               )}
-              <Button size='icon-sm' variant='ghost' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to an anime'} title={anime ? 'Wrong anime? Link it to another' : 'Link it to its anime'}>
+              <Button size='icon-sm' variant='ghost' className='max-md:hidden' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to an anime'} title={anime ? 'Wrong anime? Link it to another' : 'Link it to its anime'}>
                 <Link2 />
               </Button>
               {anime && (
-                <Button size='icon-sm' variant='ghost' onClick={() => onReject(row)} aria-label={row.title + ' is not ' + row.name}
+                <Button size='icon-sm' variant='ghost' className='max-md:hidden' onClick={() => onReject(row)} aria-label={row.title + ' is not ' + row.name}
                   title={`Not ${row.name}: neither are later releases of this name`}>
                   <Ban />
                 </Button>

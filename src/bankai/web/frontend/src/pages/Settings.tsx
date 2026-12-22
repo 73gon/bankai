@@ -32,6 +32,21 @@ const SETTING_UI: Record<
       { value: 'en', label: 'Always English' },
     ],
   },
+  'metadata.tmdb_api_key': { label: 'TMDB API key', description: 'Titles, artwork, genres and age ratings of films and shows come from TMDB.' },
+  'notifications.webhook_url': { label: 'Discord webhook', description: 'Where bankai sends its messages.' },
+  'notifications.on_success': { label: 'Tell me when a job is done', description: '' },
+  'notifications.on_failure': { label: 'Tell me when a job fails', description: '' },
+  'output.directory': { label: 'Staging folder', description: 'Finished files wait here for review or transfer. On the same drive as the library, moving them is instant.' },
+  'output.skip_existing': { label: 'Skip files already there', description: 'A job leaves an output that exists as it is.' },
+  'scraper.interactive_pick': { label: 'Ask which result to take', description: 'On the command line only: choose the streaming site’s match by hand.' },
+  'transfer.root': { label: 'Media folder', description: 'The folder the libraries below are in.' },
+  'transfer.movies_dir': { label: 'Movies folder', description: 'Where finished films go.' },
+  'transfer.shows_dir': { label: 'Shows folder', description: 'Where finished shows go.' },
+  'web.host': { label: 'Listen address', description: 'Takes effect after a restart of bankai-web.' },
+  'web.port': { label: 'Port', description: 'Takes effect after a restart of bankai-web.', kind: 'number', min: 1, step: 1 },
+  'web.max_concurrent_jobs': { label: 'Jobs at once', description: 'Download and dub jobs running side by side; the rest wait in the queue.', kind: 'number', min: 1, step: 1 },
+  'web.transcode_fallback': { label: 'Convert previews when needed', description: 'A video the browser cannot play is converted for the review.' },
+  'web.server_anime_dirs': { label: 'Anime directories', description: 'Roots the Folders page lists for anime. One per line.', kind: 'paths' },
   'web.server_movie_dirs': {
     label: 'Movie directories',
     description: 'Roots the Movies & Shows library scans for films. One per line.',
@@ -117,8 +132,12 @@ function fieldLabel(key: string): string {
   return labelize(dot > 0 ? key.slice(dot + 1) : key);
 }
 
+const SECTIONS: Record<string, string> = {
+  selector: 'HQ torrent downloads', avistaz: 'AvistaZ', web: 'Web interface', output: 'Staging', transfer: 'Library folders', scraper: 'Streaming sites',
+};
+
 function sectionLabel(section: string): string {
-  return section === 'selector' ? 'HQ torrent downloads' : section === 'avistaz' ? 'AvistaZ' : labelize(section);
+  return SECTIONS[section] ?? labelize(section);
 }
 
 function valuesEqual(a: any, b: any): boolean {
@@ -162,7 +181,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
       const r = await api.settings();
       if (r === lastAnswer.current) return;
       lastAnswer.current = r;
-      setRows(r.settings.filter((row) => !row.key.startsWith('anime.') && row.key !== 'transfer.anime_shows_dir'));
+      setRows(r.settings.filter((row) => !row.key.startsWith('anime.') && !row.key.startsWith('manga.') && row.key !== 'transfer.anime_shows_dir'));
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -340,14 +359,14 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
 
                       <div className='flex items-center gap-2'>
                         {isBool ? (
-                          <Switch checked={Boolean(val)} onCheckedChange={(v) => setEdit(row.key, v, original)} />
+                          <Switch aria-label={fieldLabel(row.key)} checked={Boolean(val)} onCheckedChange={(v) => setEdit(row.key, v, original)} />
                         ) : ui?.kind === 'quality' ? (
                           <Select
                             items={QUALITY_ITEMS}
                             value={Array.isArray(val) && val[0] === '1080p' ? '1080p' : '2160p'}
                             onValueChange={(v) => { if (v) setEdit(row.key, [v, v === '2160p' ? '1080p' : '2160p'], original); }}
                           >
-                            <SelectTrigger className='w-72'>
+                            <SelectTrigger aria-label={fieldLabel(row.key)} className='w-72'>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -363,7 +382,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
                             value={String(val ?? '')}
                             onValueChange={(v) => { if (v) setEdit(row.key, v, original); }}
                           >
-                            <SelectTrigger className='w-72'>
+                            <SelectTrigger aria-label={fieldLabel(row.key)} className='w-72'>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -374,6 +393,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
                           </Select>
                         ) : ui?.kind === 'paths' ? (
                           <textarea
+                            aria-label={fieldLabel(row.key)}
                             data-slot='textarea'
                             rows={Math.max(2, String(Array.isArray(val) ? val.join('\n') : (val ?? '')).split('\n').length)}
                             value={Array.isArray(val) ? val.join('\n') : (val ?? '')}
@@ -384,6 +404,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
                         ) : ui?.kind === 'number' ? (
                           <div className='flex items-center gap-2'>
                             <Input
+                              aria-label={fieldLabel(row.key)}
                               type='number'
                               min={ui.min}
                               step={ui.step}
@@ -396,6 +417,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
                         ) : (
                           <InputGroup className='w-72'>
                             <InputGroupInput
+                              aria-label={fieldLabel(row.key)}
                               type={row.secret && !reveal[row.key] ? 'password' : 'text'}
                               value={val ?? ''}
                               placeholder={row.secret ? 'not set' : ''}

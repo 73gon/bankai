@@ -10,7 +10,7 @@ import { cn } from '@zonsh/ui';
 import { SortHeader, nextSort, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
-import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
@@ -107,11 +107,12 @@ function ShowEpisodes({ show, className }: { show: MasShow; className?: string }
 
 /** A film's (or an episode's) audio: German dub, English only, or not read yet. */
 /** German or English, as the followed shows' episodes say it: the same badge everywhere. */
-function Dub({ german }: { german: boolean | null | undefined }) {
+/** ``short``: DE / EN, on a poster card, where the word ran into the size. */
+function Dub({ german, short = false }: { german: boolean | null | undefined; short?: boolean }) {
   if (german == null) return <span className='text-xs text-muted-foreground' title='Its tracks are not read yet'>—</span>;
   return (
     <StatusTag variant={german ? 'success' : 'info'} title={german ? 'Carries a German dub' : 'No German audio'}>
-      {german ? 'German' : 'English'}
+      {short ? (german ? 'DE' : 'EN') : german ? 'German' : 'English'}
     </StatusTag>
   );
 }
@@ -273,12 +274,12 @@ function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; f
         {show ? (
           <ShowEpisodes show={show} className='w-[96px]' />
         ) : (
-          <div className='flex items-center gap-3'>
+          <div className='flex min-w-0 items-center gap-2'>
             <Quality value={(row as MasMovie).quality} />
-            <Dub german={(row as MasMovie).german} />
+            <Dub german={(row as MasMovie).german} short />
           </div>
         )}
-        <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{formatSize(row.size)}</span>
+        <span className='shrink-0 whitespace-nowrap font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{shortSize(row.size)}</span>
       </div>
     </PosterCard>
   );
@@ -946,7 +947,6 @@ export default function MasLibrary() {
   return (
     <div className='flex h-full min-h-0 flex-col gap-4'>
       <LibraryHeader
-        title='Library'
         search={{ value: query, onChange: setQuery, placeholder: 'Search titles…', label: 'Search the library' }}
         view={view}
         onView={setView}

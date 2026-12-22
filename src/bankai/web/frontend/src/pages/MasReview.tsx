@@ -6,6 +6,7 @@ import { SortHeader, nextSort, type SortDir, type SortState } from '@/components
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
+import { ReleaseLine } from '@/components/release-line';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
@@ -271,14 +272,14 @@ export default function MasReview() {
               </TableHead>
               <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' />
-              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' align='right' />
-              <SortHeader label='Indexer' column='indexer' sort={sort} onSort={toggleSort} className='hidden 2xl:table-cell' />
-              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} />
-              <TableHead><span className='sr-only'>Actions</span></TableHead>
+              <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
+              <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
+              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' align='right' />
+              <SortHeader label='Indexer' column='indexer' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' />
+              <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <TableHead className='sticky right-0 bg-(--secondary)'><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -363,9 +364,9 @@ function ReviewRow({
       <TableCell className='w-10 py-1'>
         <AnimePoster url={row.match?.poster_url ?? null} title={row.name} className='w-8 rounded-sm' />
       </TableCell>
-      <TableCell className='max-w-52 py-1.5 2xl:max-w-64'>
+      <TableCell className='max-w-52 py-1.5 max-md:max-w-0 max-md:w-full 2xl:max-w-64'>
         <div className='flex items-center gap-2'>
-          {row.kind === 'movie' ? <Film className='size-3.5 shrink-0 text-muted-foreground' /> : <Tv className='size-3.5 shrink-0 text-muted-foreground' />}
+          {row.kind === 'movie' ? <Film className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' /> : <Tv className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' />}
           <div className='min-w-0'>
             {row.match ? (
               <a
@@ -385,25 +386,26 @@ function ReviewRow({
                 {[german, row.season != null ? `Season ${row.season}` : null, held].filter(Boolean).join(' · ')}
               </div>
             )}
+            <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), `${row.seeders ?? 0} seeds`, timeAgo(row.found_at)]} />
           </div>
         </div>
       </TableCell>
-      <TableCell className='max-w-[13rem] py-1.5 2xl:max-w-[22rem]'>
+      <TableCell className='max-w-[13rem] py-1.5 max-md:hidden 2xl:max-w-[22rem]'>
         {row.info_url ? (
           <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
         ) : (
           <span className='block truncate font-mono text-xs' title={row.title}>{row.title}</span>
         )}
       </TableCell>
-      <TableCell className='py-1.5 font-mono text-xs'>{row.resolution ?? '–'}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs'>{formatSize(row.size_bytes)}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs'>{row.seeders}</TableCell>
-      <TableCell numeric className='hidden py-1.5 text-xs 2xl:table-cell'>{row.leechers}</TableCell>
-      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground 2xl:table-cell'>{row.indexer ?? '–'}</TableCell>
-      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground' title={new Date(row.found_at * 1000).toLocaleString()}>
+      <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{row.resolution ?? '–'}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(row.size_bytes)}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{row.seeders}</TableCell>
+      <TableCell numeric className='hidden py-1.5 text-xs min-[1800px]:table-cell'>{row.leechers}</TableCell>
+      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground min-[1800px]:table-cell'>{row.indexer ?? '–'}</TableCell>
+      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(row.found_at * 1000).toLocaleString()}>
         {timeAgo(row.found_at)}
       </TableCell>
-      <TableCell className='py-1.5'>
+      <TableCell className='sticky right-0 bg-background py-1.5'>
         <div className='flex items-center justify-end gap-1'>
           {row.status === 'queued' ? (
             <StatusTag variant='transfer'>Queued</StatusTag>
@@ -412,7 +414,7 @@ function ReviewRow({
               <Button size='icon-sm' variant='secondary' onClick={() => onDownload(row)} aria-label={'Download ' + row.title} title='Download into the German folder'>
                 <Download />
               </Button>
-              <Button size='icon-sm' variant='ghost' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to a title'} title={row.match ? 'Wrong title? Link it to another' : 'Link it to its title'}>
+              <Button size='icon-sm' variant='ghost' className='max-md:hidden' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to a title'} title={row.match ? 'Wrong title? Link it to another' : 'Link it to its title'}>
                 <Link2 />
               </Button>
               <Button size='icon-sm' variant='ghost' onClick={() => onRemove(row)} aria-label={'Remove ' + row.title} title='Remove from the review'>

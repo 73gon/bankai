@@ -31,6 +31,12 @@ export function formatSize(bytes: number): string {
   return gib >= 1 ? gib.toFixed(2) + ' GiB' : (bytes / 1024 ** 2).toFixed(0) + ' MiB';
 }
 
+/** A size on a poster card, where there is little room: "29.6 GB" would round what formatSize says, so "29.6 GiB". */
+export function shortSize(bytes: number): string {
+  const gib = bytes / 1024 ** 3;
+  return gib >= 1024 ? (gib / 1024).toFixed(1) + ' TiB' : gib >= 100 ? gib.toFixed(0) + ' GiB' : gib >= 1 ? gib.toFixed(1) + ' GiB' : formatSize(bytes);
+}
+
 // The split view needs the room; narrower, a title opens as its page.
 const WIDE_QUERY = '(min-width: 64rem)';
 function subscribeWide(onChange: () => void) {
@@ -139,8 +145,6 @@ export function useLibraryAddress(scope: LibraryScope, params: string[], { split
 
 /** The library's title, a line under it, the search field, the page's own actions and the view switch. */
 export function LibraryHeader({
-  title,
-  subtitle,
   search,
   view,
   onView,
@@ -149,8 +153,6 @@ export function LibraryHeader({
   onRescan,
   rescanning = false,
 }: {
-  title: string;
-  subtitle?: ReactNode;
   search: { value: string; onChange: (value: string) => void; placeholder: string; label: string };
   view: LibraryView;
   onView: (view: LibraryView) => void;
@@ -161,17 +163,15 @@ export function LibraryHeader({
   rescanning?: boolean;
 }) {
   return (
-    <div className='flex flex-wrap items-end justify-between gap-3'>
-      <div className='flex min-w-0 flex-col gap-1'>
-        <h1 className='font-heading text-3xl font-light'>{title}</h1>
-        {subtitle}
-      </div>
-      <div className='flex flex-wrap items-center gap-2'>
-        <InputGroup className='w-60'>
+    <div className='flex flex-wrap items-center justify-between gap-2'>
+      <div className='flex flex-wrap items-center gap-2 max-sm:w-full'>
+        <InputGroup className='w-60 max-sm:w-full'>
           <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
           <InputGroupInput aria-label={search.label} placeholder={search.placeholder} value={search.value} onChange={(event) => search.onChange(event.target.value)} />
         </InputGroup>
         {actions}
+      </div>
+      <div className='flex flex-wrap items-center gap-2'>
         <ViewSwitch view={view} onView={onView} wide={wide} />
         {onRescan && (
           <Button variant='secondary' onClick={onRescan} disabled={rescanning}>

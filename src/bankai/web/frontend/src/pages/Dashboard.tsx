@@ -387,8 +387,10 @@ function NetworkLines({ network }: { network: SystemUsage['network'] | undefined
 // Above these a drive cannot keep up with a film: busy nearly all the time, or each read waiting long.
 const DRIVE_BUSY = 80;
 const DRIVE_SLOW_MS = 50;
+const DRIVE_WAIT_MS = 20;
 
-const driveSlow = (disk: DriveLoad) => (disk.busy ?? 0) >= DRIVE_BUSY || (disk.latency_ms ?? 0) >= DRIVE_SLOW_MS;
+// A drive can be busy all the time and still answer at once: only one that is both, or slow alone, holds a film up.
+const driveSlow = (disk: DriveLoad) => (disk.latency_ms ?? 0) >= DRIVE_SLOW_MS || ((disk.busy ?? 0) >= DRIVE_BUSY && (disk.latency_ms ?? 0) >= DRIVE_WAIT_MS);
 
 /** Each Windows drive: how busy, read and write speed, how long one access takes; what bankai keeps there. */
 function DriveLines({ disks }: { disks: DriveLoad[] | null | undefined }) {
@@ -407,7 +409,7 @@ function DriveLines({ disks }: { disks: DriveLoad[] | null | undefined }) {
           `Busy ${disk.busy ?? '—'}% of the time; read ${formatBytes(disk.read)}/s, write ${formatBytes(disk.write)}/s`,
           disk.latency_ms != null ? `One access takes ${disk.latency_ms} ms on average` : null,
           disk.queue ? `${disk.queue} waiting` : null,
-          `Over ${DRIVE_BUSY}% busy or ${DRIVE_SLOW_MS} ms an access, a film played from here may stall.`,
+          `Over ${DRIVE_SLOW_MS} ms an access, or ${DRIVE_WAIT_MS} ms while ${DRIVE_BUSY}% busy, a film played from here may stall.`,
         ].filter(Boolean).join('. ');
         return (
           <UsageLine
@@ -435,7 +437,7 @@ const reasonText = (reason: string) => reason.replace(/([a-z])([A-Z])/g, '$1 $2'
 function playbackCause(item: NowPlaying, usage: SystemUsage): { text: string; bad: boolean } {
   const disk = usage.disks?.find((row) => item.drive && row.letters.includes(item.drive));
   if (disk && driveSlow(disk)) {
-    return { text: `${item.drive}: is ${disk.busy}% busy${disk.latency_ms != null ? `, ${Math.round(disk.latency_ms)} ms an access` : ''} — the drive cannot keep up${disk.write > 20 * 1024 ** 2 ? ' (something is writing to it, e.g. a download)' : ''}`, bad: true };
+    return { text: `${item.drive}: is ${disk.busy}% busy${disk.latency_ms != null ? `, ${Math.round(disk.latency_ms)} ms an access` : ''} — the drive is probably holding it up${disk.write > 20 * 1024 ** 2 ? ' (something is writing to it, e.g. a download)' : ''}`, bad: true };
   }
   if (item.method === 'Transcode' && item.transcode) {
     const what = item.transcode.video_direct === false ? 'video' : 'audio only';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlaskConical, Loader2, RotateCcw, ScanText } from 'lucide-react';
+import { Loader2, RotateCcw, ScanText } from 'lucide-react';
 import {
   api,
   type ArtworkLabCandidate,
@@ -138,18 +138,6 @@ export default function ArtworkLab() {
 
   return (
     <div className='flex flex-col gap-4'>
-      <header className='flex flex-wrap items-end justify-between gap-3'>
-        <div>
-          <h1 className='flex items-center gap-2 font-heading text-2xl font-light'>
-            <FlaskConical className='size-5 text-brand' aria-hidden='true' /> Artwork lab
-          </h1>
-          <p className='max-w-3xl text-sm text-muted-foreground'>
-            How each film's and show's automatic artwork is decided, picture by picture. Move the numbers to see
-            what the choice would take instead. Nothing here changes the library.
-          </p>
-        </div>
-      </header>
-
       <div className='grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]'>
         <aside className='flex flex-col gap-3'>
           <Input size='sm' placeholder='Any library title…' aria-label='Find a title' value={query} onChange={(event) => setQuery(event.target.value)} />

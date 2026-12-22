@@ -1,6 +1,6 @@
 import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet, Stethoscope, FlaskConical } from 'lucide-react';
+import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, ShieldCheck, AudioLines, LayoutDashboard, BookOpen, Magnet, Stethoscope } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@zonsh/ui';
 import { api, pagePaths, recall, type UpdateStatus, type VpnStatus } from '@/lib/api';
@@ -37,9 +37,19 @@ const AnimeGerman = lazy(() => import('@/pages/AnimeGerman'));
 const MangaSearch = lazy(() => import('@/pages/MangaSearch'));
 const MangaSettings = lazy(() => import('@/pages/MangaSettings'));
 
+type NavItem = {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  /** A key of /api/sidebar/counts. */
+  count?: string;
+  /** Pages that share this entry, shown as tabs over each of them; the first is where the entry leads. */
+  tabs?: Array<{ to: string; label: string; count?: string }>;
+};
+
 // Two libraries live here, so the paths say which one they mean: /mas for
-// movies and shows, /a for anime. `count` names a key of /api/sidebar/counts.
-const MAS_NAV = [
+// movies and shows, /a for anime.
+const MAS_NAV: NavItem[] = [
   { to: '/mas/discover', label: 'Discover', icon: Compass },
   { to: '/mas/search', label: 'Search', icon: SearchIcon },
   { to: '/mas/filmpalast', label: 'Filmpalast', icon: CalendarClock },
@@ -47,42 +57,51 @@ const MAS_NAV = [
   { to: '/mas/queue', label: 'Queue', icon: ListVideo, count: 'mas_queue' },
   { to: '/mas/library', label: 'Library', icon: HardDrive },
   { to: '/mas/review', label: 'Review', icon: ShieldAlert, count: 'mas_review' },
-  { to: '/mas/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
-const ANIME_NAV = [
+const ANIME_NAV: NavItem[] = [
   { to: '/a/search', label: 'Search', icon: SearchIcon },
   { to: '/a/queue', label: 'Queue', icon: ListVideo, count: 'anime_queue' },
   { to: '/a/library', label: 'Library', icon: HardDrive },
-  { to: '/a/review', label: 'Review', icon: ShieldAlert, count: 'anime_review' },
+  {
+    to: '/a/review', label: 'Review', icon: ShieldAlert, count: 'anime_review',
+    tabs: [{ to: '/a/review', label: 'Review', count: 'anime_review' }, { to: '/a/blacklist', label: 'Blacklist', count: 'anime_blacklist' }],
+  },
   { to: '/a/german', label: 'German dubs', icon: AudioLines, count: 'anime_german' },
-  { to: '/a/blacklist', label: 'Blacklist', icon: Ban, count: 'anime_blacklist' },
-  { to: '/a/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 // Manga and light novels: found on nyaa, reviewed, filed for OpenPanel.
-const MANGA_NAV = [
+const MANGA_NAV: NavItem[] = [
   { to: '/m/search', label: 'Search', icon: SearchIcon },
   { to: '/m/library', label: 'Library', icon: BookOpen },
-  { to: '/m/review', label: 'Review', icon: ShieldAlert, count: 'manga_review' },
-  { to: '/m/blacklist', label: 'Blacklist', icon: Ban },
-  { to: '/m/settings', label: 'Settings', icon: SettingsIcon },
+  {
+    to: '/m/review', label: 'Review', icon: ShieldAlert, count: 'manga_review',
+    tabs: [{ to: '/m/review', label: 'Review', count: 'manga_review' }, { to: '/m/blacklist', label: 'Blacklist' }],
+  },
 ];
 
 // Neither library's own: the torrent client and the machine behind both.
-const SYSTEM_NAV = [
+const SYSTEM_NAV: NavItem[] = [
   { to: '/qbittorrent', label: 'qBittorrent', icon: Download, count: 'qbittorrent' },
-  { to: '/library', label: 'Library', icon: HardDrive },
-  { to: '/doctor', label: 'Doctor', icon: Stethoscope },
-  { to: '/tracks', label: 'Tracks', icon: Languages },
-  { to: '/encode', label: 'Encode', icon: Shrink },
-  { to: '/genres', label: 'Genres', icon: Tags },
-  { to: '/artwork-lab', label: 'Artwork lab', icon: FlaskConical },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+  { to: '/library', label: 'Folders', icon: HardDrive },
+  {
+    to: '/doctor', label: 'Upkeep', icon: Stethoscope,
+    tabs: [
+      { to: '/doctor', label: 'Doctor' }, { to: '/tracks', label: 'Tracks' }, { to: '/encode', label: 'Encode' },
+      { to: '/genres', label: 'Genres' }, { to: '/artwork-lab', label: 'Artwork lab' },
+    ],
+  },
+  {
+    to: '/settings', label: 'Settings', icon: SettingsIcon,
+    tabs: [
+      { to: '/settings', label: 'General' }, { to: '/mas/settings', label: 'Movies & Shows' },
+      { to: '/a/settings', label: 'Anime' }, { to: '/m/settings', label: 'Manga' },
+    ],
+  },
 ];
 
 // Above both libraries: what the whole machine is doing.
-const TOP_NAV: Array<{ to: string; label: string; icon: typeof LayoutDashboard; count?: string }> = [
+const TOP_NAV: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
@@ -91,8 +110,40 @@ const NAV_GROUPS = [
   { label: 'Movies & Shows', items: MAS_NAV },
   { label: 'Anime', items: ANIME_NAV },
   { label: 'Manga', items: MANGA_NAV },
-  { label: '', items: SYSTEM_NAV },
+  { label: 'System', items: SYSTEM_NAV },
 ];
+
+/** The entry a page belongs to: its own, or the one it is a tab of. */
+const holds = (item: NavItem, pathname: string) =>
+  (item.tabs ?? [item]).some(({ to }) => pathname === to || pathname.startsWith(to + '/'));
+
+/** The pages sharing one sidebar entry, over each of them. */
+function SectionTabs({ pathname, counts }: { pathname: string; counts: Record<string, number | null | undefined> }) {
+  const tabs = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.tabs && holds(item, pathname))?.tabs;
+  if (!tabs) return null;
+  return (
+    <nav aria-label='Section' className='-mt-2 mb-4 flex shrink-0 gap-1 overflow-x-auto border-b border-border/60'>
+      {tabs.map(({ to, label, count }) => {
+        const badge = count ? counts[count] : undefined;
+        const current = pathname === to;
+        return (
+          <Link
+            key={to}
+            to={to}
+            aria-current={current ? 'page' : undefined}
+            className={cn(
+              '-mb-px flex min-h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm outline-none focus-visible:bg-muted',
+              current ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {label}
+            {typeof badge === 'number' && badge > 0 && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{badge}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 /** Badge counts for the whole sidebar, from one endpoint on one timer.
  *
@@ -523,7 +574,8 @@ export default function App() {
           {NAV_GROUPS.map((group, groupIndex) => (
             <SidebarGroup key={group.label || groupIndex}>
               {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
-              {group.items.map(({ to, label, icon: Icon, count }) => {
+              {group.items.map((item) => {
+                const { to, label, icon: Icon, count } = item;
                 // Zero is the resting state of most of these, and a row of
                 // noughts reads as clutter rather than as information.
                 const badge = count ? counts[count] : undefined;
@@ -532,7 +584,7 @@ export default function App() {
                   <SidebarItem
                     key={to}
                     render={<Link to={to} />}
-                    current={pathname === to || pathname.startsWith(to + '/')}
+                    current={holds(item, pathname)}
                     tooltip={`${group.label ? `${group.label}: ` : ''}${label}${shown ? ` (${badge})` : ''}`}
                   >
                     <Icon strokeWidth={1.65} aria-hidden='true' />
@@ -564,8 +616,11 @@ export default function App() {
           <BrandMark />
         </header>
         <div className='min-h-0 w-full flex-1 px-(--page-gutter) py-6 [--page-gutter:1rem] md:[--page-gutter:1.5rem]'>
-          <div className='h-full w-full'>
-            <KeptPages />
+          <div className='flex h-full w-full flex-col'>
+            <SectionTabs pathname={pathname} counts={counts} />
+            <div className='min-h-0 w-full flex-1'>
+              <KeptPages />
+            </div>
           </div>
         </div>
       </SidebarInset>

@@ -40,11 +40,17 @@ zon `Badge`, toasts come from `@/lib/toast` (`inBackground`: a dialog's work aft
 turning into the outcome). Run the dev server against live data with
 `BANKAI_API=http://seireitei:7003 npm run dev`.
 
+**No page headings, and tabs for related pages** (Dec 2026, the user's choice: the page is theirs alone). A page starts
+with its controls; no `h1`, no line saying what the page is. Pages that belong together share one sidebar entry
+(`tabs` in `App.tsx`'s nav lists: Settings, Upkeep, a Review and its Blacklist) and keep their addresses; `SectionTabs`
+draws the tabs over them. In the review tables (MasReview, AnimeGerman) the action column is sticky at the right edge,
+Peers and Indexer come at 1800 px, and on a phone the row's facts go under its title (`ReleaseLine`).
+
 **One library, three times** (Nov 2026): what the anime, Movies & Shows and manga libraries share lives in
 `components/library/library-page.tsx` -- `useLibraryView(scope)` (grid / table / split, kept in the browser as
 `bankai.<scope>.library.view`; split only from 64rem, `useWide`), `useLibraryAddress(scope, params, {split})` (the
 open title in the address, open/close/Back and the split view's remembered title -- `useRememberedOpen` -- for
-one or several parameters: Movies & Shows' `movie` and `show`), `LibraryHeader` (title, search, the page's own
+one or several parameters: Movies & Shows' `movie` and `show`), `LibraryHeader` (search, the page's own
 buttons, `ViewSwitch`, Rescan), `LibraryBody` (spinner, empty state, `PosterGrid` of `PosterCard`s, the table,
 or the table beside the open title in `LibrarySplit`), `TitlePage` ("← Library" over a title opened outside the
 split view), `LibraryFooter` / `FooterStat`, `formatSize`. Each page brings its rows, columns, card contents and

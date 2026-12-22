@@ -33,7 +33,7 @@ import {
 import { formatBytes } from '@/lib/utils';
 
 export function formatQueueTime(value: number | null | undefined) {
-  return value ? new Date(value * 1000).toLocaleString() : '—';
+  return value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 }
 
 export function titleCase(value: string) {
@@ -113,8 +113,9 @@ export function QueueProgress({ percent, label, speed, secondsLeft, tone = 'prim
   );
 }
 
-export function QueueHeader({ subtitle, showCompleted, onShowCompleted, completedLabel, loading, onRefresh, children }: {
-  subtitle: string;
+export function QueueHeader({ filters, showCompleted, onShowCompleted, completedLabel, loading, onRefresh, children }: {
+  /** The search and status chips, on the same row. */
+  filters: ReactNode;
   showCompleted: boolean;
   onShowCompleted: (on: boolean) => void;
   /** What the switch hides, for screen readers: "Anime downloads". */
@@ -125,10 +126,7 @@ export function QueueHeader({ subtitle, showCompleted, onShowCompleted, complete
 }) {
   return (
     <div className='flex flex-wrap items-center justify-between gap-3'>
-      <div className='flex min-w-0 items-baseline gap-3'>
-        <h1 className='font-heading text-3xl font-light'>Queue</h1>
-        <p className='truncate text-sm text-muted-foreground'>{subtitle}</p>
-      </div>
+      {filters}
       <div className='flex items-center gap-3'>
         {children}
         <label className='flex items-center gap-2 whitespace-nowrap text-sm text-foreground'>
@@ -176,7 +174,7 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   return (
-    <div className='flex flex-wrap items-center gap-3'>
+    <div className='flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full'>
       <InputGroup className='min-w-64 flex-1 sm:max-w-sm'>
         <InputGroupAddon>
           <Search aria-hidden='true' />

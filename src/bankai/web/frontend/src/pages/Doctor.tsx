@@ -41,7 +41,6 @@ export default function Doctor() {
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex flex-wrap items-center gap-2'>
-        <h1 className='font-heading text-xl font-light'>Library doctor</h1>
         {data && <span className='text-xs text-muted-foreground'>{data.titles.length ? `${data.titles.length} titles need a look` : 'Nothing wrong found'}</span>}
         <Button size='icon-sm' variant='ghost' className='ml-auto' aria-label='Look again' disabled={busy} onClick={() => void load()}>
           <RefreshCw className={busy ? 'animate-spin' : ''} />

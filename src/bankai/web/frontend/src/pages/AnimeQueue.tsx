@@ -203,14 +203,13 @@ export default function AnimeQueue() {
   return (
     <div className='flex flex-col gap-6'>
       <QueueHeader
-        subtitle='Erai-raws and hand-picked anime downloads'
+        filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Anime downloads' />}
         showCompleted={showCompleted}
         onShowCompleted={setShowCompleted}
         completedLabel='Anime downloads'
         loading={loading}
         onRefresh={() => void load()}
       />
-      <QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Anime downloads' />
 
       <QueueBody
         loading={loading}
