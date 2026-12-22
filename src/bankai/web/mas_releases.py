@@ -472,6 +472,8 @@ async def discover() -> dict[str, int]:
 
 def review() -> dict[str, Any]:
     """What waits: a card per title (TMDB's), the releases of it under it; and the unmatched releases."""
+    from bankai.torrent import swarm
+
     data = load()
     try:
         index = _library()
@@ -494,6 +496,7 @@ def review() -> dict[str, Any]:
             "id", "title", "indexer", "size_bytes", "seeders", "leechers", "published", "resolution", "info_url",
             "status", "found_at",
         )}
+        swarm.dress(release, row)
         release["season"] = (row.get("guess") or {}).get("season")
         release["guess"] = row.get("guess")
         # As the pass found it: a show's season, how many of its episodes the library has in German.
@@ -516,13 +519,15 @@ def review() -> dict[str, Any]:
 
 
 def review_count() -> int:
+    from bankai.torrent import swarm
+
     data = load()
     removed = set(data["discarded_names"])
     return sum(
         1
         for row in data["releases"].values()
         if row.get("status") == "review" and sharp(row["title"]) and plain_name(row["title"]) not in removed
-        and not _for_anime(row, data["matches"].get(row.get("key") or ""))
+        and not _for_anime(row, data["matches"].get(row.get("key") or "")) and not swarm.dead(row)
     )
 
 

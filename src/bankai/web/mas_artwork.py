@@ -291,7 +291,7 @@ def automatic(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tunin
     Poster, thumb and season posters: a clean picture with the title (artwork_pick). Logo: the best
     voted in the wanted language. Backdrop: the best voted textless one, the title being in the way.
     """
-    tuning = tuning or artwork_pick.TUNING
+    tuning = tuning or artwork_pick.in_use()
     kept = kept if kept is not None else tmdb.images(*ref(kind, tmdb_id))
     titles = kept.get("titles") or {}
     wanted = artwork_pick.languages(language, titles, tuning=tuning)

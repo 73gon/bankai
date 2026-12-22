@@ -456,6 +456,19 @@ export interface HealthResponse {
   tmdb_configured: boolean;
 }
 
+/** alive: a seed answered lately; dead: none did in several checks; unsure: none yet; unchecked: not asked. */
+export interface SwarmVerdict {
+  state: 'alive' | 'dead' | 'unsure' | 'unchecked';
+  /** Seeds that answered at the last check, and how many the trackers count now. */
+  seeds?: number;
+  listed?: number;
+  /** The share of the torrent the peers met hold between them. */
+  whole?: number;
+  checks?: number;
+  checked_at?: number;
+  alive_at?: number | null;
+}
+
 /** One German release the Movies & Shows pass found. */
 export interface MasReviewRelease {
   id: string;
@@ -470,6 +483,8 @@ export interface MasReviewRelease {
   status: 'review' | 'queued';
   found_at: number;
   season: number | null;
+  /** Whether its seeds are really there, as its swarm answered bankai (torrent/swarm.py). */
+  swarm?: SwarmVerdict;
   /** As the pass found it: a show's German episodes the library has (of that season). */
   held: { german?: boolean; german_episodes?: number };
   /** The title, year and season its name gives. */
@@ -511,6 +526,8 @@ export interface AnimeGermanRelease {
   info_url: string | null;
   status: 'review' | 'queued';
   found_at: number;
+  /** Whether its seeds are really there, as its swarm answered bankai (torrent/swarm.py). */
+  swarm?: SwarmVerdict;
   /** How German audio was told: the source lists it, the name says it, or the description does. */
   german_by: 'listed' | 'name' | 'description' | 'unsure' | null;
   episode: number | null;
@@ -2416,6 +2433,8 @@ export interface ArtworkTuning {
   tone_look: number;
   textless_thumb: boolean;
   title_language: 'auto' | 'de' | 'en' | null;
+  /** Logos at least this many times as wide as tall go first; 0: any shape. */
+  wide: number;
 }
 
 export interface ArtworkLabWord {
@@ -2458,11 +2477,14 @@ export interface ArtworkLabSlot {
   steps: string[];
   candidates: ArtworkLabCandidate[];
   files: Array<{ path: string; language: string; url: string | null }>;
+  /** The picture chosen by hand, which goes before the automatic one. */
+  by_hand: string | null;
 }
 
 export interface ArtworkLabReport {
   kind: 'movie' | 'show';
   tmdb_id: number;
+  key: string | null;
   name: string;
   year: number | null;
   titles: Record<string, string>;
@@ -2476,14 +2498,21 @@ export interface ArtworkLabReport {
   slots: ArtworkLabSlot[];
 }
 
-export interface ArtworkLabTitle {
+export type ArtworkBoardSlot = 'poster' | 'landscape' | 'logo' | 'fanart';
+/** Why a slot deserves a look: text beside the title, another script, not read yet, no such picture, a dark or a tall logo. */
+export type ArtworkFlag = 'ad' | 'script' | 'unread' | 'none' | 'dark' | 'tall';
+
+export interface ArtworkBoardTitle {
   kind: 'movie' | 'show';
   tmdb_id: number;
+  key: string;
   name: string;
   year: number | null;
   languages: string[];
-  language?: string;
-  cases?: Array<{ case: string; why: string }>;
+  art: Record<ArtworkBoardSlot, { url: string | null; preview: string | null; by_hand: boolean }>;
+  flags: Partial<Record<ArtworkBoardSlot, ArtworkFlag[]>>;
+  /** What the rules asked about would show instead. */
+  after?: Partial<Record<ArtworkBoardSlot, { url: string | null; preview: string | null }>>;
 }
 
 export const api = {
@@ -2856,8 +2885,12 @@ export const api = {
     }),
   /** AniList entries by title; also takes an anilist.co link or a numeric id. */
   libraryDoctor: () => request<DoctorReport>('/api/library/doctor'),
-  artworkLabTitles: () => request<{ titles: ArtworkLabTitle[] }>('/api/artwork-lab/titles'),
-  artworkLabExamples: () => request<{ examples: ArtworkLabTitle[] }>('/api/artwork-lab/examples'),
+  /** Every library title's artwork, what of it deserves a look, and what these rules would change. */
+  artworkBoard: (params: Record<string, string>) =>
+    request<{ titles: ArtworkBoardTitle[]; rules: ArtworkTuning; standard: ArtworkTuning }>('/api/artwork-lab/board?' + new URLSearchParams(params).toString()),
+  /** Keep these rules and write the pictures of the titles they change. */
+  saveArtworkRules: (rules: Record<string, string>) =>
+    request<{ titles: number; written: number }>('/api/artwork-lab/rules', { method: 'POST', body: JSON.stringify({ rules }) }),
   /** How a title's artwork is decided with these numbers (the rest as in use); reads nothing new. */
   artworkLab: (kind: string, tmdbId: number, params: Record<string, string>) =>
     request<ArtworkLabReport>(`/api/artwork-lab/${kind}/${tmdbId}?` + new URLSearchParams(params).toString()),
@@ -3214,6 +3247,9 @@ export const api = {
   animeGermanLink: (ids: string[], anilistId: number) =>
     request<{ linked: number }>('/api/anime/german/link', { method: 'POST', body: JSON.stringify({ ids, anilist_id: anilistId }) }),
   masReview: () => request<MasReview>('/api/mas/review'),
+  /** Ask the swarms of these review releases now: up to a few minutes. */
+  swarmCheck: (review: 'mas' | 'anime', ids: string[]) =>
+    request<{ checked: number; alive: number; silent: number }>('/api/swarm/check', { method: 'POST', body: JSON.stringify({ review, ids }) }),
   masReviewRefresh: () => request<{ found: number; added: number; matched: number }>('/api/mas/review/refresh', { method: 'POST' }),
   masReviewDownload: (id: string) => request<{ id?: string; status?: string }>(`/api/mas/review/${encodeURIComponent(id)}/download`, { method: 'POST' }),
   masReviewDiscard: (ids: string[]) =>

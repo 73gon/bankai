@@ -88,7 +88,7 @@ const SYSTEM_NAV: NavItem[] = [
     to: '/doctor', label: 'Upkeep', icon: Stethoscope,
     tabs: [
       { to: '/doctor', label: 'Doctor' }, { to: '/tracks', label: 'Tracks' }, { to: '/encode', label: 'Encode' },
-      { to: '/genres', label: 'Genres' }, { to: '/artwork-lab', label: 'Artwork lab' },
+      { to: '/genres', label: 'Genres' }, { to: '/artwork-lab', label: 'Artwork' },
     ],
   },
   {

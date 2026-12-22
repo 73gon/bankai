@@ -1,5 +1,5 @@
-"""Routes: the artwork lab (web/artwork_lab.py) -- how a title's automatic artwork is decided, and what other
-numbers would decide. Reads only: nothing in the library changes from here."""
+"""Routes: the artwork lab (web/artwork_lab.py) -- how a title's automatic artwork is decided, what other
+rules would decide, and keeping those rules."""
 
 
 import asyncio
@@ -15,20 +15,30 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
     async def _cards() -> dict:
         return (await snaps["mas_library"].get()).value or {}
 
-    @app.get("/api/artwork-lab/titles")
-    async def artwork_lab_titles() -> dict:
-        from bankai.web import artwork_lab
+    @app.get("/api/artwork-lab/board")
+    async def artwork_lab_board(request: Request) -> dict:
+        """The whole library's artwork as in use, what of it deserves a look, and what the rules in the query change."""
+        from bankai.web import artwork_lab, mas_artwork
 
         cards = await _cards()
-        return {"titles": await asyncio.to_thread(artwork_lab.titles, cards)}
+        await mas_artwork.root_languages()
+        tuning = artwork_lab.tuning_from(dict(request.query_params))
+        return await asyncio.to_thread(artwork_lab.board, cards, tuning)
 
-    @app.get("/api/artwork-lab/examples")
-    async def artwork_lab_examples() -> dict:
-        """Library titles that put the choice to the test, a few per kind of case."""
-        from bankai.web import artwork_lab
+    @app.post("/api/artwork-lab/rules")
+    async def artwork_lab_rules(req: dict) -> dict:
+        """Keep these rules (``rules``) for the automatic choice, and write the pictures of the titles they change."""
+        from bankai.web import artwork_lab, artwork_pick, mas_artwork
 
         cards = await _cards()
-        return {"examples": await asyncio.to_thread(artwork_lab.examples, cards)}
+        tuning = artwork_lab.tuning_from({key: value for key, value in (req.get("rules") or {}).items() if value is not None})
+        await mas_artwork.root_languages()
+        before = await asyncio.to_thread(artwork_lab.board, cards, tuning)
+        keys = {row["key"] for row in before["titles"] if row.get("after")}
+        await asyncio.to_thread(artwork_pick.save_rules, tuning)
+        summary = await mas_artwork.run_in_thread(cards, only=keys) if keys else {"written": 0}
+        snaps["mas_library"].invalidate()
+        return {"titles": len(keys), "written": summary["written"]}
 
     @app.get("/api/artwork-lab/{kind}/{tmdb_id}")
     async def artwork_lab_explain(kind: str, tmdb_id: int, request: Request) -> dict:

@@ -594,6 +594,8 @@ _MAS_SUBS_SECONDS = 3600.0
 _FINGERPRINTS_SECONDS = 5 * 60.0
 # Files waiting for review with their audio not read once yet (web.review_audio): queued.
 _REVIEW_AUDIO_SECONDS = 10 * 60.0
+# The reviews' releases, their swarms asked (torrent.swarm): the due ones each turn.
+_SWARM_CHECK_SECONDS = 10 * 60.0
 _PASS_LABELS: dict[str, tuple[str, float]] = {
     "release_reconcile": ("Publish finished downloads", _RELEASE_RECONCILE_SECONDS),
     "library_walk": ("Check the libraries for changes", _LIBRARY_WALK_SECONDS),
@@ -616,6 +618,7 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "mas_follow": ("Download followed shows", _MAS_FOLLOW_SECONDS),
     "mas_review": ("Look for German-dubbed films and shows", _MAS_REVIEW_SECONDS),
     "anime_german": ("Look for German-dubbed anime", _ANIME_GERMAN_SECONDS),
+    "swarm_check": ("Ask whether waiting releases are really seeded", _SWARM_CHECK_SECONDS),
     "private_seeding": ("Remove private torrents once seeded", _PRIVATE_SEEDING_SECONDS),
     "review_audio": ("Read large files' audio for review", _REVIEW_AUDIO_SECONDS),
     "uploaders": ("Read followed uploaders' releases for German audio", _UPLOADERS_SECONDS),
@@ -888,6 +891,13 @@ def _pass_summary(name: str, result: object) -> str | None:
         )
     if name == "review_audio":
         return f"{_plural(number('queued'), 'file')} queued" if number("queued") else "Every large file waiting for review is read"
+    if name == "swarm_check":
+        if result.get("skipped"):
+            return str(result["skipped"])
+        return (
+            f"{_plural(number('checked'), 'swarm')} asked, {number('alive')} with a seed that answered; "
+            f"{number('dead')} dead in all, {number('remaining')} to go"
+        )
     if name == "private_seeding":
         removed = f"{_plural(number('removed'), 'torrent')} done seeding removed, " if number("removed") else ""
         return f"{removed}{_plural(number('held'), 'private torrent')} still seeding"
@@ -932,6 +942,10 @@ def _pass_progress(name: str) -> dict | None:
         from bankai.web import anime_german
 
         return dict(anime_german.progress) or None
+    if name == "swarm_check":
+        from bankai.torrent import swarm
+
+        return dict(swarm.progress) or None
     if name == "mas_follow":
         from bankai.web import mas_follow
 
@@ -1258,6 +1272,12 @@ async def _mas_subs() -> None:
         _pass_result("mas_subs", await mas_subs.run())
 
 
+async def _swarm_check() -> None:
+    from bankai.torrent import swarm
+
+    _pass_result("swarm_check", await swarm.run())
+
+
 async def _private_seeding() -> None:
     from bankai.torrent import seeding
 
@@ -1379,6 +1399,9 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     _pass_due("fingerprints", next_fingerprints)
     next_review_audio = time.monotonic() + 90.0
     _pass_due("review_audio", next_review_audio)
+    next_swarm_check = time.monotonic() + 150.0
+    swarm_check_task: asyncio.Future | None = None
+    _pass_due("swarm_check", next_swarm_check)
     next_private_seeding = time.monotonic() + 120.0
     private_seeding_task: asyncio.Future | None = None
     _pass_due("private_seeding", next_private_seeding)
@@ -1507,6 +1530,14 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                 _pass_result("review_audio", {"queued": await asyncio.to_thread(review_audio.prepare_waiting)})
             except Exception as exc:
                 log.warning("review audio pass failed: %r", exc)
+        # Off to the side: a few minutes of asking swarms, through the VPN.
+        if _due("swarm_check", next_swarm_check) and (swarm_check_task is None or swarm_check_task.done()):
+            next_swarm_check = time.monotonic() + interval("swarm_check")
+            _pass_due("swarm_check", next_swarm_check)
+            if swarm_check_task is not None and swarm_check_task.exception() is not None:
+                log.warning("swarm check failed: %r", swarm_check_task.exception())
+            swarm_check_task = asyncio.ensure_future(_swarm_check())
+            _pass_task("swarm_check", swarm_check_task)
         # Private torrents held to seed: removed once the tracker's rule is met.
         if _due("private_seeding", next_private_seeding) and (private_seeding_task is None or private_seeding_task.done()):
             next_private_seeding = time.monotonic() + interval("private_seeding")

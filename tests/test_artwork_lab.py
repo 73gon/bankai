@@ -59,3 +59,37 @@ def test_tuning_from_query_parameters() -> None:
     tuning = artwork_lab.tuning_from({"slack": "7", "dark": "0.5", "textless_thumb": "false", "title_language": "de", "look": ""})
     assert (tuning.slack, tuning.dark, tuning.textless_thumb, tuning.title_language) == (7, 0.5, False, "de")
     assert tuning.look == artwork_pick.TUNING.look
+
+
+CARDS = {"movies": [{"tmdb_id": 1, "title": "Bright", "key": "Bright (2017)", "files": [{"root": "/x/movies_en"}]}]}
+
+
+def test_the_board_flags_what_deserves_a_look_and_shows_what_other_rules_change(monkeypatch) -> None:
+    _setup(monkeypatch, {"/ad.jpg": ["WILL", "SMITH", "BRIGHT"], "/clean.jpg": ["WILL", "SMITH"]})
+    row = artwork_lab.board(CARDS)["titles"][0]
+    assert row["flags"] == {"poster": ["ad"], "landscape": ["none"]} and "after" not in row
+    row = artwork_lab.board(CARDS, artwork_pick.Tuning(dark=0.05))["titles"][0]
+    assert list(row["after"]) == ["logo"] and row["after"]["logo"]["url"].endswith("/dark.png")
+    # By hand: neither flagged nor changed.
+    monkeypatch.setattr(mas_artwork, "load", lambda: {"movie:1": {"poster": "http://x/p.jpg", "logo": "http://x/l.png"}})
+    row = artwork_lab.board(CARDS, artwork_pick.Tuning(dark=0.05))["titles"][0]
+    assert row["art"]["poster"]["by_hand"] and list(row["flags"]) == ["landscape"] and "after" not in row
+
+
+def test_saved_rules_are_what_the_library_goes_by() -> None:
+    assert artwork_pick.in_use() == artwork_pick.TUNING
+    artwork_pick.save_rules(artwork_pick.Tuning(wide=1.6, slack=5))
+    assert (artwork_pick.in_use().wide, artwork_pick.in_use().slack, artwork_pick.in_use().look) == (1.6, 5, artwork_pick.TUNING.look)
+    artwork_pick.save_rules(artwork_pick.TUNING)
+    assert artwork_pick.in_use() == artwork_pick.TUNING
+
+
+def test_a_wide_logo_goes_before_a_taller_one_of_its_language(monkeypatch) -> None:
+    monkeypatch.setattr(artwork_pick, "_tones", lambda: {"/tall.png": 0.9, "/wide.png": 0.9, "/dark.png": 0.1, "/de.png": 0.9})
+    tall, wide = {"path": "/tall.png", "w": 500, "h": 500}, {"path": "/wide.png", "w": 900, "h": 300}
+    dark, other = {"path": "/dark.png", "w": 900, "h": 200}, {"path": "/de.png", "w": 900, "h": 200}
+    rules = artwork_pick.Tuning(wide=1.6)
+    assert artwork_pick.light_first([[tall, dark, wide]], tuning=artwork_pick.Tuning()) is tall
+    assert artwork_pick.light_first([[tall, dark, wide]], tuning=rules) is wide
+    # The language goes before the shape.
+    assert artwork_pick.light_first([[tall, dark], [other]], tuning=rules) is tall

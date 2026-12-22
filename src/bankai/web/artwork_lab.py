@@ -1,4 +1,4 @@
-"""The artwork lab: how the automatic artwork of a film or show is decided, picture by picture, and what other
+"""The Artwork page: how the automatic artwork of a film or show is decided, picture by picture, and what other
 numbers (``artwork_pick.Tuning``) would decide -- for tuning the choice on examples, without writing anything.
 
 ``explain`` lays out every slot (poster, thumb, logo, backdrop, season posters): each TMDB candidate with its
@@ -30,7 +30,7 @@ SLOTS = {"poster": "Poster", "landscape": "Thumb", "logo": "Logo", "fanart": "Ba
 
 def tuning_from(params: dict[str, Any]) -> artwork_pick.Tuning:
     """A Tuning from query parameters; what is not given stays as in use."""
-    base = asdict(artwork_pick.TUNING)
+    base = asdict(artwork_pick.in_use())
     for field in fields(artwork_pick.Tuning):
         raw = params.get(field.name)
         if raw in (None, ""):
@@ -136,8 +136,8 @@ def _logo_slot(logos: list[dict], wanted: list[str], tuning: artwork_pick.Tuning
                 steps.append(f"{label} #{position + 1}: brightness not measured -> taken for now")
                 decided = True
             elif tone >= tuning.dark:
-                steps.append(f"{label} #{position + 1}: brightness {tone:.2f} >= {tuning.dark} -> taken")
-                decided = True
+                steps.append(f"{label} #{position + 1}: brightness {tone:.2f} >= {tuning.dark} -> light enough")
+                decided = not tuning.wide or artwork_pick.ratio(item) >= tuning.wide
             else:
                 steps.append(f"{label} #{position + 1}: brightness {tone:.2f} < {tuning.dark}, dark -> passed over")
     svg = [item for item in logos if not str(item.get("path") or "").casefold().endswith(".png")]
@@ -171,8 +171,9 @@ def explain(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tuning,
     titles = kept.get("titles") or {}
     wanted = artwork_pick.languages(language, titles, tuning=tuning)
     tried = mas_artwork.automatic(kind, tmdb_id, language, tuning, kept)
-    current = mas_artwork.automatic(kind, tmdb_id, language, artwork_pick.TUNING, kept)
+    current = mas_artwork.automatic(kind, tmdb_id, language, artwork_pick.in_use(), kept)
     disk = _on_disk(kind, card)
+    mine = mas_artwork.chosen(kind, tmdb_id)
     slots = []
     for slot, label in SLOTS.items():
         if slot in ("poster", "landscape"):
@@ -186,14 +187,15 @@ def explain(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tuning,
             candidates = [{**_candidate(item, titles, tuning, "w300"), "group": "textless", "position": n + 1, "looked": n == 0}
                           for n, item in enumerate(textless)]
             steps = ["the best voted textless backdrop (the title would sit under Jellyfin's own)" if textless else "no textless backdrop"]
-        slots.append(_slot(slot, label, candidates, steps, tried, current, disk))
+        slots.append(_slot(slot, label, candidates, steps, tried, current, disk, mine))
     for number, posters in sorted((kept.get("seasons") or {}).items(), key=lambda pair: int(pair[0])):
         slot = f"season:{number}"
         candidates, steps = _texted_slot(posters or [], wanted, titles, tuning, "w342", False)
-        slots.append(_slot(slot, f"Season {number}", candidates, steps, tried, current, disk))
+        slots.append(_slot(slot, f"Season {number}", candidates, steps, tried, current, disk, mine))
     return {
         "kind": kind,
         "tmdb_id": tmdb_id,
+        "key": (card or {}).get("key"),
         "name": (card or {}).get("title") or titles.get("en") or str(tmdb_id),
         "year": (card or {}).get("year"),
         "titles": titles,
@@ -201,7 +203,7 @@ def explain(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tuning,
         "wanted": wanted,
         "titles_differ": artwork_pick.titles_differ(titles),
         "tuning": asdict(tuning),
-        "defaults": asdict(artwork_pick.TUNING),
+        "defaults": asdict(artwork_pick.in_use()),
         "reader": artwork_pick.available(),
         "fetched": bool(kept),
         "slots": slots,
@@ -209,7 +211,7 @@ def explain(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tuning,
 
 
 def _slot(slot: str, label: str, candidates: list[dict], steps: list[str], tried: dict, current: dict,
-          disk: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+          disk: dict[str, list[dict[str, Any]]], mine: dict[str, str]) -> dict[str, Any]:
     url, verdict = tried.get(slot, (None, "none"))
     now_url, now_verdict = current.get(slot, (None, "none"))
     for row in candidates:
@@ -218,6 +220,7 @@ def _slot(slot: str, label: str, candidates: list[dict], steps: list[str], tried
     return {
         "slot": slot, "label": label, "url": url, "verdict": verdict, "url_now": now_url, "verdict_now": now_verdict,
         "changed": url != now_url or verdict != now_verdict, "steps": steps, "candidates": candidates, "files": disk.get(slot, []),
+        "by_hand": mine.get(slot),
     }
 
 
@@ -241,43 +244,66 @@ def titles(cards: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda row: str(row["name"]).casefold())
 
 
-def examples(cards: dict[str, Any]) -> list[dict[str, Any]]:
-    """Library titles that put the choice to the test, a few per kind of case, each with why."""
-    picks: dict[str, list[dict[str, Any]]] = {}
-    stats = []
+def _shape(kept: dict[str, Any]) -> dict[str, dict]:
+    """A title's logos by their address, for their size and brightness."""
+    return {tmdb.url(item["path"]): item for item in kept.get("logos") or []}
+
+
+# A logo less wide than this many times its height is called tall on the page.
+TALL = 1.6
+
+
+def _sizes(slot: str, url: str | None) -> str | None:
+    """A picture of the page's grid at a size it shows (TMDB's smaller copies), others as they are."""
+    if not url:
+        return None
+    return url.replace("/t/p/original/", "/t/p/w342/" if slot == "poster" else "/t/p/w500/")
+
+
+def board(cards: dict[str, Any], tuning: artwork_pick.Tuning | None = None) -> dict[str, Any]:
+    """Every library title's poster, thumb, logo and backdrop as in use (by hand, else the automatic choice),
+    what about them deserves a look (``flags``: slot -> why), and -- with ``tuning`` -- the ones other rules
+    would change (``after``). A slot chosen by hand is never flagged and never changes."""
+    rows = []
+    by_hand = mas_artwork.load()
+    rules = artwork_pick.in_use()
     for row in titles(cards):
-        kept = tmdb.images(*mas_artwork.ref(row["kind"], row["tmdb_id"]))
-        if not kept:
-            continue
-        language = row["languages"][0]
-        titles_ = kept.get("titles") or {}
-        wanted = artwork_pick.languages(language, titles_)
-        choice = mas_artwork.automatic(row["kind"], row["tmdb_id"], language, kept=kept)
-        posters, backdrops, logos = (kept.get(key) or [] for key in ("posters", "backdrops", "logos"))
-        texted_backdrops = [item for item in backdrops if item.get("lang")]
-        groups, _rest = mas_artwork._logo_groups(logos, wanted)
-        tones = [artwork_pick.tone(item) for group in groups for item in group]
-        foreign = any(artwork_pick.foreign(item) for item in [*posters, *texted_backdrops])
-        stats.append({**row, "language": language, "count": len(posters) + len(backdrops), "choice": choice,
-                      "texted_backdrops": len(texted_backdrops), "logos": len(logos), "foreign": foreign,
-                      "dark_logos": bool(tones) and all(tone is not None and tone < artwork_pick.TUNING.dark for tone in tones),
-                      "differ": artwork_pick.titles_differ(titles_) and language == "de"})
-
-    def add(case: str, why: str, rows: list[dict[str, Any]], limit: int = 2) -> None:
-        for row in rows[:limit]:
-            picks.setdefault(f"{row['kind']}:{row['tmdb_id']}", {**{k: row[k] for k in ("kind", "tmdb_id", "name", "year", "languages", "language")},
-                                                               "cases": []})["cases"].append({"case": case, "why": why})
-
-    add("many", "the most pictures to choose from", sorted(stats, key=lambda row: -row["count"]))
-    add("few", "barely any pictures", sorted((row for row in stats if row["count"]), key=lambda row: row["count"]))
-    add("ads", "only advertisements carry the title (poster)", [row for row in stats if row["choice"]["poster"][1] == "ad"])
-    add("no-text-thumb", "no backdrop with the title", [row for row in stats if row["choice"]["landscape"][1] == "none"])
-    add("unread", "pictures not read yet", [row for row in stats if "unread" in (row["choice"]["poster"][1], row["choice"]["landscape"][1])])
-    add("foreign", "text in another script among the pictures", [row for row in stats if row["foreign"]])
-    add("dark-logos", "only dark logos in the wanted languages", [row for row in stats if row["dark_logos"]])
-    add("no-logo", "no logo on TMDB", [row for row in stats if not row["logos"]])
-    add("german-title", "German title differs: German artwork wanted", [row for row in stats if row["differ"]])
-    return list(picks.values())
+        kind, tmdb_id, language = row["kind"], row["tmdb_id"], row["languages"][0]
+        kept = tmdb.images(*mas_artwork.ref(kind, tmdb_id))
+        mine = by_hand.get(mas_artwork._key(kind, tmdb_id)) or {}
+        auto = mas_artwork.automatic(kind, tmdb_id, language, rules, kept)
+        logos = _shape(kept)
+        flags: dict[str, list[str]] = {}
+        art: dict[str, Any] = {}
+        for slot in SLOTS:
+            url, seen = auto.get(slot, (None, "none"))
+            if mine.get(slot):
+                art[slot] = {"url": mine[slot], "preview": _sizes(slot, mine[slot]), "by_hand": True}
+                continue
+            art[slot] = {"url": url, "preview": _sizes(slot, url), "by_hand": False}
+            why = []
+            if seen == "none":
+                why.append("none")
+            elif seen in ("ad", "unread"):
+                path = next((item for item in kept.get(mas_artwork.AUTOMATIC[slot]) or [] if tmdb.url(item["path"]) == url), None)
+                why.append("script" if artwork_pick.foreign(path) else seen)
+            if slot == "logo" and url and (logo := logos.get(url)):
+                value = artwork_pick.tone(logo)
+                if value is not None and value < rules.dark:
+                    why.append("dark")
+                if 0 < artwork_pick.ratio(logo) < TALL:
+                    why.append("tall")
+            if why:
+                flags[slot] = why
+        out = {**row, "art": art, "flags": flags}
+        if tuning is not None and tuning != rules:
+            tried = mas_artwork.automatic(kind, tmdb_id, language, tuning, kept)
+            after = {slot: {"url": tried[slot][0], "preview": _sizes(slot, tried[slot][0])}
+                     for slot in SLOTS if not mine.get(slot) and tried[slot][0] != auto[slot][0]}
+            if after:
+                out["after"] = after
+        rows.append(out)
+    return {"titles": rows, "rules": asdict(rules), "standard": asdict(artwork_pick.TUNING)}
 
 
 # -- reading every candidate --------------------------------------------------------------------------------
@@ -318,4 +344,4 @@ async def read_all(kind: str, tmdb_id: int, *, limit: int = 80) -> dict[str, int
     return {"texts": texts, "tones": tones}
 
 
-__all__ = ["examples", "explain", "read_all", "titles", "tuning_from"]
+__all__ = ["board", "explain", "read_all", "titles", "tuning_from"]

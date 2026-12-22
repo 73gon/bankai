@@ -1,12 +1,13 @@
 import { usePolled } from '@/lib/polling';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { Download, Film, Link2, RefreshCw, Search, ShieldCheck, Tv, UserPlus, Users, X } from 'lucide-react';
+import { Download, Film, Link2, RefreshCw, Search, ShieldCheck, Tv, UserPlus, Users, X, Radar } from 'lucide-react';
 import { api, type DiscoverItem, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
 import { ReleaseLine } from '@/components/release-line';
+import { SwarmSeeds, seedFact } from '@/components/swarm-seeds';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
@@ -130,6 +131,8 @@ export default function MasReview() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
+  // Releases whose swarm has no seed left (torrent/swarm.py): out of the list unless asked for.
+  const [showDead, setShowDead] = useState(false);
   // Releases being linked by hand, and of which kind.
   const [linking, setLinking] = useState<{ ids: string[]; kind: 'movie' | 'show'; query: string } | null>(null);
   // Hidden at once on Download or Remove, before the server has answered.
@@ -210,6 +213,7 @@ export default function MasReview() {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const shown = all.filter((row) =>
       !gone.has(row.id)
+      && (showDead || row.status === 'queued' || row.swarm?.state !== 'dead')
       && (kind === 'all' || row.kind === kind)
       && words.every((word) => `${row.name} ${row.match?.german_title ?? ''} ${row.title}`.toLocaleLowerCase().includes(word)));
     const pick = SORTERS[sort.key];
@@ -219,7 +223,16 @@ export default function MasReview() {
       const b = pick(right);
       return (typeof a === 'string' || typeof b === 'string' ? String(a).localeCompare(String(b)) : a === b ? 0 : a < b ? -1 : 1) * factor;
     });
-  }, [review, kind, gone, query, sort]);
+  }, [review, kind, gone, query, sort, showDead]);
+  const deadCount = useMemo(() => [...(review?.titles ?? []).flatMap((title) => title.releases), ...(review?.unmatched ?? [])]
+    .filter((release) => release.status !== 'queued' && release.swarm?.state === 'dead' && !gone.has(release.id)).length, [review, gone]);
+
+  function checkSeeds(ids: string[]) {
+    void inBackground(api.swarmCheck('mas', ids), {
+      loading: `Asking the swarm${ids.length === 1 ? '' : 's'} of ${ids.length} release${ids.length === 1 ? '' : 's'}…`,
+      success: (result) => `${result.alive} of ${result.checked} have a seed that answered`,
+    }).then(() => load(), () => undefined);
+  }
   // Hundreds of rows rendered at once took half a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
   const picks = useRowPicks(useMemo(() => rows.map((row) => row.id), [rows]), [kind, query]);
@@ -244,6 +257,12 @@ export default function MasReview() {
           <InputGroupInput placeholder='Filter' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter releases' />
         </InputGroup>
         <div className='ml-auto flex items-center gap-2'>
+          {deadCount > 0 && (
+          <Button variant={showDead ? 'secondary' : 'ghost'} aria-pressed={showDead} onClick={() => setShowDead((on) => !on)}
+            title='Releases no seed answered for in several checks. They come back by themselves when a seed does.'>
+            {showDead ? 'Hide dead' : 'Show dead'} <span className='font-mono text-xs tabular-nums text-muted-foreground'>{deadCount}</span>
+          </Button>
+        )}
           <UploadersButton />
           <Button variant='secondary' onClick={() => void lookNow()} disabled={looking}>
             <RefreshCw data-icon='inline-start' className={looking ? 'animate-spin' : ''} /> {looking ? 'Looking…' : 'Look now'}
@@ -310,6 +329,9 @@ export default function MasReview() {
             setLinking({ ids: pickedRows.map((row) => row.id), kind: first.kind, query: first.match ? first.name : first.guess?.title || first.name });
           }}>
           <Link2 data-icon='inline-start' /> Link
+        </Button>
+        <Button size='sm' variant='secondary' onClick={() => checkSeeds(pickedRows.map((row) => row.id))} title='Connect to their peers now and see whether a seed is there'>
+          <Radar data-icon='inline-start' /> Check seeds
         </Button>
         <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
           <X data-icon='inline-start' /> Remove
@@ -386,7 +408,7 @@ function ReviewRow({
                 {[german, row.season != null ? `Season ${row.season}` : null, held].filter(Boolean).join(' · ')}
               </div>
             )}
-            <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), `${row.seeders ?? 0} seeds`, timeAgo(row.found_at)]} />
+            <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), seedFact(row.swarm, row.seeders ?? 0), timeAgo(row.found_at)]} />
           </div>
         </div>
       </TableCell>
@@ -399,7 +421,7 @@ function ReviewRow({
       </TableCell>
       <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{row.resolution ?? '–'}</TableCell>
       <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(row.size_bytes)}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{row.seeders}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'><SwarmSeeds swarm={row.swarm} seeders={row.seeders} /></TableCell>
       <TableCell numeric className='hidden py-1.5 text-xs min-[1800px]:table-cell'>{row.leechers}</TableCell>
       <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground min-[1800px]:table-cell'>{row.indexer ?? '–'}</TableCell>
       <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(row.found_at * 1000).toLocaleString()}>

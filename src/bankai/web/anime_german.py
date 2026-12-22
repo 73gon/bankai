@@ -878,6 +878,7 @@ def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
     its releases that would bring German; and the releases no entry answered for. ``mas``: the Movies &
     Shows library (kept from the last call when not given): its films in German and its titles are left out."""
     from bankai.metadata import anilist
+    from bankai.torrent import swarm
     from bankai.web import erai
 
     if mas is not None:
@@ -908,6 +909,7 @@ def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
             "status", "found_at", "german_by", "episode", "indexer", "failed",
         )}
         release["source_label"] = SOURCE_LABEL.get(row["source"], row["source"])
+        swarm.dress(release, row)
         if release["german_by"] == "name" and (evidence := name_evidence(row["title"])) != "name":
             # Kept by an earlier, looser reading of names: a German tag alone is unsure, Erai-raws' is subtitles.
             if evidence is None:
@@ -967,7 +969,11 @@ def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
         card["found_at"] = max(release.get("found_at") or 0 for release in card["releases"])
     unmatched.sort(key=lambda release: -(release.get("found_at") or 0))
     global _shown
-    _shown = sum(1 for card in cards.values() for release in card["releases"] if release["status"] == "review") + len(unmatched)
+    # Dead ones stay behind the page's own switch: not waiting for a word.
+    _shown = sum(
+        1 for release in [*unmatched, *(release for card in cards.values() for release in card["releases"])]
+        if release["status"] == "review" and release["swarm"]["state"] != "dead"
+    )
     return {"titles": sorted(cards.values(), key=lambda card: -card["found_at"]), "unmatched": unmatched}
 
 

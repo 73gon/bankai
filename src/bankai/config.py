@@ -319,6 +319,8 @@ class VpnSettings(BaseModel):
     # gluetun's control server stops answering anonymously after v3.40, and
     # the image tag follows releases, so the key is set up before it is needed.
     api_key: str = ""
+    # qBittorrent's container, sharing gluetun's network: swarms are asked from inside it (torrent/swarm.py).
+    container: str = "qbittorrent"
 
 
 class JellyfinSettings(BaseModel):

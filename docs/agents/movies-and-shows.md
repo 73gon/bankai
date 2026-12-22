@@ -152,14 +152,35 @@ needs a picture; the library still marks it):
   the ones in use): `look` (4), `slack` (3 letters), `word_match` (0.8 of a word's letters found in a name),
   `block` (runs of 2 letters count), `foreign_share` / `foreign_min` (0.5 or 3 non-Latin letters: "another script"),
   `dark` (0.35), `tone_look` (6), `textless_thumb`, `title_language` (None: the setting). `choose`, `verdict`,
-  `light_first` and `mas_artwork.automatic` take one. The System page **Artwork lab** (`/artwork-lab`,
-  `web/artwork_lab.py`, `web/routes/artwork_lab.py`) shows a title's every slot: each TMDB candidate with its
-  language, votes, the words read (extra ones struck through), its verdict and a logo's brightness; the steps the
-  choice took; and, with the numbers moved on sliders, what it would take instead (the slot marked where it differs
-  from the choice in use). It writes nothing to the library; "Read every picture" reads the text and brightness of
-  candidates the choice never reached (into the same `artwork_text.json` / `artwork_value.json`). Its examples
-  (`artwork_lab.examples`) are library titles that put the choice to the test: the most and fewest pictures,
-  adverts only, no thumb with text, another script, dark logos, no logo, a German title that differs. Found with it
+  `light_first` and `mas_artwork.automatic` take one. `in_use()` is `TUNING` with what
+  was saved on the page over it (`artwork_rules.json`), and what everything goes by when no Tuning is given -- the
+  anime cards too. `wide` (0: off): logos at least that many times as wide as tall go before taller ones **of the
+  same language**. **Upkeep -> Artwork** (`/artwork-lab`, `web/artwork_lab.py`, `web/routes/artwork_lab.py`,
+  `pages/ArtworkLab.tsx`; rebuilt Dec 22 2026, the first one was sliders over one title and could not do anything):
+  `board` is every title's poster, thumb, logo and backdrop as in use, filtered by what deserves a look (`flags`);
+  a title opens with why its picture was taken and every other one, a click takes it (`POST /api/mas/artwork`, by
+  hand from then on); **Rules** tries other numbers on the whole library at once, shows before and after, and
+  "Save" keeps them and writes the pictures of the titles they change (`POST /api/artwork-lab/rules`). A slot
+  chosen by hand is never flagged nor changed. "Read the other N" reads candidates the choice never
+  reached (into the same `artwork_text.json` / `artwork_value.json`). Found with it
   at once: Tenet's best poster read as "人 W" (a stylized letter), so "another script" on two letters; Bright's
   English posters adverts for "WARD", a character's name.
 
+## Are the seeds really there (`torrent/swarm.py`, Dec 22 2026)
+
+The Movies & Shows review and German dubs showed the seeder number the site listed: of 15 films and shows listed
+with 1 seeder 2 had one, while anime listed with 1 on nekobt mostly had several. The pass `swarm_check` (10 min, the
+due ones of what the reviews show) asks the swarms: `torrent/swarm_probe.py` -- standard library only -- is handed
+to the python **inside qBittorrent's container** (`docker exec`), so it can only leave through the VPN; without
+`vpn.control_url` nothing is asked. It announces to the magnet's trackers and a few public ones, asks the DHT, connects to the
+peers and reads what they hold (bitfield / have-all); no piece is requested. Kept per hash in `swarm.json`.
+
+- **alive**: a seed answered, or peers holding all of it between them, in the last 4 days. **dead**: nobody at two
+  checks 5 h or more apart and no tracker counts a seed; or four over 2 days though trackers count under 5.
+  **unsure**: not yet either. Asked again after 3 days / 4 days / 7 h. A check with under 3 trackers answering is
+  thrown away (our connection, not the torrent).
+- `swarm.dress` gives a review's release its verdict and the swarm's number. Dead ones are hidden behind "Show dead"
+  and not counted in the sidebar; they come back when a seed does. "Check seeds" in the selection bar asks at once.
+- **Private trackers' torrents are never asked for** (`swarm.private`): announcing them elsewhere breaks their rules.
+- A seed behind a NAT without a forwarded port cannot be connected to and is not seen: hence the several checks, and
+  trackers counting 5 or more are believed.

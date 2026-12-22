@@ -21,7 +21,8 @@ import json
 import re
 import threading
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
+from bankai.kept_json import KeptJson, a_dict
 from bankai.logging import get_logger
 from bankai.metadata import tmdb
 
@@ -66,9 +68,30 @@ class Tuning:
     tone_look: int = 6            # logos of one language measured before the next
     textless_thumb: bool = True   # a film's thumb falls back to a textless backdrop
     title_language: str | None = None  # auto / de / en; None: the setting
+    wide: float = 0.0             # logos at least this many times as wide as tall go before taller ones; 0: any shape
 
 
 TUNING = Tuning()
+
+
+def _rules_path() -> Path:
+    return bgjobs.jobs_root().parent / "artwork_rules.json"
+
+
+_RULES: KeptJson[dict] = KeptJson(lambda: _rules_path(), a_dict, dict, recheck=1.0)
+
+
+def in_use() -> Tuning:
+    """The numbers the library's artwork is chosen with: ``TUNING``, changed as saved on the Artwork page."""
+    known = {field.name for field in fields(Tuning)}
+    return replace(TUNING, **{key: value for key, value in _RULES.get().items() if key in known})
+
+
+def save_rules(tuning: Tuning) -> None:
+    """Keep what differs from ``TUNING``; the automatic choice goes by it from now on."""
+    base = asdict(TUNING)
+    write_json(_rules_path(), {key: value for key, value in asdict(tuning).items() if value != base[key]}, indent=1)
+    _RULES.forget()
 
 _LOCK = threading.Lock()
 _OCR: list[Any] = []
@@ -150,7 +173,7 @@ def languages(library_language: str, titles: dict[str, str], setting: str | None
     """The text languages wanted, best first, for a title in a library of this language."""
     if library_language != "de":
         return ["en", "de"]
-    setting = setting or (tuning or TUNING).title_language or get_settings().metadata.artwork_title_language
+    setting = setting or (tuning or in_use()).title_language or get_settings().metadata.artwork_title_language
     if setting == "de" or (setting == "auto" and titles_differ(titles)):
         return ["de", "en"]
     return ["en", "de"]
@@ -167,10 +190,18 @@ def ranked(items: list[dict], wanted: list[str]) -> list[list[dict]]:
 # -- clean or an advertisement ------------------------------------------------------------
 
 
+@lru_cache(maxsize=50_000)
+def _share(letters: str, pool: str, block: int) -> float:
+    """The share of a word's letters found in the names, in runs of ``block`` or more. Kept: the Artwork page
+    asks for the whole library's pictures again at every rule tried."""
+    matcher = difflib.SequenceMatcher(None, letters, pool, autojunk=False)
+    return sum(found.size for found in matcher.get_matching_blocks() if found.size >= block) / len(letters)
+
+
 def word_report(words: list[str], titles: dict[str, str], tuning: Tuning | None = None) -> list[dict[str, Any]]:
     """Each word read on a picture: its letters, the share of them found in the title's names (or an allowed
     word), and whether it counts as extra. Words of two letters or fewer never count (a stray mark)."""
-    tuning = tuning or TUNING
+    tuning = tuning or in_use()
     names = [_letters(name) for name in titles.values() if name]
     pool = "|".join(names + _ALLOWED)
     out = []
@@ -179,9 +210,7 @@ def word_report(words: list[str], titles: dict[str, str], tuning: Tuning | None 
         if len(letters) <= 2:
             out.append({"word": word, "letters": len(letters), "share": None, "extra": False})
             continue
-        matcher = difflib.SequenceMatcher(None, letters, pool, autojunk=False)
-        found = sum(block.size for block in matcher.get_matching_blocks() if block.size >= tuning.block)
-        share = found / len(letters)
+        share = _share(letters, pool, tuning.block)
         out.append({"word": word, "letters": len(letters), "share": round(share, 2), "extra": share < tuning.word_match})
     return out
 
@@ -200,7 +229,7 @@ def foreign_script(words: list[str], tuning: Tuning | None = None) -> bool:
     other = sum(1 for char in letters if not unicodedata.name(char, "").startswith("LATIN"))
     # Half the text, or a title's worth of it beside an English line (SHIBOYUGI's 死亡遊戯で飯を食う。 over
     # "Playing Death Games ...").
-    tuning = tuning or TUNING
+    tuning = tuning or in_use()
     return bool(letters) and (other >= tuning.foreign_share * len(letters) or other >= tuning.foreign_min)
 
 
@@ -209,7 +238,7 @@ def verdict(item: dict, titles: dict[str, str], tuning: Tuning | None = None) ->
     words = _readings().get(str(item.get("path")))
     if words is None:
         return None
-    tuning = tuning or TUNING
+    tuning = tuning or in_use()
     if foreign_script(words, tuning):
         return "foreign"
     return "clean" if extra_letters(words, titles, tuning) <= tuning.slack else "ad"
@@ -235,7 +264,7 @@ def choose(items: list[dict], wanted: list[str], titles: dict[str, str], tuning:
     if not groups:
         return None, "none"
     reading = available()
-    tuning = tuning or TUNING
+    tuning = tuning or in_use()
     looked: list[tuple[dict, str | None]] = []
     for group in groups:
         for item in group[:tuning.look]:
@@ -261,7 +290,7 @@ async def read(items: list[dict], wanted: list[str], titles: dict[str, str], slo
     client = client or net.async_client(timeout=30, follow_redirects=True)
     try:
         for group in ranked(items, wanted):
-            for item in group[:LOOK]:
+            for item in group[:in_use().look]:
                 seen = verdict(item, titles)
                 if seen is None:
                     try:
@@ -303,11 +332,9 @@ def flush() -> None:
 #
 # ZonTV draws every logo on a dark background, where a black one all but disappears (Avatar: The Last
 # Airbender's). A logo's tone is the mean HSV value of its opaque pixels (0 black .. 1 white or full colour); one under
-# DARK is passed over where a lighter one exists in the languages wanted. Kept in artwork_tone.json by
+# ``dark`` is passed over where a lighter one exists in the languages wanted. Kept in artwork_tone.json by
 # TMDB path; a logo not measured yet keeps its place, as an unread picture does.
 
-DARK = 0.35
-_TONE_LOOK = 6
 _TONES: list[tuple[float, dict[str, float]]] = []
 _TONES_PENDING: dict[str, float] = {}
 
@@ -358,16 +385,21 @@ def measure(data: bytes) -> float | None:
     return round(total / count, 3) if count else None
 
 
+def ratio(item: dict) -> float:
+    """How many times as wide as tall a picture is (0: its size is not known)."""
+    return float(item.get("w") or 0) / float(item.get("h") or 1)
+
+
 def light_first(groups: list[list[dict]], rest: list[dict] | None = None, tuning: Tuning | None = None) -> dict | None:
     """The first logo in the wanted languages (``groups``, in order) that is not dark, or not measured yet;
     only dark ones there: the first of them. ``rest`` (other languages: a Japanese logo is no title anyone
     here reads) only where the wanted languages have none."""
-    tuning = tuning or TUNING
+    tuning = tuning or in_use()
     for group in groups:
-        for item in group[:tuning.tone_look]:
-            value = tone(item)
-            if value is None or value >= tuning.dark:
-                return item
+        looked = [item for item in group[:tuning.tone_look] if (value := tone(item)) is None or value >= tuning.dark]
+        if looked:
+            # The language first, then the shape: a wide logo in another language is not the title here.
+            return next((item for item in looked if not tuning.wide or ratio(item) >= tuning.wide), looked[0])
     first = next((group[0] for group in groups if group), None)
     if first is not None:
         return first
@@ -383,11 +415,12 @@ async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None 
     if not any(groups) and rest:
         groups = [rest]
     done = 0
+    rules = in_use()
     own = client is None
     client = client or net.async_client(timeout=30, follow_redirects=True)
     try:
         for group in groups:
-            for item in group[:_TONE_LOOK]:
+            for item in group[:rules.tone_look]:
                 value = tone(item)
                 if value is None:
                     try:
@@ -400,7 +433,7 @@ async def read_tones(groups: list[list[dict]], client: httpx.AsyncClient | None 
                     with _LOCK:
                         _TONES_PENDING[str(item["path"])] = -1.0 if value is None else value
                     done += 1
-                if value is not None and value >= DARK:
+                if value is not None and value >= rules.dark and (not rules.wide or ratio(item) >= rules.wide):
                     return done
     finally:
         if own:
@@ -420,7 +453,6 @@ def flush_tones() -> None:
 
 
 __all__ = [
-    "DARK",
     "LOOK",
     "TUNING",
     "Tuning",
@@ -430,12 +462,15 @@ __all__ = [
     "flush",
     "foreign",
     "foreign_script",
+    "in_use",
     "languages",
     "light_first",
     "measure",
     "ranked",
+    "ratio",
     "read",
     "read_tones",
+    "save_rules",
     "titles_differ",
     "tone",
     "verdict",

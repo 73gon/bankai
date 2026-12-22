@@ -1,0 +1,1 @@
+import{b6 as r}from"./icons-C1a13lp7.js";function a(t,o=16,n=24){const[e,u]=r.useState(o);return r.useEffect(()=>{if(e>=t.length)return;const s=window.setTimeout(()=>r.startTransition(()=>u(c=>c+n)),16);return()=>window.clearTimeout(s)},[e,t.length,n]),e>=t.length?t:t.slice(0,e)}export{a as u};

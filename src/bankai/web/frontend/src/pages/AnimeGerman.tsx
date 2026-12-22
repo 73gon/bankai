@@ -1,6 +1,6 @@
 import { usePolled } from '@/lib/polling';
 import { useMemo, useState, type MouseEvent } from 'react';
-import { Ban, Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X } from 'lucide-react';
+import { Ban, Download, Link2, RefreshCw, Replace, Search, ShieldCheck, X, Radar } from 'lucide-react';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { inBackground, toast } from '@/lib/toast';
@@ -9,6 +9,7 @@ import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { StatusTag } from '@/components/status-tag';
 import { ReleaseLine } from '@/components/release-line';
+import { SwarmSeeds, seedFact } from '@/components/swarm-seeds';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
 import { timeAgo } from '@/lib/utils';
@@ -58,6 +59,8 @@ export default function AnimeGerman() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
+  // Releases whose swarm has no seed left (torrent/swarm.py): out of the list unless asked for.
+  const [showDead, setShowDead] = useState(false);
   // Releases being linked to another AniList entry, and the name searched first.
   const [linking, setLinking] = useState<{ ids: string[]; query: string } | null>(null);
   // Hidden at once on Download or Remove, before the server has answered.
@@ -209,6 +212,7 @@ export default function AnimeGerman() {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const shown = all.filter((row) =>
       !gone.has(row.id)
+      && (showDead || row.status === 'queued' || row.swarm?.state !== 'dead')
       // Queued ones wait for their episodes under their own tab, out of the list still to decide on.
       && (show === 'queued' ? row.status === 'queued' : row.status !== 'queued' && (show === 'all' || (row.anime !== null && row.anime.state === show)))
       && (size === 'all' || (size === 'batch') === Boolean(row.batch))
@@ -220,14 +224,24 @@ export default function AnimeGerman() {
       const b = pick(right);
       return (typeof a === 'string' || typeof b === 'string' ? String(a).localeCompare(String(b)) : a === b ? 0 : a < b ? -1 : 1) * factor;
     });
-  }, [review, show, size, gone, query, sort]);
+  }, [review, show, size, gone, query, sort, showDead]);
   const counts = useMemo(() => {
     // Releases, as the table's rows and the sidebar's badge are, not titles.
+    const live = (release: AnimeGermanRelease) => showDead || release.swarm?.state !== 'dead';
     const of = (state: string | null, queued = false) => (review?.titles ?? [])
       .filter((title) => state === null || title.state === state)
-      .reduce((sum, title) => sum + title.releases.filter((release) => (release.status === 'queued') === queued).length, 0);
-    return { all: of(null) + (review?.unmatched.length ?? 0), missing: of('missing'), no_german: of('no_german'), queued: of(null, true) };
-  }, [review]);
+      .reduce((sum, title) => sum + title.releases.filter((release) => (release.status === 'queued') === queued && (queued || live(release))).length, 0);
+    return { all: of(null) + (review?.unmatched.filter(live).length ?? 0), missing: of('missing'), no_german: of('no_german'), queued: of(null, true) };
+  }, [review, showDead]);
+  const deadCount = useMemo(() => [...(review?.titles ?? []).flatMap((title) => title.releases), ...(review?.unmatched ?? [])]
+    .filter((release) => release.status !== 'queued' && release.swarm?.state === 'dead' && !gone.has(release.id)).length, [review, gone]);
+
+  function checkSeeds(ids: string[]) {
+    void inBackground(api.swarmCheck('anime', ids), {
+      loading: `Asking the swarm${ids.length === 1 ? '' : 's'} of ${ids.length} release${ids.length === 1 ? '' : 's'}…`,
+      success: (result) => `${result.alive} of ${result.checked} have a seed that answered`,
+    }).then(() => load(), () => undefined);
+  }
   // Hundreds of rows rendered at once took a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
   const picks = useRowPicks(useMemo(() => rows.map((row) => row.id), [rows]), [show, size, query]);
@@ -258,9 +272,17 @@ export default function AnimeGerman() {
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput placeholder='Filter' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter releases' />
         </InputGroup>
-        <Button variant='secondary' className='ml-auto' onClick={() => void lookNow()} disabled={looking}>
+        <div className='ml-auto flex items-center gap-2'>
+        {deadCount > 0 && (
+          <Button variant={showDead ? 'secondary' : 'ghost'} aria-pressed={showDead} onClick={() => setShowDead((on) => !on)}
+            title='Releases no seed answered for in several checks. They come back by themselves when a seed does.'>
+            {showDead ? 'Hide dead' : 'Show dead'} <span className='font-mono text-xs tabular-nums text-muted-foreground'>{deadCount}</span>
+          </Button>
+        )}
+        <Button variant='secondary' onClick={() => void lookNow()} disabled={looking}>
           <RefreshCw data-icon='inline-start' className={looking ? 'animate-spin' : ''} /> {looking ? 'Looking…' : 'Look now'}
         </Button>
+        </div>
       </div>
 
       {review === null ? (
@@ -330,6 +352,9 @@ export default function AnimeGerman() {
           onClick={() => { reject(pickedRows.filter((row) => row.anime).map((row) => row.id)); picks.clear(); }}
           title='Not the anime they were matched to; later releases of their names will not be either'>
           <Ban data-icon='inline-start' /> Not this anime
+        </Button>
+        <Button size='sm' variant='secondary' onClick={() => checkSeeds(pickedRows.map((row) => row.id))} title='Connect to their peers now and see whether a seed is there'>
+          <Radar data-icon='inline-start' /> Check seeds
         </Button>
         <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
           <X data-icon='inline-start' /> Remove
@@ -478,7 +503,7 @@ function ReleaseRow({
         ) : (
           <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>
         )}
-        <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), `${row.seeders ?? 0} seeds`, timeAgo(row.found_at)]} />
+        <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), seedFact(row.swarm, row.seeders ?? 0), timeAgo(row.found_at)]} />
       </TableCell>
       <TableCell className='max-w-[13rem] py-1.5 max-md:hidden 2xl:max-w-[22rem]'>
         {row.info_url ? (
@@ -502,7 +527,7 @@ function ReleaseRow({
       </TableCell>
       <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{row.resolution ?? '–'}</TableCell>
       <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(row.size_bytes)}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{row.seeders}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'><SwarmSeeds swarm={row.swarm} seeders={row.seeders} /></TableCell>
       <TableCell numeric className='hidden py-1.5 text-xs min-[1800px]:table-cell'>{row.leechers}</TableCell>
       <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground min-[1800px]:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
       <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(row.found_at * 1000).toLocaleString()}>

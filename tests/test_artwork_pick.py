@@ -167,7 +167,7 @@ def test_a_logo_tone_counts_only_its_opaque_pixels():
     assert artwork_pick.measure(_png((255, 255, 255, 255))) == 1.0
     assert artwork_pick.measure(_png((0, 0, 0, 255))) == 0.0
     # A saturated red reads well on black: not dark.
-    assert artwork_pick.measure(_png((220, 20, 30, 255))) >= artwork_pick.DARK
+    assert artwork_pick.measure(_png((220, 20, 30, 255))) >= artwork_pick.TUNING.dark
 
 
 def test_a_light_logo_comes_before_a_dark_one_in_its_language_or_a_later_one(monkeypatch):

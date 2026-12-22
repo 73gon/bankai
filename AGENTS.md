@@ -66,6 +66,7 @@ src/bankai/
     prowlarr.py              Prowlarr search client (TorrentCandidate + info_hash)
     qbittorrent.py           qBittorrent API wrapper
     selector.py              Quality / size / seeder filter + leading-words guard
+    swarm.py                 Whether a review release's seeds really answer (swarm_probe.py runs in qBittorrent's container)
     worker.py                Download + poll loop
   web/
     app.py                   FastAPI app factory (all API endpoints)
@@ -241,7 +242,7 @@ down hung the next test waiting on it.
 | ---- | -------------- |
 | `anime.md` | AniList identity, the file index, collections and disk layout, season names, missing episodes, Erai-raws, search and the matcher, German dubs, AvistaZ/AnimeZ and seeding, Blu-ray images, anime films |
 | `library-upkeep.md` | The library worker's passes: Tracks, browser audio, track names, Shrink, Encode |
-| `movies-and-shows.md` | Torrents page and `direct-download`, a match renames, the German review, uploaders followed, followed shows |
+| `movies-and-shows.md` | Torrents page and `direct-download`, a match renames, the German review, whether seeds are really there, artwork and its rules, uploaders followed, followed shows |
 | `manga.md` | Manga and light novels: identity, names, library, releases, chapters, auto review, plan, collections |
 | `genres-and-library.md` | Curated genres, FSK age ratings, the Library page and moves between roots, the library index for ZonTV |
 | `frontend.md` | The SPA: zon/ui, fonts, shared library and queue components, split view, speed rules |
