@@ -112,3 +112,24 @@ def test_a_stalled_download_stops_writing_the_same_line(monkeypatch) -> None:
 def test_trimming_never_fails() -> None:
     before, after = memory.trim()
     assert (before is None) == (after is None)
+
+
+def test_the_profile_names_what_runs() -> None:
+    import threading
+
+    from bankai.web import stack_sample
+
+    stop = threading.Event()
+
+    def spin() -> None:
+        while not stop.is_set():
+            sum(range(2000))
+
+    thread = threading.Thread(target=spin)
+    thread.start()
+    try:
+        found = stack_sample.sample(0.3)
+    finally:
+        stop.set()
+        thread.join()
+    assert any(row["function"].endswith(":spin") for row in found["running"])

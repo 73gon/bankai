@@ -55,7 +55,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             # Reconcile the detached transfer job into the per-entry status so
             # the library shows transfer progress as a column (not a queue job).
             try:
-                tkey = str(Path(e.path).resolve())
+                tkey = review_mod._resolved(e.path)
             except OSError:
                 tkey = e.path
             tinfo = transfers.get(tkey)
@@ -185,7 +185,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         lib_norms: set[str] = set()
         for e in entries:
             try:
-                rp = str(Path(e.path).resolve())
+                rp = review_mod._resolved(e.path)
             except OSError:
                 rp = e.path
             state = review_states.get(rp, review_mod.ReviewState(path=e.path))
@@ -332,7 +332,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             fp = j.get("final_path")
             if fp:
                 try:
-                    rfp = str(Path(fp).resolve())
+                    rfp = review_mod._resolved(fp)
                 except OSError:
                     rfp = fp
                 if rfp in lib_paths or rfp in repacking_paths:
@@ -358,7 +358,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             poster_entry = poster_cache.get(poster_key) or {}
             fp = j.get("final_path")
             try:
-                is_deleted = bool(fp) and str(Path(fp).resolve()) in deleted_paths
+                is_deleted = bool(fp) and review_mod._resolved(fp) in deleted_paths
             except OSError:
                 is_deleted = fp in deleted_paths
             rows.append(

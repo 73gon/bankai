@@ -261,6 +261,8 @@ Architecture notes for the code itself:
   puts them back (`_attach_catalogs`). Read-only callers use `erai.state_for_reading()`.
 - Slow tabs answer from snapshots (`web/snapshots.py`); nothing that may touch G: runs on the event loop
   (`web/loop_watch.py` logs every thread's stack after 20 s of a stuck loop).
+- Where bankai-web's CPU goes: `curl -s '127.0.0.1:3003/api/debug/profile?seconds=60'` (`web/stack_sample.py`). Look there
+  before guessing; it was files on G: asked for one by one (Dec 2026), which `library_walk`'s kept tree answers.
 - Big JSON stores are written only when their text changed (the release state, the Erai catalogues, the Erai-raws
   index `erai_site.json`): an unchanged save used to make every reader parse megabytes again. Keep new stores so.
   Never hand work that takes `erai._STATE_LOCK` to a thread while the event loop's thread holds it (an RLock,

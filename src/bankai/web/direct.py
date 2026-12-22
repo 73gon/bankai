@@ -346,7 +346,9 @@ def folder_name(root: Path, title: str, year: int | None) -> str:
     wanted = sanitise(f"{title} ({year})" if year else title)
     keys = {_key(wanted), _key(sanitise(title))}
     try:
-        names = sorted(entry.name for entry in root.iterdir() if entry.is_dir())
+        # scandir knows a folder from the listing: a stat each, over the drive's mount, was 430 a release.
+        with os.scandir(root) as entries:
+            names = sorted(entry.name for entry in entries if entry.is_dir())
     except OSError:
         names = []
     exact = [name for name in names if _key(name) == _key(wanted)]

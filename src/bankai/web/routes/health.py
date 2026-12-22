@@ -84,6 +84,13 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         tags={"anime", "mas", "tracks"}, min_interval=60.0, max_age=600.0,
     )
 
+    @app.get("/api/debug/profile")
+    async def debug_profile(seconds: float = 30.0) -> dict:
+        """Where bankai-web's CPU goes, looked at for ``seconds`` (web.stack_sample)."""
+        from bankai.web import stack_sample
+
+        return await asyncio.to_thread(stack_sample.sample, min(max(seconds, 1.0), 300.0))
+
     @app.get("/api/library/doctor", response_model=None)
     async def library_doctor(request: Request):
         """Every known problem of the libraries, per show or film, worst first (web.library_doctor)."""

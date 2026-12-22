@@ -892,9 +892,21 @@ def _filed_as(result: dict, pairs: object) -> bool:
         return True
 
 
-def _current(rel: str, result: dict) -> bool:
+def _held_sizes() -> dict[str, tuple[int, float]]:
+    """Size and time of every anime file as the kept tree has them (library_walk)."""
+    from bankai.web import anime_files, library_walk
+
+    return {row["path"]: (int(row["size"]), float(row["mtime"])) for row in library_walk.files([anime_files.anime_root()])}
+
+
+def _current(rel: str, result: dict, held: dict[str, tuple[int, float]] | None = None) -> bool:
+    """Whether the file is as it was when checked. ``held``: asked first; the disk only where that says otherwise
+    -- a look at each of 7,000 files every pass kept G: busy, and the tree may be minutes behind."""
     from bankai.web import anime_files
 
+    known = (held or {}).get(str(anime_files.anime_root() / rel))
+    if known is not None and _same(result, *known):
+        return True
     try:
         stat = (anime_files.anime_root() / rel).stat()
     except OSError:
@@ -914,8 +926,9 @@ def due() -> list[str]:
     order = [rel for rel in data["first"] if rel in index]
     asked = set(order)
     found = data["files"]
+    held = _held_sizes()
     # Confirmed by the user: no check needed while the file is as it was.
-    sure = {rel for rel, row in data["confirmed"].items() if _current(rel, row)}
+    sure = {rel for rel, row in data["confirmed"].items() if _current(rel, row, held)}
     fresh = [rel for rel in sorted(index) if rel not in asked and rel not in found and rel not in sure]
     stale = [
         rel
@@ -923,7 +936,7 @@ def due() -> list[str]:
         if rel not in asked
         and rel in found
         and rel not in sure
-        and not (_current(rel, found[rel]) and _filed_as(found[rel], index[rel]))
+        and not (_current(rel, found[rel], held) and _filed_as(found[rel], index[rel]))
     ]
     return order + fresh + stale
 
