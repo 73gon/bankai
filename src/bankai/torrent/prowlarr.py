@@ -12,8 +12,6 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-import httpx
-
 from bankai import net
 from bankai.config import ProwlarrSettings, get_settings
 from bankai.logging import get_logger

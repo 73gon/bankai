@@ -727,7 +727,7 @@ def check(rel: str, pairs: list[tuple[int, int]], *, http: httpx.Client | None =
     elif target is None:
         result["picture"] = {"state": "none", "why": "not placed among TMDB's episodes"}
     else:
-        line, first = placement(aid, episodes) or (episodes, 0)
+        line, _first = placement(aid, episodes) or (episodes, 0)
         if len(episodes) <= WHOLE_SHOW:
             candidates = episodes
         else:
@@ -952,7 +952,7 @@ def run(*, seconds: float = 240.0) -> dict[str, int]:
                 result = check(rel, [tuple(pair) for pair in index[rel]], http=http)  # type: ignore[misc]
             except stopping.Stopped:
                 break
-            except Exception as exc:  # noqa: BLE001 - one bad file never stops the pass
+            except Exception as exc:
                 log.warning("verify %s: %s", rel, exc)
                 failed += 1
                 result = {"verdict": "unsure", "error": str(exc), "checked_at": time.time()}

@@ -150,7 +150,6 @@ async def preview(magnet: str, paths: list[str], scope: str, missing: list[dict[
     info_hash, name = erai.magnet_parts(magnet)
     out: dict[str, Any] = {"info_hash": info_hash, "name": name, "known": await asyncio.to_thread(known, info_hash)}
     from bankai.torrent import uploads
-
     from bankai.web import torrent_files
 
     # A dropped .torrent is read from itself, a file list read ahead (web.torrent_files) from where it was kept;

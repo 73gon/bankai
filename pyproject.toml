@@ -81,12 +81,12 @@ select = [
     "I",             # isort
     "B",             # bugbear
     "UP",            # pyupgrade
-    "SIM",           # simplify
-    "PTH",           # pathlib
     "RUF",
 ]
 ignore = [
     "E501",   # line length handled by formatter
+    "E402",   # imports kept beside the part of a module that needs them
+    "B905",   # zip() of two lists of different length stops at the shorter, on purpose
     "RUF001", # CLI strings intentionally use arrows and styled glyphs
     "RUF002",
     "RUF003",
@@ -95,6 +95,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Typer idiom: function-call defaults are how options are declared.
 "src/bankai/cli/main.py" = ["B008"]
+# The routes modules and the tests take their shared names from app.py, some only imported there for them.
+"src/bankai/web/app.py" = ["F401", "B008"]
+"src/bankai/web/routes/*.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"

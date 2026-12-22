@@ -22,7 +22,6 @@ genres -- the whole DTO, ``OfficialRating`` set and locked, what it had kept for
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import threading
 import time

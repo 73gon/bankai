@@ -500,7 +500,7 @@ def release_readings(title: str) -> tuple[tuple[str, int | None, int | None, int
         if episode is None and span and int(span[2]) > int(span[1]) and not se:
             episode, batch = int(span[1]), True
         if episode is None:
-            word = se and re.search(r"E(\d{1,4})", se[0], re.I) or _EPISODE_WORD.search(segment) or _DASH_NUMBER.search(segment)
+            word = (se and re.search(r"E(\d{1,4})", se[0], re.I)) or _EPISODE_WORD.search(segment) or _DASH_NUMBER.search(segment)
             episode = int(word[1]) if word else None
     span = _RANGE.search(head)
     end = _cut(head, _SE, _SEASON_TAG, _SEASON_WORDS, _EPISODE_WORD, _DASH_NUMBER, _TECH_GROUP, _YEAR, _RANGE, _RESOLUTION)
@@ -840,7 +840,7 @@ async def anilist_matches(titles: list[str]) -> list[dict | None]:
                 if not more - chain:
                     break
                 chain |= more
-    except Exception as exc:  # noqa: BLE001 -- the names stay as the offline pass left them
+    except Exception as exc:
         log.info("AniList season chains not fetched: %s", exc)
     table = await anilist.index()
     found = [match or anilist_match(title, table=table, mappings=mappings) for title, match in zip(titles, found)]
@@ -871,7 +871,7 @@ async def _matches_of_new_shows(titles: list[str], found: list[dict | None], map
     try:
         async with asyncio.timeout(30):
             learned = await anilist.look_up_names(list(dict.fromkeys(unknown)))
-    except Exception as exc:  # noqa: BLE001 -- the names stay unmatched
+    except Exception as exc:
         log.info("AniList lookup of new shows failed: %s", exc)
         return found
     if not learned:

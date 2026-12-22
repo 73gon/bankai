@@ -29,8 +29,8 @@ from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
-from bankai.metadata import anilist, animelists, jikan, offline, tmdb
 from bankai.loop_lock import LoopLock
+from bankai.metadata import anilist, animelists, jikan, offline, tmdb
 from bankai.web import (
     age_ratings,
     anime_artwork,

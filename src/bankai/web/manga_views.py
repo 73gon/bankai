@@ -8,13 +8,19 @@ import time
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from bankai import net
 from bankai.config import get_settings
 from bankai.metadata import anilist
 from bankai.metadata import anilist_manga as manga_meta
-from bankai.web import anime_files, manga_collections, manga_contents, manga_layout, manga_library, manga_names, manga_series
+from bankai.web import (
+    anime_files,
+    manga_collections,
+    manga_contents,
+    manga_layout,
+    manga_library,
+    manga_names,
+    manga_series,
+)
 from bankai.web import manga_releases as releases_mod
 
 # Finished downloads stay on the library page this long.

@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
 from bankai import net
 from bankai.config import get_settings
 from bankai.logging import get_logger

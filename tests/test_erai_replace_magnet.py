@@ -181,7 +181,7 @@ def test_a_matching_adjusted_by_hand_takes_each_file_as_its_picked_episode(tmp_p
         "Re.ZERO.S02/Re.ZERO.S02E14.mkv=119661:1", "Re.ZERO.S02/Re.ZERO.S02E15.mkv=119661:2",
     ]
     # One episode picked for two files is refused.
-    with pytest.raises(ValueError, match="twice|two files"):
+    with pytest.raises(ValueError, match="twice|two files"):  # noqa: RUF043
         asyncio.run(erai.replace_from_magnet([], MAGNET, assignments=[picks[0], {**picks[1], "anilist_episode": 1}]))
 
 

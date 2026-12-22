@@ -84,8 +84,8 @@ ANIRENA_PAGES = 3
 
 # ---- telling German audio: the shared rules (``bankai.release_names``) --------------------------------
 
-from bankai.release_names import german_audio_named as named_german  # noqa: E402
-from bankai.release_names import german_in_description, mentions_german  # noqa: E402,F401
+from bankai.release_names import german_audio_named as named_german
+from bankai.release_names import german_in_description, mentions_german
 
 # How sure each way of telling German audio is: a surer one found later replaces a less sure one.
 _SURE = {None: 0, "unsure": 1, "name": 2, "description": 2, "listed": 3}
@@ -227,7 +227,7 @@ async def _nekobt(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure
         progress.update(step=f"Reading nekobt's German audio, page {page + 1}")
         try:
             answer = await nekobt.search("", page=page, audio=["de"])
-        except Exception as exc:  # noqa: BLE001 -- the other sources go on
+        except Exception as exc:
             log.warning("nekobt's German audio could not be read (page %d): %r", page + 1, exc)
             break
         for item in answer["items"]:
@@ -241,7 +241,7 @@ async def _nekobt(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure
         progress.update(step=f"Searching nekobt for {query}")
         try:
             answer = await nekobt.search(query, page=0)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("nekobt search %r failed: %r", query, exc)
             continue
         for item in answer["items"]:
@@ -276,7 +276,7 @@ async def _animez(data: dict[str, Any], found: dict[str, dict[str, Any]]) -> Non
         progress.update(step=f"Reading AnimeZ's German audio, page {page + 1}")
         try:
             answer = await avistaz.anime_search("", page=page, audio=["de"])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("AnimeZ's German audio could not be read (page %d): %r", page + 1, exc)
             break
         for item in answer["items"]:
@@ -304,7 +304,7 @@ async def _prowlarr(found: dict[str, dict[str, Any]]) -> None:
             progress.update(step=f"Searching the indexers for {query}")
             try:
                 candidates = await client.search(query, categories=[*_CAT_TV, *_CAT_MOVIES])
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("Prowlarr search %r failed: %r", query, exc)
                 continue
             for candidate in candidates:
@@ -333,7 +333,7 @@ async def _nyaa(found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) 
         progress.update(step=f"Searching nyaa for {query}")
         try:
             page = await anime.search(query, category="1_0", page=0)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("nyaa search %r failed: %r", query, exc)
             continue
         for entry in page.items:
@@ -365,7 +365,7 @@ async def _anirena(data: dict[str, Any], found: dict[str, dict[str, Any]], unsur
             for page in range(ANIRENA_PAGES):
                 try:
                     entries, more, _url = await anirena.listing(query, page=page, client=client)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     log.warning("AniRena search %r failed: %r", query, exc)
                     break
                 for entry in entries:
@@ -373,8 +373,8 @@ async def _anirena(data: dict[str, Any], found: dict[str, dict[str, Any]], unsur
                         continue
                     if entry["id"] not in hashes:
                         try:
-                            magnet, info_hash = await anirena.magnet(entry["id"], client=client)
-                        except Exception as exc:  # noqa: BLE001 -- asked again on the next pass
+                            _magnet, info_hash = await anirena.magnet(entry["id"], client=client)
+                        except Exception as exc:
                             log.info("AniRena magnet of %s not read: %r", entry["title"][:80], exc)
                             continue
                         hashes[entry["id"]] = info_hash
@@ -421,7 +421,7 @@ async def _description(row: dict[str, Any]) -> str | None:
         if row["source"] == "nyaa" and row.get("info_url"):
             text, _magnet, _uploader = await anime.detail(row["info_url"])
             return text
-    except Exception as exc:  # noqa: BLE001 -- read again on a later pass
+    except Exception as exc:
         log.info("description of %s not read: %r", row["title"][:80], exc)
     return None
 
@@ -532,7 +532,7 @@ async def discover() -> dict[str, int]:
         _write(fresh)
     try:
         await asyncio.to_thread(review)  # the sidebar's count
-    except Exception as exc:  # noqa: BLE001 -- counted again on the page's next look
+    except Exception as exc:
         log.info("German dub review not built: %r", exc)
     # The files of the releases waiting, read ahead (web.torrent_files): the Replace check then answers at once.
     from bankai.web import torrent_files
@@ -541,7 +541,7 @@ async def discover() -> dict[str, int]:
     progress.update(step="Reading the releases' files")
     try:
         files = await torrent_files.prefetch(waiting)
-    except Exception as exc:  # noqa: BLE001 -- read on the next pass, or when the check asks
+    except Exception as exc:
         log.warning("German review: files not read ahead: %r", exc)
         files = {}
     finally:
@@ -681,7 +681,7 @@ async def fetch_seasons(rows: list[dict[str, Any]]) -> None:
         asked |= wanted
         try:
             await anilist.ensure(sorted(wanted), refresh=False, max_batches=4)
-        except Exception as exc:  # noqa: BLE001 -- counted from what is kept
+        except Exception as exc:
             log.info("AniList not asked about German releases' seasons: %r", exc)
             return
 
@@ -852,7 +852,6 @@ def mas_title(title: str, anilist_id: int, index: dict[str, Any]) -> dict[str, A
     "Dark S01 GERMAN" is the series Dark (2017) the library has, not the OVA Dark (2000) -- removed by hand
     again and again, each new release of it came back (Dec 2026)."""
     from bankai.metadata import anilist, animelists
-
     from bankai.web import anime
 
     found = index["names"].get(_compact(name_key(title)))
@@ -893,7 +892,7 @@ def review(mas: dict[str, Any] | None = None) -> dict[str, Any]:
     aids = sorted({part for row in waiting for part in entries_of(row)})
     try:
         held = library_german(aids)
-    except Exception:  # noqa: BLE001 -- the library not reachable: shown without it
+    except Exception:
         held = {}
     blacklisted = {key for key, policy in erai._load_policies().items() if policy.get("mode") == "blacklisted"}
     cards: dict[int, dict[str, Any]] = {}
@@ -1149,7 +1148,7 @@ def settle(*, deep: bool = True) -> int:
     for row in queued:
         try:
             outcome = _outcome(row, jobs, erai_releases)
-        except Exception as exc:  # noqa: BLE001 -- asked again on the next look
+        except Exception as exc:
             log.info("German release %s not settled: %r", row["id"], exc)
             continue
         if outcome is not None:

@@ -13,14 +13,14 @@ from bankai.config import reset_settings_cache
 
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
-    from bankai.web.app import (  # noqa: F401 -- app.py's own names, as the code used them there
+    from bankai.web.app import (
+        _SERVER_DIR_KEYS,
         LibraryMatchRequest,
         LibraryMoveRequest,
         Path,
         Request,
         ServerDirRequest,
         ServerRenameRequest,
-        _SERVER_DIR_KEYS,
         _validate_media_title,
         asyncio,
         erai_mod,

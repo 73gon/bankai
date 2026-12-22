@@ -33,8 +33,6 @@ import threading
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
@@ -578,6 +576,25 @@ async def with_jellyfin(slots: list[dict[str, Any]], kind: str, card: dict[str, 
 
 
 __all__ = [
-    "AUTOMATIC", "SLOTS", "apply", "automatic", "keep", "run_in_thread", "candidates", "choose", "chosen", "files", "found", "language_of",
-    "load", "panel", "plan", "read", "ref", "root_languages", "run", "seasons", "with_jellyfin",
+    "AUTOMATIC",
+    "SLOTS",
+    "apply",
+    "automatic",
+    "candidates",
+    "choose",
+    "chosen",
+    "files",
+    "found",
+    "keep",
+    "language_of",
+    "load",
+    "panel",
+    "plan",
+    "read",
+    "ref",
+    "root_languages",
+    "run",
+    "run_in_thread",
+    "seasons",
+    "with_jellyfin",
 ]

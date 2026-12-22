@@ -54,7 +54,7 @@ CATEGORY = "bankai-dub"
 _CAT_MOVIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050]
 _CAT_TV = [5000, 5010, 5020, 5030, 5040, 5045, 5050, 5060, 5070]
 
-from bankai.release_names import SEASON_EPISODE as _EPISODE_TAG_RE  # noqa: E402
+from bankai.release_names import SEASON_EPISODE as _EPISODE_TAG_RE
 
 
 def _strip_episode_tag(text: str) -> str:
@@ -573,7 +573,6 @@ async def fetch_torrent(url: str) -> tuple[str | None, bytes | None]:
     Fetched here rather than handed to qBittorrent: qBittorrent runs inside the
     VPN container and cannot reach Prowlarr on this machine's loopback.
     """
-    import httpx
 
     async with net.async_client(timeout=30, follow_redirects=False) as client:
         # Walk redirects manually so we can intercept magnet: targets.

@@ -742,7 +742,7 @@ def plan(anilist_id: int, offers: list[tuple[str, dict[str, Any]]], found: manga
     while need and takeable:
         def rank(key: str) -> tuple:
             entry = rows[key].get("entry") or {}
-            return (weight(takeable[key] & need), bool(entry.get("trusted")), int(entry.get("seeders") or 0), -int(entry.get("size_bytes") or 0))
+            return (weight(takeable[key] & need), bool(entry.get("trusted")), int(entry.get("seeders") or 0), -int(entry.get("size_bytes") or 0))  # noqa: B023
         best = max(takeable, key=rank)
         if not takeable[best] & need:
             break
@@ -820,7 +820,7 @@ def auto_review() -> dict[str, int]:
                 done["owned"] += 1
         tries = [key for key, role in roles.items() if role["role"] in (UNSURE, EXTRA) and not rows[key].get("guess")]
         if tries:
-            entry = lambda key: rows[key].get("entry") or {}  # noqa: E731
+            entry = lambda key: rows[key].get("entry") or {}  # noqa: B023, E731
             take(max(tries, key=lambda key: (bool(entry(key).get("trusted")), int(entry(key).get("seeders") or 0))))
     if done["approved"] or done["owned"]:
         log.info("[manga] review resolved: %d approved, %d set aside as owned", done["approved"], done["owned"])
@@ -1196,7 +1196,7 @@ async def reconcile() -> dict[str, Any]:
                 content = Path(torrent.content_path)
                 # Just finished, qBittorrent may not have the file under its last name yet (a ".!qB" one):
                 # filed then, it "held no CBZ" and Tanya the Evil Vol.35 sat seeding as failed (Nov 2026).
-                if not await asyncio.to_thread(lambda: content.exists() and all(Path(path).is_file() for path in finished or ())):
+                if not await asyncio.to_thread(lambda: content.exists() and all(Path(path).is_file() for path in finished or ())):  # noqa: B023
                     # Taken up again next pass, which reads downloading ones only.
                     _change(info_hash, only=ACTIVE, status=DOWNLOADING, progress=1.0)
                     progress.clear()

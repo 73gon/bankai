@@ -28,8 +28,6 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from bankai import net
 from bankai.atomic import write_json
 from bankai.cli import bgjobs

@@ -173,7 +173,7 @@ async def _read(row: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
                 raise RuntimeError("it has neither a magnet nor a .torrent link")
             found = await _from_swarm(magnet)
         entry = {**found, "at": time.time()}
-    except Exception as exc:  # noqa: BLE001 -- kept as a failure, tried again later
+    except Exception as exc:
         entry = {"failed": str(exc) or type(exc).__name__, "at": time.time()}
     return info_hash, entry
 

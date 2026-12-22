@@ -1126,7 +1126,7 @@ async def _torrents_held() -> set[str]:
     try:
         async with QBittorrentClient(timeout=30.0) as qbit:
             return {row.hash.casefold() for row in await qbit.list_torrents()}
-    except Exception as exc:  # noqa: BLE001 -- asked again next pass
+    except Exception as exc:
         log.info("qBittorrent could not list its torrents: %r", exc)
         return set()
 
@@ -1505,7 +1505,7 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                 from bankai.web import review_audio
 
                 _pass_result("review_audio", {"queued": await asyncio.to_thread(review_audio.prepare_waiting)})
-            except Exception as exc:  # noqa: BLE001 -- the studio still starts it itself
+            except Exception as exc:
                 log.warning("review audio pass failed: %r", exc)
         # Private torrents held to seed: removed once the tracker's rule is met.
         if _due("private_seeding", next_private_seeding) and (private_seeding_task is None or private_seeding_task.done()):
@@ -1593,7 +1593,6 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
             next_release_pass = time.monotonic() + interval("release_reconcile")
             _pass_due("release_reconcile", next_release_pass)
             try:
-                from bankai.web import erai
 
                 # In a thread with its own loop: it looks at G: file by file (is an episode published?), and
                 # with qBittorrent writing there one look took minutes -- on this loop it froze every page

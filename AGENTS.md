@@ -77,9 +77,9 @@ src/bankai/
     server.py                Static-file / SPA serving
     frontend/                Vite + React + Tailwind v4 SPA
       src/
-        App.tsx              App shell: zon Sidebar (icon rail when collapsed, Ctrl+B; a sheet on mobile)
+        App.tsx              App shell: zon Sidebar (icon rail when collapsed, Ctrl+B; a sheet on mobile); `tabs` of an entry: pages sharing it
         pages/
-          Library.tsx        Queue table + WaveformReview studio (~1800 lines)
+          Library.tsx        Movies & Shows queue table (its studio: components/review/waveform-review.tsx)
           Discover.tsx       TMDB popular grid
           Search.tsx         TMDB search; German dub queue, or Torrent (follow a show / download a film)
           Server.tsx         Media-server browser
@@ -89,7 +89,7 @@ src/bankai/
       index.html             <html class="dark"> — dark mode always on
       tailwind.config.js     DELETED — v4 uses CSS-only config
       postcss.config.js      @tailwindcss/postcss (v4)
-tests/                       pytest — the whole suite passes (~1,640 tests, ~4 min)
+tests/                       pytest — the whole suite passes (~1,760 tests, ~4 min)
 ```
 
 ---
@@ -172,6 +172,7 @@ The Windows service on keller and the mediaserver are history: `docs/agents/lega
 ```bash
 cd /home/malik/projects/bankai
 (cd src/bankai/web/frontend && npm run build)        # when the frontend changed; the build is committed
+.venv/bin/ruff check src tests                        # all pass (CI runs it on every push)
 .venv/bin/python -m pytest -q                         # all pass (~4 min)
 git add -A && git commit -m "…"
 sudo systemctl restart bankai-web                     # + bankai-automation when the release state / cycle code changed
@@ -216,7 +217,7 @@ before re-running the torrent step.
 ## 6. Running tests
 
 ```bash
-.venv/bin/python -m pytest -q                  # everything (~1,640 tests, ~4 min)
+.venv/bin/python -m pytest -q                  # everything (~1,760 tests, ~4 min)
 .venv/bin/python -m pytest -q tests/test_x.py  # one file
 .venv/bin/python -m pytest -q -o faulthandler_timeout=60   # a hang: every thread's stack after 60 s
 ```
@@ -249,9 +250,10 @@ down hung the next test waiting on it.
 
 Architecture notes for the code itself:
 
-- `web/app.py`'s `create_app` holds the endpoints that are not yet in `web/routes/<area>.py` (13 areas moved Dec 2026:
-  settings, ui_prefs, health, direct, mas_review, mas_library, review, media_stream, genres, age_ratings, tracks,
-  encode, manga). A routes module's `register(app, ctx)` runs where its endpoints stood, takes what it shares from
+- `web/app.py`'s `create_app` holds the endpoints that are not yet in `web/routes/<area>.py` (25 areas moved Dec 2026;
+  left there: the anime library and its collections, the Dashboard, German dubs, the automation, unsorted files --
+  blocks whose helpers are defined further down). A name the tests replace on `web.app` is looked up there when
+  called (`app_mod.<name>`), not imported. A routes module's `register(app, ctx)` runs where its endpoints stood, takes what it shares from
   `create_app`'s locals (`ctx`) and returns what later code uses of its own. Routes modules have **no**
   `from __future__ import annotations`: FastAPI reads the endpoints' types, which are names local to `register`
   (as strings it could not resolve them, and request bodies became query parameters -- 422s).
@@ -263,8 +265,10 @@ Architecture notes for the code itself:
   index `erai_site.json`): an unchanged save used to make every reader parse megabytes again. Keep new stores so.
   Never hand work that takes `erai._STATE_LOCK` to a thread while the event loop's thread holds it (an RLock,
   re-entrant per thread): it deadlocks -- the reconciler holds it through its pass.
-- Speed rules from the Dec 2026 rounds (measured page by page): an HTTP client is made once and shared (a new
-  httpx client is a new TLS setup -- Discover made one per film shown, seconds of CPU a page); outside listings
+- Speed rules from the Dec 2026 rounds (measured page by page): an HTTP client is made with `bankai.net`
+  (`async_client` / `client`), never with httpx directly -- a new one parses every root certificate, 100 ms of CPU;
+  pages list torrents through `web/qbit_listing.py`; the release state is read with `erai.state_for_reading()`
+  unless it is about to be changed and saved; `web/memory.py` hands freed memory back (glibc kept 3 GB); outside listings
   (nyaa, nekobt, a show's streaming-site episodes) are kept 90 s (`_kept_listing`); a pass that works per show
   must not re-read a state file per show (`anime_missing.available` is kept per state and file); a long list of
   cards renders its first ones at once and the rest just after (`lib/progressive.ts`, `useProgressive`); icons

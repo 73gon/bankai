@@ -509,7 +509,7 @@ async def run(library: dict[str, Any] | None = None) -> dict[str, Any]:
             if reads <= 0 or result["searched"] >= PASS_SEARCHES:
                 break
             path = Path(item["path"])
-            if any(await asyncio.to_thread(lambda: [side.exists() for side in sidecars(path)])):
+            if any(await asyncio.to_thread(lambda: [side.exists() for side in sidecars(path)])):  # noqa: B023
                 await asyncio.to_thread(note, item["path"], status="done", source="already beside it")
                 continue
             imdb = await imdb_id(http, item["kind"], item["tmdb_id"])

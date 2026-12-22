@@ -67,7 +67,8 @@ def test_animez_rows_come_as_nyaa_s_with_their_languages(animez) -> None:
 
 
 def test_animez_filters_languages_quality_batches_and_seeders_itself(animez) -> None:
-    ids = lambda **kw: {row["id"] for row in asyncio.run(avistaz.anime_search("frieren", **kw))["items"]}
+    def ids(**kw):
+        return {row["id"] for row in asyncio.run(avistaz.anime_search("frieren", **kw))["items"]}
     assert ids(subtitles=["de"]) == {"1"}
     assert ids(audio=["de"]) == {"2"}
     assert ids(batch=True) == {"2"}

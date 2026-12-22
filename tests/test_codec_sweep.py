@@ -289,7 +289,7 @@ def test_the_cache_is_read_again_when_another_process_wrote_it(tmp_path):
     anime_library._save_codec_cache({path: {"codec": "hevc", "subs": ["eng"]}})
     assert anime_library._load_codec_cache()[path]["subs"] == ["eng"]
 
-    written = '{"%s": {"codec": "hevc", "subs": ["eng", ".de.ass"]}}' % path.replace("\\", "\\\\")
+    written = '{{"{}": {{"codec": "hevc", "subs": ["eng", ".de.ass"]}}}}'.format(path.replace("\\", "\\\\"))
     (tmp_path / "anime_codecs.json").write_text(written, encoding="utf-8")
     later = time.time() + 5
     os.utime(tmp_path / "anime_codecs.json", (later, later))

@@ -320,7 +320,7 @@ def rename_next() -> dict[str, Any] | None:
             continue
         try:
             result = rename_file(file, scope, entry)
-        except Exception as exc:  # noqa: BLE001 -- tried again tomorrow, the others go on
+        except Exception as exc:
             log.warning("track names: %s not renamed: %s", file.name, exc)
             result = {"path": path, "skipped": str(exc)}
         with _LOCK:

@@ -749,7 +749,7 @@ def _book_label(books: list[str], replaced: int = 0) -> str:
         width = 2 if label == "Vol" else 4
 
         def shown(number: float) -> str:
-            return f"{int(number):0{width}d}" if number == int(number) else f"{number:0{width + 2}.1f}"
+            return f"{int(number):0{width}d}" if number == int(number) else f"{number:0{width + 2}.1f}"  # noqa: B023
 
         whole = all(n == int(n) for n in numbers) and numbers == [float(n) for n in range(int(numbers[0]), int(numbers[-1]) + 1)]
         if len(numbers) == 1:

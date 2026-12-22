@@ -395,7 +395,7 @@ async def check_missing_episodes(*, entries: int = 3) -> dict[str, int]:
             if new:
                 try:
                     queued += (await queue_releases(new))["episodes"]
-                except Exception as exc:  # noqa: BLE001 -- offered in the drawer as before
+                except Exception as exc:
                     log.warning("New episodes of AniList %s not queued: %s", aid, exc)
     oldest: dict[int, float] = {}
     for aid in sorted(searched):
@@ -451,7 +451,7 @@ async def check_missing_episodes(*, entries: int = 3) -> dict[str, int]:
             if new and get_settings().anime.auto_download_new:
                 try:
                     taken = await queue_releases(new)
-                except Exception as exc:  # noqa: BLE001 -- offered in the drawer as before
+                except Exception as exc:
                     log.warning("New episodes of AniList %s not queued: %s", aid, exc)
                 else:
                     queued += taken["episodes"]

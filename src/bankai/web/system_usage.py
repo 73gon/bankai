@@ -87,7 +87,7 @@ def _refresh_gpus() -> None:
     try:
         rows = _read_gpus()
         with _GPU_LOCK:
-            asked, kept, good_at, _busy = _GPU
+            _asked, kept, good_at, _busy = _GPU
             if rows is not None:
                 _GPU = (time.monotonic(), rows, time.monotonic(), False)
             else:
@@ -95,7 +95,7 @@ def _refresh_gpus() -> None:
                 # (Dec 2026), and the Dashboard said there was no GPU.
                 still = kept if kept is not None and time.monotonic() - good_at < _GPU_KEEP_SECONDS else None
                 _GPU = (time.monotonic(), still, good_at, False)
-    except Exception:  # noqa: BLE001 -- never leave the refresh marked busy
+    except Exception:
         with _GPU_LOCK:
             _GPU = (time.monotonic(), _GPU[1], _GPU[2], False)
 

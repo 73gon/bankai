@@ -11,7 +11,6 @@ import pytest
 from bankai.torrent.qbittorrent import TorrentStatus
 from bankai.web import erai
 
-
 GIB = 1024**3
 
 

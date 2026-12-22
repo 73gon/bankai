@@ -419,7 +419,7 @@ def read_tracks(*, limit: int = READ_BATCH) -> dict[str, int]:
 
         # Commentary, audio description and SDH out, a day's share (web.track_names).
         track_names.queue_extras()
-    except Exception as exc:  # noqa: BLE001 -- tried again on the next read
+    except Exception as exc:
         log.warning("track names: extras not queued: %s", exc)
     return {"read": len(read), "remaining": max(0, len(todo) - len(read)), "files": len(listed)}
 

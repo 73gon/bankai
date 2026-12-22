@@ -42,10 +42,7 @@ LOOK = 4
 # (a stray mark read as a letter or two).
 _SLACK = 3
 # Words a clean title card has beside the title.
-_ALLOWED = (
-    "chapter kapitel part teil the movie film der die das season staffel volume vol collection "
-    "and und of a i ii iii iv v vi vii viii ix x"
-).split() + (
+_ALLOWED = ["chapter", "kapitel", "part", "teil", "the", "movie", "film", "der", "die", "das", "season", "staffel", "volume", "vol", "collection", "and", "und", "of", "a", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"] + (  # noqa: RUF005
     # Studio and service marks on official artwork ("Disney·Pixar" over the title), and a franchise's.
     "disney pixar marvel studios netflix dreamworks illumination lucasfilm hbo max original originals amazon prime "
     "video apple tv a24 warner bros dc universal paramount sony pictures columbia fox searchlight studio ghibli toho "
@@ -422,5 +419,25 @@ def flush_tones() -> None:
         _TONES_PENDING.clear()
 
 
-__all__ = ["DARK", "LOOK", "TUNING", "Tuning", "available", "choose", "extra_letters", "flush", "foreign", "foreign_script", "languages", "light_first", "measure", "word_report",
-           "ranked", "read", "read_tones", "titles_differ", "tone", "verdict"]
+__all__ = [
+    "DARK",
+    "LOOK",
+    "TUNING",
+    "Tuning",
+    "available",
+    "choose",
+    "extra_letters",
+    "flush",
+    "foreign",
+    "foreign_script",
+    "languages",
+    "light_first",
+    "measure",
+    "ranked",
+    "read",
+    "read_tones",
+    "titles_differ",
+    "tone",
+    "verdict",
+    "word_report",
+]

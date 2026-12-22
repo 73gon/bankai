@@ -303,7 +303,7 @@ _CODEC_CACHE: dict[str, dict] | None = None
 _CODEC_CACHE_STAMP: tuple[int, int] | None = None
 _HEVC_NAMES = {"hevc", "h265", "x265"}
 _AVC_NAMES = {"h264", "avc", "x264"}
-from bankai.release_names import names_german  # noqa: E402
+from bankai.release_names import names_german
 
 
 def _codec_cache_path() -> Path:
@@ -695,7 +695,6 @@ async def search_episode(anilist_id: int, episode: int, query: str | None = None
     each searched as "Name" "- 05". Every result is identified as the
     automation would and kept only if it is this entry's episode.
     """
-    import httpx
 
     from bankai.metadata import anilist
 

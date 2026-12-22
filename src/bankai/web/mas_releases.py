@@ -161,7 +161,7 @@ def _is_anime(title: str) -> bool:
             if found.anime is not None or found.candidates:
                 return True
         return False
-    except Exception:  # noqa: BLE001 -- unsure: kept for review
+    except Exception:
         return False
 
 
@@ -332,7 +332,7 @@ async def _show_facts(tmdb_id: int) -> dict[str, Any]:
 
     try:
         record = await tmdb_titles.details("tv", tmdb_id) or {}
-    except Exception:  # noqa: BLE001 -- asked again on the next pass
+    except Exception:
         return {}
     if not record:
         return {}
@@ -360,7 +360,7 @@ async def discover() -> dict[str, int]:
                 progress.update(step=f"Searching {query} ({'films' if kind == 'movie' else 'shows'})")
                 try:
                     candidates = await prowlarr.search(query, categories=categories)
-                except Exception as exc:  # noqa: BLE001 -- the other searches go on
+                except Exception as exc:
                     log.warning("German release search %r failed: %r", query, exc)
                     continue
                 for candidate in candidates:
@@ -380,7 +380,7 @@ async def discover() -> dict[str, int]:
             progress.update(step=f"Reading AvistaZ's newest {'films' if kind == 'movie' else 'shows'}")
             try:
                 candidates = await avistaz.mas_search("", kind, pages=AVISTAZ_PAGES)
-            except Exception as exc:  # noqa: BLE001 -- the rest of the pass goes on
+            except Exception as exc:
                 log.warning("AvistaZ's newest %ss could not be read: %r", kind, exc)
                 continue
             for candidate in candidates:
@@ -426,7 +426,7 @@ async def discover() -> dict[str, int]:
         if key not in data["matches"]:
             try:
                 data["matches"][key] = await _match(row["kind"], guess["title"], guess.get("year"))
-            except Exception as exc:  # noqa: BLE001 -- asked again on the next pass
+            except Exception as exc:
                 log.info("TMDB match for %s failed: %r", guess["title"], exc)
                 continue
         match = data["matches"][key]
@@ -438,7 +438,7 @@ async def discover() -> dict[str, int]:
             matched += 1
             try:
                 held = await asyncio.to_thread(_held, row["kind"], match, guess.get("season"))
-            except Exception:  # noqa: BLE001 -- a root not reachable: kept without it
+            except Exception:
                 held = {}
             # A film the library has in German already is no news.
             if row["kind"] == "movie" and held.get("german"):
@@ -475,12 +475,12 @@ def review() -> dict[str, Any]:
     data = load()
     try:
         index = _library()
-    except Exception:  # noqa: BLE001 -- a root not reachable: shown without it
+    except Exception:
         index = {}
     cards: dict[str, dict[str, Any]] = {}
     unmatched: list[dict[str, Any]] = []
     removed = set(data["discarded_names"])
-    for ident, row in data["releases"].items():
+    for _ident, row in data["releases"].items():
         # Downloaded ones are the queue's now; a removed one's copies stay removed.
         if row.get("status") != "review" or not sharp(row["title"]) or plain_name(row["title"]) in removed:
             continue

@@ -139,7 +139,7 @@ def _save(data: dict[str, dict]) -> None:
         # destination lock without losing the state update.
         for attempt in range(8):
             try:
-                os.replace(tmp, p)  # noqa: PTH105 - explicit atomic replace
+                os.replace(tmp, p)
                 break
             except PermissionError:
                 if attempt == 7:

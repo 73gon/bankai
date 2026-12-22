@@ -96,7 +96,7 @@ _RULES: list[tuple[str, str, tuple[str, ...]]] = [
 _ERROR_PREFIX_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)\b:?\s*")
 
 # Public: stable set of category codes (an "other" bucket covers the rest).
-REASON_CODES: tuple[str, ...] = tuple(code for code, _label, _kw in _RULES) + ("other",)
+REASON_CODES: tuple[str, ...] = (*tuple(code for code, _label, _kw in _RULES), "other")
 
 
 def classify_reason(raw: str | None) -> tuple[str, str] | None:

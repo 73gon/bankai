@@ -27,9 +27,9 @@ from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
 from bankai.metadata import anilist
+from bankai.processor import bdmv
 from bankai.processor.naming import render_movie_path
 from bankai.torrent import actions as torrent_actions
-from bankai.processor import bdmv
 from bankai.torrent.matcher import find_video_files, pick_movie_file
 from bankai.torrent.qbittorrent import QBittorrentClient, QBittorrentError, TorrentStatus, patiently
 from bankai.web import anime_files, anime_layout, anime_unsorted, review
@@ -45,8 +45,9 @@ _ANIME_EPISODE = re.compile(
     flags=re.I,
 )
 # "S01E46": the E follows a digit, so the pattern above never sees it.
-from bankai.release_names import GERMAN_CODES, names_german  # noqa: E402
-from bankai.release_names import SEASON_EPISODE as _SEASON_EPISODE  # noqa: E402
+from bankai.release_names import GERMAN_CODES, names_german
+from bankai.release_names import SEASON_EPISODE as _SEASON_EPISODE
+
 # "01 (Part One)", "01 (Part Two)": one episode in two files (Re:Zero's double-length first, in Erai's batch).
 _PART = re.compile(r"(?<![A-Za-z])(?:Part|Pt\.?)\s*(?P<part>one|two|three|four|[1-4]|iv|i{1,3})(?![A-Za-z0-9])", flags=re.I)
 _PART_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "i": 1, "ii": 2, "iii": 3, "iv": 4}
@@ -340,7 +341,8 @@ def _named_entry(filename: str) -> tuple[int, str] | None:
     A replacement checks it before writing over anything: Re:Zero's second season, its batch taken
     for the first season, replaced the first season's thirteen episodes (Nov 2026).
     """
-    from bankai.web import anime as anime_web, erai
+    from bankai.web import anime as anime_web
+    from bankai.web import erai
 
     # A name without an episode number is no release name ("random.mkv" is AniList's "Random").
     if erai._erai_identity_name(filename) is None and anime_web.release_episode_info(filename)[1] is None:
@@ -597,7 +599,7 @@ async def _keep_only(qbit: QBittorrentClient, torrent_hash: str, keys: list[str]
     for _ in range(_FILE_LIST_TRIES):
         try:
             files = await qbit.files(torrent_hash)
-        except Exception as exc:  # noqa: BLE001 -- asked again
+        except Exception as exc:
             log.debug("[anime] no file list for %s yet: %s", torrent_hash[:8], exc)
         if files:
             break

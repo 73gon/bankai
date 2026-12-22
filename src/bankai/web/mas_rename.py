@@ -187,7 +187,7 @@ def _follow(renamed: dict[str, str]) -> None:
     for follow in (encode_library.follow_renames, track_cleanup.follow_renames):
         try:
             follow(renamed)
-        except Exception as exc:  # noqa: BLE001 -- a record left behind is read again later; the rename stands
+        except Exception as exc:
             log.warning("rename: records did not follow: %s", exc)
 
 
@@ -199,11 +199,11 @@ def _refresh(roots: list[Path], changed: list[Path]) -> None:
     for root in roots:
         try:
             library_walk.directories(root, rescan=True)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("Could not read %s again after a rename", root)
     try:
         jellyfin.queue(path if path.is_dir() else path.parent for path in changed)
-    except Exception as exc:  # noqa: BLE001 -- Jellyfin's own scan finds them
+    except Exception as exc:
         log.info("Jellyfin not told of the renames: %s", exc)
 
 

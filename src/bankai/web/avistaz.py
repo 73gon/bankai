@@ -478,6 +478,16 @@ async def mas_search(query: str, kind: str, *, pages: int = 1) -> list[Any]:
 
 
 __all__ = [
-    "ANIME_FORMATS", "AvistazError", "SITES", "anime_search", "configured", "description", "fetch_torrent",
-    "forget_token", "language_code", "mas_search", "search", "site_of",
+    "ANIME_FORMATS",
+    "SITES",
+    "AvistazError",
+    "anime_search",
+    "configured",
+    "description",
+    "fetch_torrent",
+    "forget_token",
+    "language_code",
+    "mas_search",
+    "search",
+    "site_of",
 ]

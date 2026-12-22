@@ -254,7 +254,7 @@ def _more_roots() -> list[tuple[str, str, Path, Any]]:
     for kind, label in (("anime", "Anime library"), ("movies", "Movies"), ("shows", "Shows")):
         try:
             roots = track_cleanup.roots(kind)
-        except Exception:  # noqa: BLE001 - an unreadable root list leaves the first root alone
+        except Exception:
             continue
         for root in roots:
             name = label + (" (English)" if root.rstrip("/").endswith("_en") else "")

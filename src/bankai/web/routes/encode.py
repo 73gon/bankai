@@ -10,7 +10,7 @@ from typing import Any
 
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
-    from bankai.web.app import (  # noqa: F401 -- app.py's own names, as the code used them there
+    from bankai.web.app import (
         Request,
         asyncio,
     )

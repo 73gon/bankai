@@ -19,7 +19,6 @@ hour the refresh ignores the mtimes and lists everything again.
 
 # Plain strings and os calls on purpose: this touches every directory of every
 # library, and a Path per entry is measurable over thousands of them.
-# ruff: noqa: PTH112, PTH116, PTH118, PTH122
 
 from __future__ import annotations
 

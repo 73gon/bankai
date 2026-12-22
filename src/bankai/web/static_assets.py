@@ -71,4 +71,4 @@ class AssetFiles(StaticFiles):
         return Response(body, headers=headers)
 
 
-__all__ = ["AssetFiles", "CACHE_FOREVER"]
+__all__ = ["CACHE_FOREVER", "AssetFiles"]

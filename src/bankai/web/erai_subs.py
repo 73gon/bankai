@@ -42,8 +42,8 @@ from bankai import net
 from bankai.atomic import write_json
 from bankai.config import get_settings
 from bankai.logging import get_logger
-from bankai.web import erai_site
 from bankai.loop_lock import LoopLock
+from bankai.web import erai_site
 
 log = get_logger(__name__)
 

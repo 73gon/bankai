@@ -2481,7 +2481,7 @@ def test_show_allowed_without_german_publishes_without_the_german_check(monkeypa
         allowed: _release(allowed, status="complete"),
         checked: _release(checked, status="complete", title="[Erai-raws] Other Show - 01 [1080p][HEVC]"),
     }
-    for info_hash, release in releases.items():
+    for _info_hash, release in releases.items():
         release["args"].append("--require-german-subtitles")
     key = erai._mapping_key(releases[allowed]["title"])
     monkeypatch.setattr(

@@ -107,7 +107,7 @@ def _busy_paths() -> list[str]:
     for module in (encode_library, browser_audio, track_cleanup):
         try:
             current = module.current_progress() or {}
-        except Exception:  # noqa: BLE001 -- a heartbeat that cannot be read holds nothing
+        except Exception:
             continue
         path = current.get("path") or (current.get("current") or {}).get("path") if isinstance(current, dict) else None
         if path:
@@ -229,7 +229,7 @@ def _work() -> None:
         try:
             how = move(row)
             _update(row["id"], status="done", step=how, finished_at=time.time(), done_bytes=row["size"])
-        except Exception as exc:  # noqa: BLE001 -- every failure is the move's outcome
+        except Exception as exc:
             log.warning("Move of %s failed: %s", row["source"], exc)
             _update(row["id"], status="failed", error=str(exc), finished_at=time.time())
         _refresh(Path(row["source"]).parent, Path(row["target"]).parent)
@@ -237,13 +237,14 @@ def _work() -> None:
 
 def _refresh(*folders: Path) -> None:
     """The page and the libraries read the held tree: read both roots again."""
-    from bankai.web import library_walk, media as media_mod
+    from bankai.web import library_walk
+    from bankai.web import media as media_mod
 
     media_mod.invalidate_server_cache()
     for folder in folders:
         try:
             library_walk.directories(folder, rescan=True)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("Could not read %s again after a move", folder)
 
 

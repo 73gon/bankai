@@ -255,7 +255,7 @@ def examples(cards: dict[str, Any]) -> list[dict[str, Any]]:
         choice = mas_artwork.automatic(row["kind"], row["tmdb_id"], language, kept=kept)
         posters, backdrops, logos = (kept.get(key) or [] for key in ("posters", "backdrops", "logos"))
         texted_backdrops = [item for item in backdrops if item.get("lang")]
-        groups, rest = mas_artwork._logo_groups(logos, wanted)
+        groups, _rest = mas_artwork._logo_groups(logos, wanted)
         tones = [artwork_pick.tone(item) for group in groups for item in group]
         foreign = any(artwork_pick.foreign(item) for item in [*posters, *texted_backdrops])
         stats.append({**row, "language": language, "count": len(posters) + len(backdrops), "choice": choice,

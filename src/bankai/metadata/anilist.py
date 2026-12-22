@@ -338,7 +338,7 @@ async def look_up_names(names: list[str], *, limit: int = 8) -> dict[str, int]:
         asked += 1
         try:
             results = await search(name, 5)
-        except Exception as exc:  # noqa: BLE001 -- asked again next time
+        except Exception as exc:
             log.info("AniList search for %r failed: %s", name, exc)
             continue
         same = [row["anilist_id"] for row in results
@@ -481,7 +481,7 @@ async def film_home(anilist_id: object) -> tuple[str, str]:
     aid = int(str(anilist_id))
     try:
         await ensure([aid], refresh=False)
-    except Exception as exc:  # noqa: BLE001 -- unknown is "unsure", never a guess
+    except Exception as exc:
         log.warning("AniList could not be asked about %s: %s", aid, exc)
     if not media(aid) or media(aid).get("missing"):
         return "unsure", "AniList could not be asked about it"

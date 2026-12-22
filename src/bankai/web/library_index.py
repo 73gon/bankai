@@ -396,7 +396,16 @@ def _mas(rows: Rows, cards: dict[str, Any]) -> None:
 
 def _anime(rows: Rows) -> None:
     from bankai.metadata import anilist, animelists
-    from bankai.web import age_ratings, anime_artwork, anime_collections, anime_files, anime_layout, genre_sync, genres, library_walk
+    from bankai.web import (
+        age_ratings,
+        anime_artwork,
+        anime_collections,
+        anime_files,
+        anime_layout,
+        genre_sync,
+        genres,
+        library_walk,
+    )
 
     root = anime_files.anime_root()
     store = anime_collections.load()

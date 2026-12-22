@@ -143,7 +143,7 @@ def size_bytes(number: str, unit: str) -> int:
 
 
 # A description's MediaInfo audio languages: the shared reading (``bankai.release_names``).
-from bankai.release_names import audio_languages  # noqa: E402
+from bankai.release_names import audio_languages
 
 
 def read_upload(page: str) -> dict[str, Any]:

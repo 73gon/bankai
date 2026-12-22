@@ -208,7 +208,7 @@ async def _found(query: str, kind: str) -> tuple[list, str | None]:
     # AvistaZ, when set up: not in Prowlarr, asked here (its rows say their audio languages).
     try:
         candidates = [*candidates, *await avistaz.mas_search(query, kind)]
-    except Exception as exc:  # noqa: BLE001 -- Prowlarr's rows still show
+    except Exception as exc:
         log.warning("AvistaZ search failed: %s", exc)
         problem = problem or f"AvistaZ could not be searched: {exc}"
     if candidates:  # an empty answer (an indexer down) is asked again next time
@@ -542,7 +542,7 @@ def english_subtitle_file(path: Path, listed: Callable[[Path], list[str] | None]
         return [name for name in listed(directory) or [] if os.path.splitext(name)[1].casefold() in SUBTITLE_SUFFIXES]
 
     for name in subtitles(path.parent):
-        stem, suffix = os.path.splitext(name)
+        stem, _suffix = os.path.splitext(name)
         if not stem.startswith(path.stem):
             continue
         qualifier = stem[len(path.stem):]

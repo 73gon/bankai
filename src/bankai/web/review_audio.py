@@ -176,7 +176,7 @@ def _run() -> None:
                 log.info("[review] reading the audio of %s once (%.0f GB)", path.name, path.stat().st_size / 1e9)
                 _prepare(path)
             _tidy(folder(path).parent)
-        except Exception as exc:  # noqa: BLE001 -- the next file goes on
+        except Exception as exc:
             log.warning("[review] could not prepare the audio of %s: %s", path, exc)
             with _lock:
                 _progress[str(path)] = {"percent": 0.0, "step": "Failed", "error": str(exc)}

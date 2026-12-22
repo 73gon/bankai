@@ -460,7 +460,7 @@ def test_a_title_s_own_number_is_not_taken_for_the_episode() -> None:
 def test_a_choice_for_a_name_is_not_taken_for_a_release_uploaded_before_its_entry_began(anilist_data) -> None:
     """Erai names a new season as plainly as the first: the choice made for the new season's
     episodes took the first season's batch, uploaded two years earlier, for the new season."""
-    from datetime import datetime, UTC
+    from datetime import UTC, datetime
 
     from bankai.web import erai
 

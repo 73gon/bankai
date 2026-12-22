@@ -92,7 +92,7 @@ def report(anime: list[dict], mas: dict[str, list[dict]], inventory: dict[str, d
 
     for card in anime:
         key = ("anime", str(card["key"]))
-        n = lambda field: int(card.get(field) or 0)  # noqa: E731
+        n = lambda field: int(card.get(field) or 0)  # noqa: B023, E731
         titles.note(key, "wrong", n("verify_wrong"), f"{_plural(n('verify_wrong'), 'file')} not the episode filed as")
         titles.note(key, "length", n("verify_length"), f"{_plural(n('verify_length'), 'episode')} far off their runtime")
         titles.note(key, "missing", n("missing_available_count"),

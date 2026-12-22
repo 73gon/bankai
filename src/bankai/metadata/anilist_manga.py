@@ -10,13 +10,10 @@ its sequels and spin-offs.
 
 from __future__ import annotations
 
-import json
 import re
 import time
 from pathlib import Path
 from typing import Any
-
-import httpx
 
 from bankai import net
 from bankai.atomic import write_json

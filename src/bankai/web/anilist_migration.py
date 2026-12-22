@@ -231,7 +231,6 @@ async def shoko_groups() -> tuple[list[dict], list[dict]]:
     Asked of Shoko itself when it answers; else the last snapshot bankai took
     before changing a group.
     """
-    import httpx
 
     try:
         config = tomllib.loads(active_config_path().read_text(encoding="utf-8")).get("shoko") or {}
@@ -297,7 +296,6 @@ async def shoko_relations(series_ids: dict[int, int]) -> dict[int, list[tuple[in
     ``series_ids`` maps AniDB id -> Shoko series id. Also reads what bankai
     learned of AniDB relations before (anidb_relations.json).
     """
-    import httpx
 
     found: dict[int, list[tuple[int, str]]] = {}
     cached = (_read("anidb_relations.json", {}) or {}).get("aids") or {}

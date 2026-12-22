@@ -1038,7 +1038,7 @@ async def _german_title(payload: dict[str, Any]) -> str | None:
         return None
     try:
         found = await tmdb_titles.get_title_aliases(bare, kind="series" if episode else "movie", detailed=1)
-    except Exception as exc:  # noqa: BLE001 -- the English name is searched all the same
+    except Exception as exc:
         log.info("[german] TMDB not asked for the German title: %s", exc)
         return None
     for alias in found[:1]:
@@ -1052,7 +1052,7 @@ async def _german_title(payload: dict[str, Any]) -> str | None:
 
 # German audio in a release's name: the one check (``bankai.release_names``), here where the pipeline,
 # the reviews and their tests have always found it.
-from bankai.release_names import german_audio_named  # noqa: E402,F401
+from bankai.release_names import german_audio_named
 
 
 async def _copy_into_mkv(source: Path, out: Path) -> None:

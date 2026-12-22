@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import hashlib
 import functools
+import hashlib
 import html
 import json
 import os
@@ -37,10 +37,10 @@ from bankai.atomic import write_json, write_text
 from bankai.cli import bgjobs
 from bankai.config import get_settings
 from bankai.logging import get_logger
+from bankai.loop_lock import LoopLock
 from bankai.metadata import anilist
 from bankai.web import anime as anime_mod
 from bankai.web import anime_collections, anime_files, erai_site, erai_subs, updates
-from bankai.loop_lock import LoopLock
 
 log = get_logger(__name__)
 _NYAA_BASE = "https://nyaa.si"
@@ -1584,7 +1584,7 @@ def _save_state(state: dict[str, Any]) -> None:
         # (the file's time and size as it left them), so another process's write is never masked.
         try:
             now = path.stat()
-            same = _STATE_WRITTEN == (str(path), digest, now.st_mtime_ns, now.st_size)
+            same = (str(path), digest, now.st_mtime_ns, now.st_size) == _STATE_WRITTEN
         except OSError:
             same = False
         if not same:
