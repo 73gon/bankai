@@ -10,7 +10,6 @@ its sequels and spin-offs.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import time
@@ -21,9 +20,10 @@ import httpx
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
-from bankai.metadata import anilist
 from bankai.loop_lock import LoopLock
+from bankai.metadata import anilist
 
 log = get_logger(__name__)
 
@@ -58,11 +58,6 @@ query ($q: String, $n: Int, $formats: [MediaFormat]) {
 }
 """
 
-_MEDIA: tuple[float, dict[int, dict]] | None = None
-# The store's mtime looked at once a second at most, as anilist.media_all (a page reads it in bursts).
-_MEDIA_CHECKED = 0.0
-_MEDIA_RECHECK_SECONDS = 1.0
-_MEDIA_PATH: Path | None = None
 _LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
@@ -75,26 +70,13 @@ def _store() -> Path:
     return bgjobs.jobs_root().parent / "anime_metadata" / "anilist_manga.json"
 
 
+# The store's mtime looked at once a second at most, as anilist.media_all (a page reads it in bursts).
+_MEDIA = KeptJson(lambda: _store(), int_keys, dict, recheck=1.0)
+
+
 def media_all() -> dict[int, dict]:
     """Everything kept from AniList's API about manga and light novels, by AniList id."""
-    global _MEDIA, _MEDIA_CHECKED, _MEDIA_PATH
-    now = time.monotonic()
-    path = _store()
-    if _MEDIA is not None and _MEDIA_PATH == path and now - _MEDIA_CHECKED < _MEDIA_RECHECK_SECONDS:
-        return _MEDIA[1]
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    _MEDIA_CHECKED = now
-    if _MEDIA is None or _MEDIA[0] != mtime or _MEDIA_PATH != path:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _MEDIA = (mtime, {int(key): row for key, row in raw.items() if str(key).isdigit()})
-        _MEDIA_PATH = path
-    return _MEDIA[1]
+    return _MEDIA.get()
 
 
 def media(anilist_id: object) -> dict:
@@ -105,10 +87,8 @@ def media(anilist_id: object) -> dict:
 
 
 def _save(rows: dict[int, dict]) -> None:
-    global _MEDIA
-    path = _store()
-    write_json(path, {str(key): row for key, row in rows.items()}, ensure_ascii=False)
-    _MEDIA = None
+    write_json(_store(), {str(key): row for key, row in rows.items()}, ensure_ascii=False)
+    _MEDIA.forget()
 
 
 def parse(item: dict) -> dict:
@@ -163,28 +143,7 @@ async def ensure(anilist_ids: set[int] | list[int], *, max_batches: int = 6, ref
         ][: anilist._BATCH * max_batches]
         if not wanted:
             return 0
-        fetched = 0
-        async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
-            for start in range(0, len(wanted), anilist._BATCH):
-                ids = wanted[start : start + anilist._BATCH]
-                try:
-                    answer = await anilist._ask(client, _QUERY, {"ids": ids})
-                except Exception as exc:
-                    log.warning("AniList could not be asked about manga: %s", exc)
-                    anilist._note(exc)
-                    break
-                anilist._note(None)
-                found = ((answer.get("data") or {}).get("Page") or {}).get("media") or []
-                seen = set()
-                for item in found:
-                    if isinstance(item, dict) and isinstance(item.get("id"), int):
-                        rows[item["id"]] = parse(item)
-                        seen.add(item["id"])
-                        fetched += 1
-                for missing in set(ids) - seen:
-                    rows[missing] = {**rows.get(missing, {}), "fetched_at": time.time(), "missing": True}
-                if start + anilist._BATCH < len(wanted):
-                    await asyncio.sleep(anilist._PAUSE)
+        fetched = await anilist.fetch_into(rows, wanted, _QUERY, parse, " about manga")
         _save(rows)
         return fetched
 

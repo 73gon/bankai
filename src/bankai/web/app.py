@@ -524,24 +524,6 @@ async def _in_qbittorrent(torrent_hash: str) -> bool:
         return False
 
 
-def _set_cli_option(args: list[str], option: str, value: str) -> list[str]:
-    """Return argv with one canonical ``option value`` pair."""
-    updated: list[str] = []
-    skip_next = False
-    for arg in args:
-        if skip_next:
-            skip_next = False
-            continue
-        if arg == option:
-            skip_next = True
-            continue
-        if arg.startswith(f"{option}="):
-            continue
-        updated.append(arg)
-    updated.extend([option, value])
-    return updated
-
-
 def _extract_year(s: str) -> int | None:
     """Pull a 4-digit year out of a title/filename, if present."""
     m = re.search(r"\((\d{4})\)", s) or re.search(r"\b(19|20)\d{2}\b", s)
@@ -4744,7 +4726,7 @@ def create_app() -> Any:
 
         if args and args[0] == "direct-download" and job.torrent_hash and await _in_qbittorrent(job.torrent_hash):
             # The torrent the failed attempt downloaded: taken up as it is, not fetched again.
-            args = _set_cli_option(args, "--info-hash", job.torrent_hash)
+            args = webjobs.set_cli_option(args, "--info-hash", job.torrent_hash)
 
         result = await asyncio.to_thread(
             webjobs.enqueue, kind=job.kind, title=job.title, args=args, retry_of=[job.id, *job.retry_of]
@@ -4777,8 +4759,8 @@ def create_app() -> Any:
             site = _stream_site_from_url(source_url)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        args = _set_cli_option(list(job.args), "--url", source_url)
-        args = _set_cli_option(args, "--site", site)
+        args = webjobs.set_cli_option(list(job.args), "--url", source_url)
+        args = webjobs.set_cli_option(args, "--site", site)
         return webjobs.enqueue(kind=job.kind, title=job.title, args=args)
 
     @app.delete("/api/queue/{job_id}")
@@ -5313,7 +5295,7 @@ def create_app() -> Any:
             # An explicit output bypasses the pipeline's normal
             # skip-existing guard. RemuxWorker writes and verifies a sibling
             # working file, then atomically replaces this path only on success.
-            args = _set_cli_option(args, "--out", str(output))
+            args = webjobs.set_cli_option(args, "--out", str(output))
         job = webjobs.enqueue(kind=best.kind, title=best.title, args=args)
         return {
             "redo": job,

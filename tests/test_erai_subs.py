@@ -133,7 +133,7 @@ def site(tmp_path, monkeypatch):
     """A member login set, the state under tmp_path, and the site above in place of the network."""
     monkeypatch.setattr(erai_site, "_store", lambda: tmp_path / "erai_site.json")
     monkeypatch.setattr(erai, "_state_path", lambda: tmp_path / "erai_automation.json")
-    monkeypatch.setattr(erai_site, "_LOADED", None)
+    erai_site._LOADED.forget()
     monkeypatch.setattr(erai_site, "configured", lambda: False)
     monkeypatch.setattr(erai_subs, "_REQUEST_DELAY_SECONDS", 0)
     monkeypatch.setattr(erai_subs, "_COOKIES", httpx.Cookies())

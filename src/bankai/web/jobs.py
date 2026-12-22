@@ -1100,6 +1100,82 @@ def tidy_failed_anime(*, now: float | None = None) -> dict[str, int]:
     return result
 
 
+def set_cli_option(args: list[str], option: str, value: str) -> list[str]:
+    """Return argv with one canonical ``option value`` pair."""
+    updated: list[str] = []
+    skip_next = False
+    for arg in args:
+        if skip_next:
+            skip_next = False
+            continue
+        if arg == option:
+            skip_next = True
+            continue
+        if arg.startswith(f"{option}="):
+            continue
+        updated.append(arg)
+    updated.extend([option, value])
+    return updated
+
+
+async def _torrents_held() -> set[str]:
+    """The hashes qBittorrent holds, lower-case; empty when it cannot be asked (nothing is then resumed)."""
+    from bankai.torrent.qbittorrent import QBittorrentClient
+
+    try:
+        async with QBittorrentClient(timeout=30.0) as qbit:
+            return {row.hash.casefold() for row in await qbit.list_torrents()}
+    except Exception as exc:  # noqa: BLE001 -- asked again next pass
+        log.info("qBittorrent could not list its torrents: %r", exc)
+        return set()
+
+
+# Movies and shows cut off by a restart (resume_cut_off_downloads): taken up again on their torrent.
+_RESUME_MAX_ATTEMPTS = 3
+
+
+def resume_cut_off_downloads(in_qbittorrent: set[str], *, now: float | None = None) -> dict[str, int]:
+    """Failed movie and show downloads whose process a restart ended run again on their own torrent.
+
+    A reboot ends every job's process (a bankai-web restart does not); its download was marked
+    failed and nothing took it up, while qBittorrent went on downloading for nobody -- Steve at
+    25% after the reboot of Nov 30 2026. Only a job that died without a word (no exit code, no
+    error in its log) and whose torrent qBittorrent still has (``in_qbittorrent``, lower-case
+    hashes) is run again, on that torrent (``--info-hash``, as the Retry button does), at most
+    three times; a slow or seederless torrent is no reason to stop (processor.direct).
+    """
+    now = time.time() if now is None else now
+    try:
+        attempts = json.loads(_tidy_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        attempts = {}
+    result = {"resumed": 0, "kept": 0}
+    for job in sorted(bgjobs.list_jobs(), key=lambda row: row.finished_at or 0):
+        args = list(job.args or [])
+        if job.status != "failed" or not args or args[0] != "direct-download":
+            continue
+        torrent = (job.torrent_hash or "").casefold()
+        if job.exit_code is not None or not torrent or torrent not in in_qbittorrent or bgjobs.failure_reason(job):
+            continue
+        key = f"direct|{torrent}"
+        tries = int((attempts.get(key) or {}).get("count") or 0)
+        if tries >= _RESUME_MAX_ATTEMPTS or now - float(job.finished_at or 0) < _TIDY_WAIT_SECONDS:
+            result["kept"] += 1
+            continue
+        queued = enqueue(
+            kind=job.kind, title=job.title, args=set_cli_option(args, "--info-hash", torrent),
+            retry_of=[job.id, *job.retry_of],
+        )
+        if queued.get("status") in {"running", "queued", "duplicate"}:
+            bgjobs.archive(job)
+            attempts[key] = {"count": tries + 1, "at": now}
+            result["resumed"] += 1
+            log.info("[queue] %s cut off by a restart: taken up again on its torrent (attempt %d)", job.title, tries + 1)
+    if result["resumed"]:
+        write_json(_tidy_path(), attempts, ensure_ascii=False)
+    return result
+
+
 def _archive_jobs() -> int:
     from bankai.web import erai
 
@@ -1485,9 +1561,12 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                 with _pass_running("job_archive"):
                     moved = await asyncio.to_thread(_archive_jobs)
                     tidied = await asyncio.to_thread(tidy_failed_anime)
-                    _pass_result("job_archive", tidied)
+                    resumed = await asyncio.to_thread(resume_cut_off_downloads, await _torrents_held())
+                    _pass_result("job_archive", {**tidied, **resumed})
                 if moved:
                     log.info("Archived %d finished job(s) nobody needs any more", moved)
+                if resumed["resumed"]:
+                    log.info("Downloads cut off by a restart taken up again: %d", resumed["resumed"])
                 if tidied["removed"] or tidied["retried"]:
                     log.info("Failed anime downloads: %d removed, %d run again", tidied["removed"], tidied["retried"])
             except asyncio.CancelledError:
@@ -1750,8 +1829,10 @@ def _job_reason(j: bgjobs.BgJob) -> str | None:
     """
     if j.status != "failed":
         return None
+    # Not "timed out": the classifier reads that first, and every job a restart cut off showed as
+    # "Timed out" (Steve, Babygirl, Ash at the reboot of Nov 30 2026).
     return bgjobs.failure_reason(j) or (
-        "Stopped before completing \u2014 no error was logged (the job was likely interrupted or timed out)"
+        "Stopped before completing \u2014 no error was logged (the job was likely interrupted by a restart)"
     )
 
 

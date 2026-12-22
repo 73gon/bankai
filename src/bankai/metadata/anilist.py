@@ -21,6 +21,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,9 +31,10 @@ import httpx
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
-from bankai.metadata import jikan, offline
 from bankai.loop_lock import LoopLock
+from bankai.metadata import jikan, offline
 
 log = get_logger(__name__)
 
@@ -115,12 +117,6 @@ query ($q: String, $n: Int) {
 """
 _STREAMING = re.compile(r"^Episode\s+(\d+)\s*[-–:]\s*(.+)$", re.IGNORECASE)
 
-_MEDIA: tuple[float, dict[int, dict]] | None = None
-# When the store's mtime was last looked at: a page reads media() a thousand times in a burst,
-# and a stat each time cost the manga drawer 0.6 s of its 1.5 (Nov 2026).
-_MEDIA_CHECKED = 0.0
-_MEDIA_RECHECK_SECONDS = 1.0
-_MEDIA_PATH: Path | None = None
 _LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # The last time AniList could not be asked and what it said, for the dashboard;
 # cleared by the next answer. Without it a refused pass reads as "nothing to do".
@@ -139,26 +135,14 @@ def _media_store() -> Path:
     return found
 
 
+# Trusted a second without a stat: a page reads media() a thousand times in a burst, and a stat each time
+# cost the manga drawer 0.6 s of its 1.5 (Nov 2026).
+_MEDIA = KeptJson(lambda: _media_store(), int_keys, dict, recheck=1.0)
+
+
 def media_all() -> dict[int, dict]:
     """Everything kept from AniList's API, by AniList id."""
-    global _MEDIA, _MEDIA_CHECKED, _MEDIA_PATH
-    now = time.monotonic()
-    path = _media_store()
-    if _MEDIA is not None and _MEDIA_PATH == path and now - _MEDIA_CHECKED < _MEDIA_RECHECK_SECONDS:
-        return _MEDIA[1]
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    _MEDIA_CHECKED = now
-    if _MEDIA is None or _MEDIA[0] != mtime or _MEDIA_PATH != path:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _MEDIA = (mtime, {int(key): row for key, row in raw.items() if str(key).isdigit()})
-        _MEDIA_PATH = path
-    return _MEDIA[1]
+    return _MEDIA.get()
 
 
 def media(anilist_id: object) -> dict:
@@ -169,10 +153,8 @@ def media(anilist_id: object) -> dict:
 
 
 def _save_media(rows: dict[int, dict]) -> None:
-    global _MEDIA
-    path = _media_store()
-    write_json(path, {str(key): row for key, row in rows.items()}, ensure_ascii=False)
-    _MEDIA = None
+    write_json(_media_store(), {str(key): row for key, row in rows.items()}, ensure_ascii=False)
+    _MEDIA.forget()
 
 
 def _date(parts: dict | None) -> str | None:
@@ -284,31 +266,40 @@ async def ensure(anilist_ids: set[int] | list[int], *, max_batches: int = 6, ref
         ][: _BATCH * max_batches]
         if not wanted:
             return 0
-        fetched = 0
-        async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
-            for start in range(0, len(wanted), _BATCH):
-                ids = wanted[start : start + _BATCH]
-                try:
-                    answer = await _ask(client, _QUERY, {"ids": ids})
-                except Exception as exc:
-                    log.warning("AniList could not be asked: %s", exc)
-                    _note(exc)
-                    break
-                _note(None)
-                found = ((answer.get("data") or {}).get("Page") or {}).get("media") or []
-                seen = set()
-                for item in found:
-                    if isinstance(item, dict) and isinstance(item.get("id"), int):
-                        rows[item["id"]] = parse(item)
-                        seen.add(item["id"])
-                        fetched += 1
-                # Gone from AniList: remembered as such rather than asked for again.
-                for missing in set(ids) - seen:
-                    rows[missing] = {**rows.get(missing, {}), "fetched_at": time.time(), "missing": True}
-                if start + _BATCH < len(wanted):
-                    await asyncio.sleep(_PAUSE)
+        fetched = await fetch_into(rows, wanted, _QUERY, parse)
         _save_media(rows)
         return fetched
+
+
+async def fetch_into(
+    rows: dict[int, dict], wanted: list[int], query: str, parse: Callable[[dict], dict], what: str = ""
+) -> int:
+    """Ask AniList ``query`` about ``wanted``, ``_BATCH`` ids a request, and put each answer into ``rows`` as
+    ``parse`` makes it; anime and manga both. How many came back. Stops at the first refusal."""
+    fetched = 0
+    async with httpx.AsyncClient(timeout=30, headers={"Content-Type": "application/json"}) as client:
+        for start in range(0, len(wanted), _BATCH):
+            ids = wanted[start : start + _BATCH]
+            try:
+                answer = await _ask(client, query, {"ids": ids})
+            except Exception as exc:
+                log.warning("AniList could not be asked%s: %s", what, exc)
+                _note(exc)
+                break
+            _note(None)
+            found = ((answer.get("data") or {}).get("Page") or {}).get("media") or []
+            seen = set()
+            for item in found:
+                if isinstance(item, dict) and isinstance(item.get("id"), int):
+                    rows[item["id"]] = parse(item)
+                    seen.add(item["id"])
+                    fetched += 1
+            # Gone from AniList: remembered as such rather than asked for again.
+            for missing in set(ids) - seen:
+                rows[missing] = {**rows.get(missing, {}), "fetched_at": time.time(), "missing": True}
+            if start + _BATCH < len(wanted):
+                await asyncio.sleep(_PAUSE)
+    return fetched
 
 
 # Names the title index did not know, as AniList's search answered them: {compact name: [id or None, when]}.

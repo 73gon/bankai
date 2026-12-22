@@ -18,7 +18,7 @@ REAL_ENSURE = anilist.ensure
 @pytest.fixture
 def state(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setattr(jikan, "_STORE", None)
+    jikan._STORE.forget()
     monkeypatch.setattr(jikan, "_PAUSE", 0)
     return tmp_path
 

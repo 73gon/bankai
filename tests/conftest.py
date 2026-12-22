@@ -136,12 +136,12 @@ class AniListData:
 
 
 def reset_anilist_caches() -> None:
-    anilist._MEDIA = None
+    anilist._MEDIA.forget()
     anilist._INDEX = None
-    offline._LOADED = None
-    offline._CROSS = None
+    offline._LOADED.forget()
+    offline._CROSS.forget()
     anime_collections._TABLES = None
-    anime_files._CACHE = None
+    anime_files._CACHE.forget()
 
 
 @pytest.fixture(autouse=True)
@@ -158,8 +158,8 @@ def _isolated_anime_state(tmp_path_factory, monkeypatch):
     from bankai.metadata import anilist_manga
     from bankai.web import manga_series
 
-    monkeypatch.setattr(anilist, "_MEDIA_RECHECK_SECONDS", 0.0)
-    monkeypatch.setattr(anilist_manga, "_MEDIA_RECHECK_SECONDS", 0.0, raising=False)
+    monkeypatch.setattr(anilist._MEDIA, "recheck", 0.0)
+    monkeypatch.setattr(anilist_manga._MEDIA, "recheck", 0.0)
     monkeypatch.setattr(manga_series, "_LINKS_SECONDS", 0.0)
     reset_anilist_caches()
 

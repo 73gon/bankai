@@ -21,6 +21,7 @@ import httpx
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
+from bankai.kept_json import KeptJson, a_dict
 from bankai.logging import get_logger
 
 log = get_logger(__name__)
@@ -37,7 +38,6 @@ _VERSION = 2
 # Languages asked for: English, Japanese, German, and none (textless).
 _LANGUAGES = "en,ja,de,null"
 
-_LOADED: tuple[float, dict[str, dict]] | None = None
 # Who could not be asked this pass, and what they said: the dashboard shows it.
 last_error: dict[str, str] = {}
 
@@ -61,27 +61,17 @@ def url(path: str, size: str = "original") -> str:
     return f"{_IMAGES}{size}{path}"
 
 
+_LOADED = KeptJson(lambda: _store(), a_dict, dict)
+
+
 def _load() -> dict[str, dict]:
-    global _LOADED
-    path = _store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _LOADED is None or _LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _LOADED = (mtime, raw if isinstance(raw, dict) else {})
-    return _LOADED[1]
+    return _LOADED.get()
 
 
 def _save(rows: dict[str, dict]) -> None:
-    global _LOADED
     path = _store()
     write_json(path, rows, ensure_ascii=False)
-    _LOADED = None
+    _LOADED.forget()
 
 
 def _trim(images: list[dict]) -> list[dict]:
@@ -160,8 +150,10 @@ async def ensure(kind: str, tmdb_id: int, seasons: set[int] = frozenset(), *, fo
                     row = {"posters": [], "backdrops": [], "logos": [], "seasons": {}}
                 else:
                     response.raise_for_status()
-                    data = response.json()
+                    details = response.json()
+                    data = details.get("images") or {}
                     row = {
+                        "titles": _titles(details),
                         "posters": _trim(data.get("posters")),
                         "backdrops": _trim(data.get("backdrops")),
                         "logos": _trim(data.get("logos")),
@@ -199,27 +191,16 @@ async def ensure(kind: str, tmdb_id: int, seasons: set[int] = frozenset(), *, fo
 # source, by the TMDB id Jellyfin keeps -- Jellyfin's own Genres come from whichever provider
 # matched, and a wrong TVDB match gave Avatar: The Way of Water its stunt documentary's.
 
-_GENRES_LOADED: tuple[float, dict[str, dict]] | None = None
-
 
 def _genre_store() -> Path:
     return bgjobs.jobs_root().parent / "anime_metadata" / "tmdb_genres.json"
 
 
+_GENRES_LOADED = KeptJson(lambda: _genre_store(), a_dict, dict)
+
+
 def _genre_rows() -> dict[str, dict]:
-    global _GENRES_LOADED
-    path = _genre_store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _GENRES_LOADED is None or _GENRES_LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _GENRES_LOADED = (mtime, raw if isinstance(raw, dict) else {})
-    return _GENRES_LOADED[1]
+    return _GENRES_LOADED.get()
 
 
 def genres(kind: str, tmdb_id: int | str) -> list[str] | None:
@@ -230,7 +211,6 @@ def genres(kind: str, tmdb_id: int | str) -> list[str] | None:
 
 async def ensure_genres(items: list[tuple[str, int | str]], *, at_once: int = 8) -> int:
     """Ask TMDB for the genres of the films and shows not kept, or kept longer than a month. How many were asked."""
-    global _GENRES_LOADED
     if not configured():
         return 0
     rows = _genre_rows()
@@ -265,7 +245,7 @@ async def ensure_genres(items: list[tuple[str, int | str]], *, at_once: int = 8)
         merged = {**_genre_rows(), **found}
         path = _genre_store()
         write_json(path, merged, ensure_ascii=False)
-        _GENRES_LOADED = None
+        _GENRES_LOADED.forget()
     return len(found)
 
 
@@ -273,27 +253,16 @@ async def ensure_genres(items: list[tuple[str, int | str]], *, at_once: int = 8)
 # Each show's content ratings by country (``/tv/{id}/content_ratings``: "DE" -> "16", "US" -> "TV-MA"),
 # kept a month: web.age_ratings makes the FSK rating of anime and shows from them.
 
-_RATINGS_LOADED: tuple[float, dict[str, dict]] | None = None
-
 
 def _ratings_store() -> Path:
     return bgjobs.jobs_root().parent / "anime_metadata" / "tmdb_ratings.json"
 
 
+_RATINGS_LOADED = KeptJson(lambda: _ratings_store(), a_dict, dict)
+
+
 def _ratings_rows() -> dict[str, dict]:
-    global _RATINGS_LOADED
-    path = _ratings_store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _RATINGS_LOADED is None or _RATINGS_LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _RATINGS_LOADED = (mtime, raw if isinstance(raw, dict) else {})
-    return _RATINGS_LOADED[1]
+    return _RATINGS_LOADED.get()
 
 
 def content_ratings(tmdb_id: int | str) -> dict[str, str] | None:
@@ -304,7 +273,6 @@ def content_ratings(tmdb_id: int | str) -> dict[str, str] | None:
 
 async def ensure_content_ratings(ids: list[int | str], *, at_once: int = 8) -> int:
     """Ask TMDB for the content ratings of the shows not kept, or kept longer than a month. How many were asked."""
-    global _RATINGS_LOADED
     if not configured():
         return 0
     rows = _ratings_rows()
@@ -342,7 +310,7 @@ async def ensure_content_ratings(ids: list[int | str], *, at_once: int = 8) -> i
         merged = {**_ratings_rows(), **found}
         path = _ratings_store()
         write_json(path, merged, ensure_ascii=False)
-        _RATINGS_LOADED = None
+        _RATINGS_LOADED.forget()
     return len(found)
 
 

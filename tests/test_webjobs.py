@@ -622,3 +622,56 @@ def test_a_failed_download_of_a_blacklisted_entry_goes_and_is_never_run_again(mo
 
     assert webjobs.tidy_failed_anime(now=10_000.0) == {"removed": 1, "retried": 0, "kept": 0}
     assert deleted == ["uta"] and queued == []
+
+
+def test_a_movie_download_a_restart_cut_off_is_taken_up_again_on_its_torrent(monkeypatch):
+    """A reboot ended the job's process; qBittorrent went on downloading for nobody (Steve, Nov 2026)."""
+    from types import SimpleNamespace
+
+    from bankai.cli import bgjobs as bg
+    from bankai.web import jobs as webjobs
+
+    def job(ident, torrent, *, exit_code=None, reason=None, finished_at=1000.0):
+        return SimpleNamespace(
+            id=ident, status="failed", title=ident, kind="movie", finished_at=finished_at, exit_code=exit_code,
+            torrent_hash=torrent, reason=reason, retry_of=[],
+            args=["direct-download", "--release-title", ident, "--kind", "movie"],
+        )
+
+    rows = [
+        job("cut", "ABC"),                                  # died without a word, torrent still there: resumed
+        job("gone", "def"),                                 # its torrent was removed: left for a look
+        job("errored", "abc", reason="QBittorrentError: torrent disappeared"),  # failed for a reason: left
+        job("exited", "abc", exit_code=1),                  # ended on its own: left
+        job("recent", "abc", finished_at=9_500.0),          # cut off minutes ago: next pass
+    ]
+    queued, archived = [], []
+    monkeypatch.setattr(bg, "list_jobs", lambda: rows)
+    monkeypatch.setattr(bg, "failure_reason", lambda row: row.reason)
+    monkeypatch.setattr(bg, "archive", lambda row: archived.append(row.id) or True)
+    monkeypatch.setattr(webjobs, "enqueue", lambda **kw: queued.append(kw) or {"status": "queued"})
+
+    assert webjobs.resume_cut_off_downloads({"abc"}, now=10_000.0) == {"resumed": 1, "kept": 1}
+    assert archived == ["cut"] and [kw["title"] for kw in queued] == ["cut"]
+    args = queued[0]["args"]
+    assert args[args.index("--info-hash") + 1] == "abc" and queued[0]["retry_of"] == ["cut"]
+    # Three times at most.
+    for _ in range(3):
+        rows[0] = job("cut", "abc")
+        webjobs.resume_cut_off_downloads({"abc"}, now=10_000.0)
+    assert len(queued) == 3
+    # qBittorrent not answering: nothing is resumed.
+    rows[:] = [job("other", "fff")]
+    assert webjobs.resume_cut_off_downloads(set(), now=10_000.0) == {"resumed": 0, "kept": 0}
+
+
+def test_a_job_that_died_without_a_word_reads_as_interrupted_not_timed_out(monkeypatch):
+    from types import SimpleNamespace
+
+    from bankai.cli import bgjobs as bg
+    from bankai.web import jobs as webjobs
+    from bankai.web import reasons
+
+    monkeypatch.setattr(bg, "failure_reason", lambda job: None)
+    raw = webjobs._job_reason(SimpleNamespace(status="failed"))
+    assert reasons.classify_reason(raw)[0] == "interrupted"

@@ -54,7 +54,7 @@ def library(tmp_path, monkeypatch):
         json.dumps({str(aid): {"synonyms": [], "relations": [], "fetched_at": time.time(), **row} for aid, row in entries.items()}),
         encoding="utf-8",
     )
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     return {"manga": manga, "novels": novels, "downloads": downloads}
 
 
@@ -291,7 +291,7 @@ def test_only_what_fills_a_gap_goes_into_the_library_and_the_review_says_so(libr
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(FRIEREN)] |= {"status": "FINISHED", "volumes": 2, "chapters": 10}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(FRIEREN, "manga")
     # Volume 1, then chapter files from 6 on: chapter 5 is in no book.
     cbz(folder / "Vol 01.cbz", [f"Frieren - c{n:03d} (v01) - p001.jpg" for n in range(1, 5)])
@@ -327,7 +327,7 @@ def test_a_volume_holds_its_chapters_from_first_to_last_and_two_volumes_those_be
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(FRIEREN)] |= {"status": "FINISHED", "volumes": 3, "chapters": 25}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(FRIEREN, "manga")
     # Chapter 5's pages named for chapter 4, and the last chapters of the series before
     # (JoJo Part 5's first volume opens with Part 4's 172-174).
@@ -560,7 +560,7 @@ def test_a_series_graph_holds_its_anime_and_its_other_manga(library, monkeypatch
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(MUSHOKU_NOVEL)]["relations"] = [[MUSHOKU_ANIME, "ADAPTATION", "ANIME", "TV"], [MUSHOKU_MANGA, "ALTERNATIVE", "MANGA", "MANGA"]]
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     monkeypatch.setattr(manga_meta, "ensure", lambda *_a, **_k: asyncio.sleep(0, 0))
     monkeypatch.setattr(anilist, "ensure", lambda *_a, **_k: asyncio.sleep(0, 0))
     monkeypatch.setattr(anime_files, "by_entry", lambda rows=None: {MUSHOKU_ANIME: {1: ["x"]}})
@@ -579,7 +579,7 @@ def test_a_finished_series_with_every_volume_needs_nothing_and_dead_releases_are
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(OSHI)] |= {"status": "FINISHED", "volumes": 16}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(OSHI, "manga")
     for number in range(1, 17):
         (folder / f"Vol {number:02d}.cbz").write_bytes(b"x")
@@ -672,7 +672,7 @@ def test_a_series_breakdown_says_where_each_chapter_is_and_which_are_missing(lib
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(FRIEREN)] |= {"status": "RELEASING", "volumes": None, "chapters": 30}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(FRIEREN, "manga")
     cbz(folder / "Vol 01.cbz", [f"Frieren - c{n:03d} (v01) - p00{n}.jpg" for n in range(1, 8)])
     cbz(folder / "Vol 02.cbz", ["001.jpg", "002.jpg"])  # names no chapter: between its neighbours
@@ -705,7 +705,7 @@ def test_a_finished_series_with_every_volume_is_whole_even_where_its_pages_name_
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(OSHI)] |= {"status": "FINISHED", "volumes": 3, "chapters": 30}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(OSHI, "manga")
     cbz(folder / "Vol 01.cbz", [f"Oshi no Ko - c{n:03d} (v01) - p001.jpg" for n in range(1, 11)])
     cbz(folder / "Vol 02.cbz", ["a/001.jpg"])
@@ -728,7 +728,7 @@ def test_every_file_of_a_series_is_in_a_row_beside_where_it_belongs(library):
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(FRIEREN)] |= {"status": "RELEASING", "volumes": None, "chapters": 30}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(FRIEREN, "manga")
     cbz(folder / "Vol 00.cbz", ["Frieren - c000 (v00) - p001.jpg"])
     cbz(folder / "Vol 01.cbz", [f"Frieren - c{n:03d} (v01) - p001.jpg" for n in range(1, 6)])
@@ -767,7 +767,7 @@ def test_a_light_novel_s_breakdown_counts_volumes(library):
     store = json.loads(manga_meta._store().read_text(encoding="utf-8"))
     store[str(MUSHOKU_NOVEL)] |= {"status": "FINISHED", "volumes": 5}
     manga_meta._store().write_text(json.dumps(store), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     folder = manga_library.ensure_folder(MUSHOKU_NOVEL, "novel")
     for name in ("Vol 01.epub", "Vol 02.epub", "Vol 05.epub", "Vol 05.5.epub"):
         (folder / name).write_bytes(b"x")
@@ -837,7 +837,7 @@ def test_a_book_is_suggested_the_first_number_its_new_series_lacks_when_its_own_
     data = json.loads(store.read_text(encoding="utf-8"))
     data[str(OSHI)].update(volumes=3, chapters=None)
     store.write_text(json.dumps(data), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
     source = manga_library.ensure_folder(FRIEREN, "manga")
     for name in ("Vol 00.cbz", "Vol 02.cbz", "Chapter 0168.1.cbz"):
         (source / name).write_bytes(b"x")
@@ -1019,7 +1019,7 @@ def ghouls(*, jack=False):
     for aid, row in entries.items():
         data[str(aid)] = {"synonyms": [], "fetched_at": time.time(), "format": "MANGA", "romaji": row["english"], **row}
     store.write_text(json.dumps(data), encoding="utf-8")
-    manga_meta._MEDIA = None
+    manga_meta._MEDIA.forget()
 
 
 def shelve(library, folder, aid, *books):

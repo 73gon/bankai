@@ -33,6 +33,7 @@ import httpx
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson
 from bankai.logging import get_logger
 from bankai.metadata import anilist, animelists, tmdb, tmdb_titles
 from bankai.web import anime_collections, anime_files, genres, jellyfin
@@ -50,36 +51,29 @@ ESTIMATE: list[tuple[str, dict[str, int]]] = [
 ]
 
 _LOCK = threading.RLock()
-_LOADED: tuple[float, dict[str, Any]] | None = None
 
 
 def _path() -> Path:
     return bgjobs.jobs_root().parent / "age_ratings.json"
 
 
+def _parts(raw: object) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    return {part: dict(raw.get(part) or {}) for part in ("hand", "tmdb", "written")}
+
+
+_LOADED = KeptJson(lambda: _path(), _parts, (lambda: _parts({})))
+
+
 def load() -> dict[str, Any]:
     """``hand`` {key: age}, ``tmdb`` {key: {id, name, how}}, ``written`` {key: {rating, tmdb_id, at, items}}."""
-    global _LOADED
-    path = _path()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {"hand": {}, "tmdb": {}, "written": {}}
-    if _LOADED is None or _LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raw = {}
-        raw = raw if isinstance(raw, dict) else {}
-        _LOADED = (mtime, {part: dict(raw.get(part) or {}) for part in ("hand", "tmdb", "written")})
-    return {part: dict(rows) for part, rows in _LOADED[1].items()}
+    return {part: dict(rows) for part, rows in _LOADED.get().items()}
 
 
 def save(store: dict[str, Any]) -> None:
-    global _LOADED
     path = _path()
     write_json(path, store, ensure_ascii=False, indent=1, sort_keys=True)
-    _LOADED = None
+    _LOADED.forget()
 
 
 def fsk(age: int) -> str:

@@ -35,7 +35,7 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(erai_site, "_store", lambda: tmp_path / "erai_site.json")
     monkeypatch.setattr(erai, "_state_path", lambda: tmp_path / "erai_automation.json")
     monkeypatch.setattr(erai_site, "configured", lambda: True)
-    monkeypatch.setattr(erai_site, "_LOADED", None)
+    erai_site._LOADED.forget()
     return tmp_path
 
 

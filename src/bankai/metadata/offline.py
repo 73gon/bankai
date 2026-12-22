@@ -25,6 +25,7 @@ from pathlib import Path
 import httpx
 
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
 
@@ -40,8 +41,6 @@ _ANIDB_SOURCE = re.compile(r"https?://anidb\.net/anime/(\d+)")
 # The database's placeholder for an anime without artwork.
 _NO_PICTURE = ("no_pic", "noimage", "placeholder")
 
-_LOADED: tuple[float, dict[int, dict]] | None = None
-_CROSS: tuple[float, dict[int, int]] | None = None
 _REFRESH_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
@@ -59,21 +58,13 @@ def _romanised(value: str) -> bool:
     return bool(letters) and all("LATIN" in unicodedata.name(character, "") for character in letters)
 
 
+_LOADED = KeptJson(lambda: _store(), int_keys, dict)
+_CROSS = KeptJson(lambda: _cross_store(), lambda raw: {key: int(value) for key, value in int_keys(raw).items()}, dict)
+
+
 def entries() -> dict[int, dict]:
     """AniList id -> {title, synonyms, type, episodes, status, year, season, picture, anidb, related}."""
-    global _LOADED
-    path = _store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _LOADED is None or _LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _LOADED = (mtime, {int(key): row for key, row in raw.items() if str(key).isdigit()})
-    return _LOADED[1]
+    return _LOADED.get()
 
 
 def entry(anilist_id: object) -> dict:
@@ -85,20 +76,8 @@ def entry(anilist_id: object) -> dict:
 
 def anilist_of_anidb(anidb_id: object) -> int | None:
     """The AniList entry an AniDB one is; for moving what was kept by AniDB id."""
-    global _CROSS
-    path = _cross_store()
     try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return None
-    if _CROSS is None or _CROSS[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        _CROSS = (mtime, {int(key): int(value) for key, value in raw.items() if str(key).isdigit()})
-    try:
-        return _CROSS[1].get(int(anidb_id))  # type: ignore[arg-type]
+        return _CROSS.get().get(int(anidb_id))  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
 

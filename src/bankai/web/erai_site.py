@@ -33,6 +33,7 @@ import httpx
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
+from bankai.kept_json import KeptJson
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
 
@@ -85,7 +86,6 @@ def kinds(category: str) -> set[str]:
         found.add("airing")
     return found
 
-_LOADED: tuple[float, dict] | None = None
 _LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
@@ -101,28 +101,18 @@ def _empty() -> dict[str, Any]:
     return {"releases": {}, "backfill_next": 2, "complete": False, "shows": {}, "updated_at": 0.0}
 
 
+_LOADED = KeptJson(lambda: _store(), (lambda raw: {**_empty(), **(raw if isinstance(raw, dict) else {})}), _empty)
+
+
 def load() -> dict[str, Any]:
     """The index as last saved; re-read when the file changes (another process wrote it)."""
-    global _LOADED
-    path = _store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return _empty()
-    if _LOADED is None or _LOADED[0] != mtime:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return _empty()
-        _LOADED = (mtime, {**_empty(), **(data if isinstance(data, dict) else {})})
-    return _LOADED[1]
+    return _LOADED.get()
 
 
 def _save(index: dict[str, Any]) -> None:
-    global _LOADED
     path = _store()
     write_json(path, index, ensure_ascii=False, separators=(",", ":"))
-    _LOADED = None
+    _LOADED.forget()
 
 
 def lookup(info_hash: str) -> dict[str, Any] | None:
@@ -224,8 +214,7 @@ def _merge(rows: list[dict[str, Any]], **changes: Any) -> int:
     from bankai.web import erai
 
     with erai._STATE_LOCK:
-        global _LOADED
-        _LOADED = None
+        _LOADED.forget()
         index = load()
         known = index["releases"]
         new = 0

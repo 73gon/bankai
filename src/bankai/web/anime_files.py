@@ -23,10 +23,9 @@ from pathlib import Path, PurePosixPath
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
 from bankai.config import get_settings
+from bankai.kept_json import KeptJson
 
 Pairs = list[tuple[int, int]]
-
-_CACHE: tuple[float, dict[str, Pairs]] | None = None
 
 
 def _path() -> Path:
@@ -71,32 +70,26 @@ def locations(rel: str) -> list[Path]:
     return [anime_root().joinpath(*parts), staging_root().joinpath(*parts)]
 
 
+def _rows(raw: object) -> dict[str, Pairs]:
+    rows: dict[str, Pairs] = {}
+    for rel, pairs in (raw.items() if isinstance(raw, dict) else ()):
+        clean = [(int(a), int(e)) for a, e in pairs or [] if str(a).isdigit() and str(e).isdigit()]
+        if clean:
+            rows[str(rel)] = clean
+    return rows
+
+
+_CACHE = KeptJson(lambda: _path(), _rows, dict)
+
+
 def _read() -> dict[str, Pairs]:
-    global _CACHE
-    path = _path()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _CACHE is None or _CACHE[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        rows: dict[str, Pairs] = {}
-        for rel, pairs in (raw.items() if isinstance(raw, dict) else ()):
-            clean = [(int(a), int(e)) for a, e in pairs or [] if str(a).isdigit() and str(e).isdigit()]
-            if clean:
-                rows[str(rel)] = clean
-        _CACHE = (mtime, rows)
-    return _CACHE[1]
+    return _CACHE.get()
 
 
 def _write(rows: dict[str, Pairs]) -> None:
-    global _CACHE
     data = {rel: [list(pair) for pair in pairs] for rel, pairs in sorted(rows.items())}
     write_json(_path(), data, ensure_ascii=False, separators=(",", ":"))
-    _CACHE = None
+    _CACHE.forget()
 
 
 def load() -> dict[str, Pairs]:

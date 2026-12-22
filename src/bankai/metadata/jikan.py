@@ -25,6 +25,7 @@ import httpx
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
 
@@ -43,7 +44,6 @@ _PAUSE = 1.1
 _KEEP_AIRING = 7 * 86400
 _KEEP_FINISHED = 90 * 86400
 
-_STORE: tuple[float, dict[int, dict]] | None = None
 _LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 # The last time Jikan could not be asked and why, for the dashboard; cleared by the next answer.
 last_error: dict[str, object] = {}
@@ -53,20 +53,11 @@ def _store_path() -> Path:
     return bgjobs.jobs_root().parent / "anime_metadata" / "jikan_episodes.json"
 
 
+_STORE = KeptJson(lambda: _store_path(), int_keys, dict)
+
+
 def _load() -> dict[int, dict]:
-    global _STORE
-    path = _store_path()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _STORE is None or _STORE[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _STORE = (mtime, {int(key): row for key, row in raw.items() if str(key).isdigit()})
-    return _STORE[1]
+    return _STORE.get()
 
 
 def _save(rows: dict[int, dict], touched: set[int] | None = None) -> None:
@@ -76,13 +67,11 @@ def _save(rows: dict[int, dict], touched: set[int] | None = None) -> None:
     dropping what another process kept meanwhile -- the scheduler's pass did
     exactly that to a catch-up run's 205 entries.
     """
-    global _STORE
     if touched is not None:
-        _STORE = None
+        _STORE.forget()
         rows = {**_load(), **{key: rows[key] for key in touched if key in rows}}
-    path = _store_path()
-    write_json(path, {str(key): row for key, row in rows.items()}, ensure_ascii=False)
-    _STORE = None
+    write_json(_store_path(), {str(key): row for key, row in rows.items()}, ensure_ascii=False)
+    _STORE.forget()
 
 
 def titles(mal_id: object) -> dict[int, str]:

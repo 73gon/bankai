@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson
 from bankai.logging import get_logger
 from bankai.release_names import GERMAN_CODES
 
@@ -34,30 +35,22 @@ INTERVAL_SECONDS = 6 * 3600.0
 # Episodes per request: Jellyfin's answer stays a few MB.
 _PAGE = 500
 
-_CACHE: tuple[float, dict[str, Any]] | None = None
-
 
 def _path() -> Path:
     return bgjobs.jobs_root().parent / "anime_dubs.json"
 
 
+def _shape(raw: object) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    return {"at": float(raw.get("at") or 0.0), "folders": dict(raw.get("folders") or {})}
+
+
+_CACHE = KeptJson(lambda: _path(), _shape, (lambda: _shape({})))
+
+
 def load() -> dict[str, Any]:
     """``{"at": <epoch>, "folders": {<collection folder>: [german episodes, episodes]}}``."""
-    global _CACHE
-    path = _path()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {"at": 0.0, "folders": {}}
-    if _CACHE is not None and _CACHE[0] == mtime:
-        return _CACHE[1]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data = {"at": float(data.get("at") or 0.0), "folders": dict(data.get("folders") or {})}
-    _CACHE = (mtime, data)
-    return data
+    return _CACHE.get()
 
 
 def _save(data: dict[str, Any]) -> None:

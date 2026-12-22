@@ -21,6 +21,7 @@ import httpx
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, int_keys
 from bankai.logging import get_logger
 from bankai.loop_lock import LoopLock
 
@@ -29,7 +30,6 @@ log = get_logger(__name__)
 _URL = "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json"
 _TTL = 7 * 86400
 
-_LOADED: tuple[float, dict[int, dict]] | None = None
 _REFRESH_LOCK = LoopLock()  # one per event loop (bankai.loop_lock)
 
 
@@ -68,20 +68,11 @@ def condense(raw: list) -> dict[str, dict]:
     return out
 
 
+_LOADED = KeptJson(lambda: _store(), int_keys, dict)
+
+
 def ids_all() -> dict[int, dict]:
-    global _LOADED
-    path = _store()
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _LOADED is None or _LOADED[0] != mtime:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        _LOADED = (mtime, {int(key): value for key, value in raw.items() if str(key).isdigit()})
-    return _LOADED[1]
+    return _LOADED.get()
 
 
 def ids(anilist_id: object) -> dict:
