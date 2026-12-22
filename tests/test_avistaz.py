@@ -214,13 +214,14 @@ def test_review_takes_avistaz_s_word_for_german_audio(monkeypatch) -> None:
         "show": [],
     }
 
-    async def mas_search(query, kind, *, pages=1):
-        return rows[kind]
+    async def mas_search(query, kind, *, pages=1, site="avistaz"):
+        return rows[kind] if site == "avistaz" else []
 
     async def match(kind, title, year):
         return {"tmdb_id": 496243, "name": "Parasite", "year": 2019, "poster_url": None, "german_title": None}
 
     monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
+    monkeypatch.setattr(avistaz, "configured", lambda site: True)
     monkeypatch.setattr(avistaz, "mas_search", mas_search)
     monkeypatch.setattr(mas_releases, "_match", match)
     monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": False})
@@ -259,3 +260,45 @@ def test_a_refused_login_is_not_asked_again_at_once(monkeypatch, tmp_path) -> No
     with pytest.raises(avistaz.AvistazError):
         asyncio.run(avistaz.search("avistaz", [("search", "x")]))
     assert len(calls) == 2
+
+
+def test_cinemaz_is_searched_beside_avistaz(monkeypatch) -> None:
+    from bankai.web import direct
+
+    class Prowlarr:
+        async def search(self, query, categories=None, limit=100):
+            return []
+
+        async def indexer_unavailable_reason(self):
+            return None
+
+        async def aclose(self):
+            pass
+
+    asked = []
+
+    async def search(site, params):
+        asked.append(site)
+        if site == "avistaz":
+            raise avistaz.AvistazError("AvistaZ refused the login: Only member rank and above can use API")
+        return [_raw("Das Boot 1981 BluRay", audio=("German",), ident=3)], ""
+
+    monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
+    monkeypatch.setattr(avistaz, "configured", lambda site: True)
+    monkeypatch.setattr(avistaz, "search", search)
+    direct._FOUND.clear()
+    found, problem = asyncio.run(direct._found("das boot", "movie"))
+    direct._FOUND.clear()
+    # One site refusing the login leaves the other's releases.
+    assert sorted(asked) == ["avistaz", "cinemaz"]
+    assert [row.indexer for row in found] == ["CinemaZ"] and found[0].audio_langs == ["de"]
+    assert problem and "member rank" in problem
+
+
+def test_cinemaz_has_a_login_of_its_own(monkeypatch) -> None:
+    from bankai.config import Settings
+
+    settings = Settings(cinemaz={"username": " me ", "password": "x", "pid": "p"})
+    monkeypatch.setattr(avistaz, "get_settings", lambda: settings)
+    assert avistaz.login("cinemaz") == ("me", "x", "p") and avistaz.configured("cinemaz")
+    assert avistaz.site_of("https://cinemaz.to/download/1") == "cinemaz"

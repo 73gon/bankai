@@ -95,6 +95,18 @@ const SETTING_UI: Record<
     label: 'AvistaZ PID',
     description: 'The passkey on your avistaz.to profile page. A private tracker: its downloads seed until the hit-and-run rule is met (74 hours for 1 GB up to 472 for 1000 GB, or 90% uploaded back), then go.',
   },
+  'cinemaz.username': {
+    label: 'CinemaZ login',
+    description: 'Your cinemaz.to member name. CinemaZ is the same network\'s site for films and shows from outside Asia, with an account of its own: searched where AvistaZ is.',
+  },
+  'cinemaz.password': {
+    label: 'CinemaZ password',
+    description: 'Kept in config.toml.',
+  },
+  'cinemaz.pid': {
+    label: 'CinemaZ PID',
+    description: 'The passkey on your cinemaz.to profile page. Its downloads seed by the same rule as AvistaZ\'s.',
+  },
   'selector.min_seeders': {
     label: 'Minimum seeders',
     description: 'Only consider torrents with at least this many seeders.',
@@ -133,7 +145,7 @@ function fieldLabel(key: string): string {
 }
 
 const SECTIONS: Record<string, string> = {
-  selector: 'HQ torrent downloads', avistaz: 'AvistaZ', web: 'Web interface', output: 'Staging', transfer: 'Library folders', scraper: 'Streaming sites',
+  selector: 'HQ torrent downloads', avistaz: 'AvistaZ', cinemaz: 'CinemaZ', web: 'Web interface', output: 'Staging', transfer: 'Library folders', scraper: 'Streaming sites',
 };
 
 function sectionLabel(section: string): string {
@@ -155,7 +167,7 @@ function valuesEqual(a: any, b: any): boolean {
  */
 export type SettingsScope = 'mas' | 'global' | 'all';
 
-const MAS_SECTIONS = new Set(['scraper', 'selector', 'avistaz']);
+const MAS_SECTIONS = new Set(['scraper', 'selector', 'avistaz', 'cinemaz']);
 const MAS_KEYS = new Set(['web.server_movie_dirs', 'web.server_show_dirs']);
 
 function inScope(key: string, scope: SettingsScope): boolean {

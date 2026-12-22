@@ -1,7 +1,7 @@
 """Private torrents seed until their tracker's rule is met, then go.
 
 bankai removes a torrent once its files are filed. On a public tracker that is
-fine; AvistaZ and AnimeZ (the AvistaZ network) count a torrent left before its seed time
+fine; AvistaZ, CinemaZ and AnimeZ (the AvistaZ network) count a torrent left before its seed time
 (``required_hours``: 74 h for 1 GB, 472 h for 1000 GB) as a hit and run, and enough
 of those close the account. So ``QBittorrentClient.remove`` hands every finished
 private torrent whose seeding is not done to ``hold_unseeded``: it moves into

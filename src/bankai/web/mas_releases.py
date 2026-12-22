@@ -38,7 +38,7 @@ QUERIES = ("German DL", "German")
 _FORGET_SECONDS = 30 * 86400
 # Fewer and it cannot download: German releases on public indexers are thinly seeded.
 MIN_SEEDERS = 1
-# AvistaZ's newest uploads read per kind and pass, 50 a page (one request every 6 s there).
+# AvistaZ's and CinemaZ's newest uploads read per site, kind and pass, 50 a page (one request every 6 s there).
 AVISTAZ_PAGES = 3
 # Below 1080p is not offered, nor a name that says no resolution (DVDRip, XviD: SD almost always).
 MIN_HEIGHT = 1080
@@ -372,16 +372,16 @@ async def discover() -> dict[str, int]:
                     # The same torrent from another indexer: the best seeded listing.
                     if row["id"] not in seen or (row["seeders"] or 0) > (seen[row["id"]]["seeders"] or 0):
                         seen[row["id"]] = row
-        # AvistaZ (not in Prowlarr), when set up: its newest films and shows whose audio, as the
+        # AvistaZ and CinemaZ (not in Prowlarr), when set up: their newest films and shows whose audio, as the
         # tracker lists it, has German -- its names seldom say so.
         from bankai.web import avistaz
 
-        for kind in ("movie", "show"):
-            progress.update(step=f"Reading AvistaZ's newest {'films' if kind == 'movie' else 'shows'}")
+        for site, kind in [(site, kind) for site in avistaz.MAS_SITES if avistaz.configured(site) for kind in ("movie", "show")]:
+            progress.update(step=f"Reading {avistaz.LABEL[site]}'s newest {'films' if kind == 'movie' else 'shows'}")
             try:
-                candidates = await avistaz.mas_search("", kind, pages=AVISTAZ_PAGES)
+                candidates = await avistaz.mas_search("", kind, pages=AVISTAZ_PAGES, site=site)
             except Exception as exc:
-                log.warning("AvistaZ's newest %ss could not be read: %r", kind, exc)
+                log.warning("%s's newest %ss could not be read: %r", avistaz.LABEL[site], kind, exc)
                 continue
             for candidate in candidates:
                 if candidate.seeders < MIN_SEEDERS or "de" not in candidate.audio_langs or not sharp(candidate.title):
@@ -452,7 +452,7 @@ async def discover() -> dict[str, int]:
             match.update(await _show_facts(int(match["tmdb_id"])))
     # Waiting releases the indexers no longer list go, and those a better reading no longer takes for German.
     for ident, row in list(data["releases"].items()):
-        # A tracker's own word for German audio (AvistaZ) stands where the name says nothing.
+        # A tracker's own word for German audio (AvistaZ, CinemaZ) stands where the name says nothing.
         named = row.get("german_audio") or german_audio_named(row["title"])
         if row.get("status") == "review" and (now - float(row.get("seen_at") or 0) > _FORGET_SECONDS
                                               or not named or not sharp(row["title"])):

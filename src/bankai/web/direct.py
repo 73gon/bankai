@@ -15,6 +15,7 @@ folder keeps its episodes flat. A file already there is never replaced.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -149,7 +150,7 @@ def matches(row: dict[str, Any], *, quality: str | None, include: list[str], exc
 
 
 def _audio_languages(candidate: Any) -> list[str]:
-    """An AvistaZ row's audio besides English, named as ``languages`` names them."""
+    """An AvistaZ or CinemaZ row's audio besides English, named as ``languages`` names them."""
     names = {"de": "German", "fr": "French", "it": "Italian", "es": "Spanish", "es-419": "Spanish", "hi": "Hindi",
              "ru": "Russian", "ko": "Korean", "ja": "Japanese", "zh": "Chinese", "yue": "Cantonese", "th": "Thai"}
     codes = [code for code in getattr(candidate, "audio_langs", None) or [] if code != "en"]
@@ -171,7 +172,7 @@ def _row(candidate: Any) -> dict[str, Any]:
         "resolution": resolution(candidate.title),
         "codec": candidate.codec,
         "source": candidate.source,
-        # AvistaZ says what audio a release has; Prowlarr's indexers only name it.
+        # AvistaZ and CinemaZ say what audio a release has; Prowlarr's indexers only name it.
         "languages": _audio_languages(candidate) or languages(candidate.title),
         "info_url": candidate.info_url,
         "download_url": candidate.download_url or None,
@@ -181,7 +182,7 @@ def _row(candidate: Any) -> dict[str, Any]:
     }
 
 
-# What Prowlarr and AvistaZ found per query, kept 90 s: 2.5-3.5 s a search, asked again for every filter changed
+# What Prowlarr, AvistaZ and CinemaZ found per query, kept 90 s: 2.5-3.5 s a search, asked again for every filter changed
 # and every search repeated (Dec 2026). The filters below run on the kept rows each time.
 _FOUND: dict[tuple[str, str], tuple[float, list, str | None]] = {}
 _FOUND_KEEP_SECONDS = 90.0
@@ -205,12 +206,18 @@ async def _found(query: str, kind: str) -> tuple[list, str | None]:
         await client.aclose()
     from bankai.web import avistaz
 
-    # AvistaZ, when set up: not in Prowlarr, asked here (its rows say their audio languages).
-    try:
-        candidates = [*candidates, *await avistaz.mas_search(query, kind)]
-    except Exception as exc:
-        log.warning("AvistaZ search failed: %s", exc)
-        problem = problem or f"AvistaZ could not be searched: {exc}"
+    # AvistaZ and CinemaZ, when set up: not in Prowlarr, asked here (their rows say their audio languages).
+    answers = await asyncio.gather(
+        *(avistaz.mas_search(query, kind, site=site) for site in avistaz.MAS_SITES), return_exceptions=True
+    )
+    for site, answer in zip(avistaz.MAS_SITES, answers):
+        if isinstance(answer, Exception):
+            log.warning("%s search failed: %s", avistaz.LABEL[site], answer)
+            problem = problem or f"{avistaz.LABEL[site]} could not be searched: {answer}"
+        elif isinstance(answer, BaseException):
+            raise answer
+        else:
+            candidates = [*candidates, *answer]
     if candidates:  # an empty answer (an indexer down) is asked again next time
         for old_key in [k for k, kept_row in _FOUND.items() if time.monotonic() - kept_row[0] >= _FOUND_KEEP_SECONDS]:
             _FOUND.pop(old_key, None)

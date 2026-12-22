@@ -1,7 +1,7 @@
-"""The AvistaZ network's trackers: AnimeZ (anime, Search's fourth source) and AvistaZ (Asian
-films and shows, Movies & Shows).
+"""The AvistaZ network's trackers: AnimeZ (anime, Search's fourth source), AvistaZ (Asian films
+and shows) and CinemaZ (the rest of the world's), both for Movies & Shows.
 
-Both answer the API Prowlarr and Jackett use (``/api/v1/jackett/...``): a login of
+All answer the API Prowlarr and Jackett use (``/api/v1/jackett/...``): a login of
 name, password and PID (the passkey on the site's profile page) gives a bearer
 token; a search gives 50 rows a page, each with its audio and subtitle languages
 by name, its info hash, size, seeders and resolution -- and on AnimeZ its format
@@ -34,8 +34,10 @@ from bankai.logging import get_logger
 
 log = get_logger(__name__)
 
-SITES = {"animez": "https://animez.to", "avistaz": "https://avistaz.to"}
-LABEL = {"animez": "AnimeZ", "avistaz": "AvistaZ"}
+SITES = {"animez": "https://animez.to", "avistaz": "https://avistaz.to", "cinemaz": "https://cinemaz.to"}
+LABEL = {"animez": "AnimeZ", "avistaz": "AvistaZ", "cinemaz": "CinemaZ"}
+# The ones Movies & Shows searches; each has a login of its own (``[avistaz]``, ``[cinemaz]``).
+MAS_SITES = ("avistaz", "cinemaz")
 PAGE_SIZE = 50
 SPACING = 6.1
 # AnimeZ's formats. Without one asked the search takes manga and novels too.
@@ -77,8 +79,8 @@ def login(site: str) -> tuple[str, str, str]:
     if site == "animez":
         anime = settings.anime
         return anime.animez_username.strip(), anime.animez_password, anime.animez_pid.strip()
-    if site == "avistaz":
-        own = settings.avistaz
+    if site in MAS_SITES:
+        own = getattr(settings, site)
         return own.username.strip(), own.password, own.pid.strip()
     raise ValueError(f"not an AvistaZ network site: {site}")
 
@@ -427,9 +429,9 @@ async def anime_search(
     return {"items": items, "page": page, "has_next": len(raw) >= PAGE_SIZE, "aliases": [], "sent": [sent]}
 
 
-def candidate(row: dict) -> Any:
-    """An AvistaZ row as a Prowlarr candidate (``torrent.prowlarr.TorrentCandidate``'s fields), with
-    what only AvistaZ says: its audio and subtitle languages (codes) and TMDB id."""
+def candidate(row: dict, site: str = "avistaz") -> Any:
+    """An AvistaZ or CinemaZ row as a Prowlarr candidate (``torrent.prowlarr.TorrentCandidate``'s fields), with
+    what only these sites say: its audio and subtitle languages (codes) and TMDB id."""
     from types import SimpleNamespace
 
     title = str(row.get("release_title") or row.get("file_name") or "")
@@ -441,7 +443,7 @@ def candidate(row: dict) -> Any:
     tv = row.get("movie_tv") if isinstance(row.get("movie_tv"), dict) else {}
     return SimpleNamespace(
         title=title,
-        indexer=LABEL["avistaz"],
+        indexer=LABEL[site],
         indexer_id=None,
         download_url=str(row.get("download") or ""),
         info_url=str(row.get("url") or "") or None,
@@ -461,17 +463,17 @@ def candidate(row: dict) -> Any:
     )
 
 
-async def mas_search(query: str, kind: str, *, pages: int = 1) -> list[Any]:
-    """AvistaZ's films (``movie``) or shows (``show``) for a query, empty for its newest uploads."""
-    if not configured("avistaz"):
+async def mas_search(query: str, kind: str, *, pages: int = 1, site: str = "avistaz") -> list[Any]:
+    """A site's films (``movie``) or shows (``show``) for a query, empty for its newest uploads."""
+    if not configured(site):
         return []
     found: list[Any] = []
     for page in range(pages):
         params = [("search", query.strip()), ("in", "1"), ("type", "1" if kind == "movie" else "2"), ("limit", str(PAGE_SIZE))]
         if page:
             params.append(("page", str(page + 1)))
-        rows, _sent = await search("avistaz", params)
-        found += [candidate(row) for row in rows]
+        rows, _sent = await search(site, params)
+        found += [candidate(row, site) for row in rows]
         if len(rows) < PAGE_SIZE:
             break
     return found
@@ -479,6 +481,8 @@ async def mas_search(query: str, kind: str, *, pages: int = 1) -> list[Any]:
 
 __all__ = [
     "ANIME_FORMATS",
+    "LABEL",
+    "MAS_SITES",
     "SITES",
     "AvistazError",
     "anime_search",

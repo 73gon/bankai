@@ -55,10 +55,10 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         path, _written = _set_config_value(req.key, value)
         reset_settings_cache()
-        if req.key.startswith(("anime.animez_", "avistaz.")):
+        if req.key.startswith(("anime.animez_", "avistaz.", "cinemaz.")):
             from bankai.web import avistaz
 
-            avistaz.forget_token("animez" if req.key.startswith("anime.") else "avistaz")
+            avistaz.forget_token("animez" if req.key.startswith("anime.") else req.key.split(".")[0])
         if req.key in {"anime.erai_username", "anime.erai_password"}:
             from bankai.web import erai_subs
 

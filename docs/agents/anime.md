@@ -107,11 +107,13 @@ Keys: canonical `anilist:<id>|<ep>`, blacklist/review cards `anilist:<id>`, job
 args `--anilist-id/--anilist-title`. Jellyfin's anime library reads the NFO files
 (NFO reader only, no online metadata fetchers).
 
-**The AvistaZ network** (Nov 2026, `web/avistaz.py`): AnimeZ (anime, ex-AnimeTorrents) and AvistaZ (Asian films and
-shows, some German-dubbed) -- private trackers on one API (`/api/v1/jackett/auth` with name, password and PID -> a
+**The AvistaZ network** (Nov 2026, `web/avistaz.py`): AnimeZ (anime, ex-AnimeTorrents), AvistaZ (Asian films and
+shows, some German-dubbed) and CinemaZ (Dec 2026: films and shows from outside Asia; everywhere AvistaZ is, `MAS_SITES`).
+The API refuses accounts of the newcomer rank ("Only member rank and above can use API"): asked again hourly, so it works
+by itself once the user is promoted -- private trackers on one API (`/api/v1/jackett/auth` with name, password and PID -> a
 bearer token, kept in `avistaz_tokens.json` mode 600, renewed once on a 401; `/api/v1/jackett/torrents`, 50 rows, one
 request every 6.1 s per site). Logins: `anime.animez_username/password/pid` (Anime Settings -> Sources) and
-`[avistaz] username/password/pid` (Movies & Shows Settings); a key ending in `pid` is a secret. Rows name their audio and
+`[avistaz]` / `[cinemaz]` `username/password/pid` (Movies & Shows Settings; an account each); a key ending in `pid` is a secret. Rows name their audio and
 subtitle languages (`language_code` makes them nekobt's codes): Search's AnimeZ source filters by both, quality,
 batches (more than one file), publisher, seeders, and AnimeZ's own format (`format[]`; without one every anime format,
 never its manga) and freeleech; the drawer shows the row's facts (`/api/anime/animez/description`, the API has no

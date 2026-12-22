@@ -239,6 +239,11 @@ class AvistazSettings(BaseModel):
     pid: str = ""
 
 
+class CinemazSettings(AvistazSettings):
+    """The user's cinemaz.to login: the same network's site for films and shows from outside Asia.
+    Searched where AvistaZ is; an account, and a PID, of its own."""
+
+
 class QueueSettings(BaseModel):
     search_workers: int = 2
     extract_workers: int = 3
@@ -380,6 +385,7 @@ class Settings(BaseSettings):
     anime: AnimeAutomationSettings = Field(default_factory=AnimeAutomationSettings)
     manga: MangaSettings = Field(default_factory=MangaSettings)
     avistaz: AvistazSettings = Field(default_factory=AvistazSettings)
+    cinemaz: CinemazSettings = Field(default_factory=CinemazSettings)
     paths: PathsSettings = Field(default_factory=PathsSettings)
     prowlarr: ProwlarrSettings = Field(default_factory=ProwlarrSettings)
     qbittorrent: QBittorrentSettings = Field(default_factory=QBittorrentSettings)

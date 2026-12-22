@@ -223,3 +223,10 @@ cache_ttl_seconds = 900
 username = ""
 password = ""
 pid = ""
+
+[cinemaz]
+# Your cinemaz.to login: the same network's site for films and shows from outside
+# Asia, with an account and a PID of its own. Searched where AvistaZ is.
+username = ""
+password = ""
+pid = ""
