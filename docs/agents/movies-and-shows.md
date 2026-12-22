@@ -148,4 +148,18 @@ needs a picture; the library still marks it):
   folder, never "replace all".
 - What each title got is kept in `mas_artwork_auto.json` (`clean` / `unread` / `ad` / `none`): the library's
   "No text artwork" tag and filter list the titles to fix by hand.
+- **Tuning, and the artwork lab** (Dec 2026). Every number the choice turns on is in `artwork_pick.Tuning` (`TUNING`
+  the ones in use): `look` (4), `slack` (3 letters), `word_match` (0.8 of a word's letters found in a name),
+  `block` (runs of 2 letters count), `foreign_share` / `foreign_min` (0.5 or 3 non-Latin letters: "another script"),
+  `dark` (0.35), `tone_look` (6), `textless_thumb`, `title_language` (None: the setting). `choose`, `verdict`,
+  `light_first` and `mas_artwork.automatic` take one. The System page **Artwork lab** (`/artwork-lab`,
+  `web/artwork_lab.py`, `web/routes/artwork_lab.py`) shows a title's every slot: each TMDB candidate with its
+  language, votes, the words read (extra ones struck through), its verdict and a logo's brightness; the steps the
+  choice took; and, with the numbers moved on sliders, what it would take instead (the slot marked where it differs
+  from the choice in use). It writes nothing to the library; "Read every picture" reads the text and brightness of
+  candidates the choice never reached (into the same `artwork_text.json` / `artwork_value.json`). Its examples
+  (`artwork_lab.examples`) are library titles that put the choice to the test: the most and fewest pictures,
+  adverts only, no thumb with text, another script, dark logos, no logo, a German title that differs. Found with it
+  at once: Tenet's best poster read as "人 W" (a stylized letter), so "another script" on two letters; Bright's
+  English posters adverts for "WARD", a character's name.
 

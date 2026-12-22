@@ -277,38 +277,40 @@ def _logo_groups(logos: list[dict], wanted: list[str]) -> tuple[list[list[dict]]
     return [group for group in groups if group], [item for item in usable if item.get("lang") not in wanted]
 
 
-def _logo(logos: list[dict], wanted: list[str]) -> dict | None:
+def _logo(logos: list[dict], wanted: list[str], tuning: artwork_pick.Tuning | None = None) -> dict | None:
     """The best voted logo that reads on a dark background (ZonTV's): a light one first, in the wanted
     languages in order; a logo is the title, so its text is not read."""
     groups, rest = _logo_groups(logos, wanted)
-    return artwork_pick.light_first(groups, rest)
+    return artwork_pick.light_first(groups, rest, tuning)
 
 
-def automatic(kind: str, tmdb_id: int, language: str) -> dict[str, tuple[str | None, str]]:
+def automatic(kind: str, tmdb_id: int, language: str, tuning: artwork_pick.Tuning | None = None,
+              kept: dict[str, Any] | None = None) -> dict[str, tuple[str | None, str]]:
     """Every slot's automatic picture for a folder of this library language, from what is read so far:
     slot -> (the picture's URL or None, "clean" / "unread" / "ad" / "none").
 
     Poster, thumb and season posters: a clean picture with the title (artwork_pick). Logo: the best
     voted in the wanted language. Backdrop: the best voted textless one, the title being in the way.
     """
-    kept = tmdb.images(*ref(kind, tmdb_id))
+    tuning = tuning or artwork_pick.TUNING
+    kept = kept if kept is not None else tmdb.images(*ref(kind, tmdb_id))
     titles = kept.get("titles") or {}
-    wanted = artwork_pick.languages(language, titles)
+    wanted = artwork_pick.languages(language, titles, tuning=tuning)
     out: dict[str, tuple[str | None, str]] = {}
     for slot, key in AUTOMATIC.items():
-        item, verdict = artwork_pick.choose(kept.get(key) or [], wanted, titles)
-        if item is None and slot == "landscape":
+        item, verdict = artwork_pick.choose(kept.get(key) or [], wanted, titles, tuning)
+        if item is None and slot == "landscape" and tuning.textless_thumb:
             # No backdrop with the title at all (Dogs of Berlin, High Society): a textless one rather than no
             # thumb -- ZonTV's cards are thumbs. Still "none", so the library marks it.
             textless = [candidate for candidate in kept.get(key) or [] if not candidate.get("lang")]
             item = textless[0] if textless else None
         out[slot] = (tmdb.url(item["path"]) if item else None, verdict)
-    logo = _logo(kept.get("logos") or [], wanted)
+    logo = _logo(kept.get("logos") or [], wanted, tuning)
     out["logo"] = (tmdb.url(logo["path"]) if logo else None, "clean" if logo else "none")
     textless = [item for item in kept.get("backdrops") or [] if not item.get("lang")]
     out["fanart"] = (tmdb.url(textless[0]["path"]) if textless else None, "clean" if textless else "none")
     for number, posters in (kept.get("seasons") or {}).items():
-        item, verdict = artwork_pick.choose(posters or [], wanted, titles)
+        item, verdict = artwork_pick.choose(posters or [], wanted, titles, tuning)
         out[f"season:{number}"] = (tmdb.url(item["path"]) if item else None, verdict)
     return out
 

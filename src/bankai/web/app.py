@@ -1064,6 +1064,10 @@ def create_app() -> Any:
                 artwork_task.cancel()
             if index_task is not None:
                 index_task.cancel()
+            # The Dashboard's drive reader (a PowerShell on the Windows side).
+            from bankai.web import disk_load
+
+            disk_load.stop()
             await erai_mod.shutdown()
             if queue_task is not None:
                 queue_task.cancel()
@@ -5893,6 +5897,10 @@ def create_app() -> Any:
     from bankai.web.routes import mas_library as _routes_mas_library
 
     _exported = _routes_mas_library.register(app, locals())
+    # The artwork lab: how the automatic artwork is decided, tried with other numbers.
+    from bankai.web.routes import artwork_lab as _routes_artwork_lab
+
+    _routes_artwork_lab.register(app, locals())
     _encode_stamp = _exported["_encode_stamp"]
     _manga_releases_stamp = _exported["_manga_releases_stamp"]
     _mas_inputs = _exported["_mas_inputs"]

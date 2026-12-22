@@ -26,6 +26,8 @@ import {
   type DashboardLane,
   type DashboardRecent,
   type SystemUsage,
+  type DriveLoad,
+  type NowPlaying,
 } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
 import { cn } from '@zonsh/ui';
@@ -327,7 +329,7 @@ function PassInterval({ item, children, onChanged }: { item: DashboardDueItem; c
 
 /** A label, a meter and its number, one line of the System card. */
 /** ``warn`` says when the meter turns amber; by default from 90% full. ``note`` stands under the label. */
-function UsageLine({ label, value, max = 100, text, hint, warn, note }: {
+function UsageLine({ label, value, max = 100, text, hint, warn, note, wide }: {
   label: string;
   value: number | null | undefined;
   max?: number;
@@ -335,6 +337,8 @@ function UsageLine({ label, value, max = 100, text, hint, warn, note }: {
   hint?: string;
   warn?: boolean;
   note?: ReactNode;
+  /** Room for a longer figure (the drives'). */
+  wide?: boolean;
 }) {
   const share = value == null || !max ? null : Math.min(1, value / max);
   const amber = warn ?? (share !== null && share >= 0.9);
@@ -350,7 +354,7 @@ function UsageLine({ label, value, max = 100, text, hint, warn, note }: {
         aria-label={label}
         className={cn('min-w-0 flex-1', amber && '[&_[data-slot=meter-indicator]]:bg-warning')}
       />
-      <span className='w-36 shrink-0 text-right font-mono text-[11px] tabular-nums text-foreground'>{text}</span>
+      <span className={cn('shrink-0 text-right font-mono text-[11px] tabular-nums text-foreground', wide ? 'w-52' : 'w-36')}>{text}</span>
     </div>
   );
 }
@@ -380,6 +384,99 @@ function NetworkLines({ network }: { network: SystemUsage['network'] | undefined
   );
 }
 
+// Above these a drive cannot keep up with a film: busy nearly all the time, or each read waiting long.
+const DRIVE_BUSY = 80;
+const DRIVE_SLOW_MS = 50;
+
+const driveSlow = (disk: DriveLoad) => (disk.busy ?? 0) >= DRIVE_BUSY || (disk.latency_ms ?? 0) >= DRIVE_SLOW_MS;
+
+/** Each Windows drive: how busy, read and write speed, how long one access takes; what bankai keeps there. */
+function DriveLines({ disks }: { disks: DriveLoad[] | null | undefined }) {
+  return (
+    <div className='flex flex-col gap-2'>
+      <p className='eyebrow text-[10px]'>Drives</p>
+      {disks == null ? (
+        <p className='text-xs text-muted-foreground'>Reading Windows' disk counters…</p>
+      ) : disks.map((disk) => {
+        const letters = disk.letters.map((letter) => letter + ':').join(' ') || disk.name;
+        const mb = (bytes: number) => (bytes >= 10 * 1024 ** 2 ? Math.round(bytes / 1024 ** 2) : Math.round(bytes / 1024 ** 2 * 10) / 10);
+        const quiet = disk.read + disk.write < 512 * 1024;
+        const rate = quiet ? 'idle' : `↓${mb(disk.read)} ↑${mb(disk.write)} MB/s`;
+        const hint = [
+          disk.holds?.length ? `Holds ${disk.holds.join(', ')}` : null,
+          `Busy ${disk.busy ?? '—'}% of the time; read ${formatBytes(disk.read)}/s, write ${formatBytes(disk.write)}/s`,
+          disk.latency_ms != null ? `One access takes ${disk.latency_ms} ms on average` : null,
+          disk.queue ? `${disk.queue} waiting` : null,
+          `Over ${DRIVE_BUSY}% busy or ${DRIVE_SLOW_MS} ms an access, a film played from here may stall.`,
+        ].filter(Boolean).join('. ');
+        return (
+          <UsageLine
+            key={disk.name}
+            label={letters}
+            note={disk.holds?.length ? <span className='truncate text-[10px] opacity-70'>{disk.holds.slice(0, 2).join(', ')}{disk.holds.length > 2 ? '…' : ''}</span> : undefined}
+            value={disk.busy}
+            text={`${disk.busy ?? '—'}% · ${rate}${disk.latency_ms != null ? ` · ${Math.round(disk.latency_ms)} ms` : ''}`}
+            hint={hint}
+            warn={driveSlow(disk)}
+            wide
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+const METHOD: Record<string, string> = { DirectPlay: 'Direct play', DirectStream: 'Direct stream', Transcode: 'Transcoding' };
+
+/** Jellyfin's reasons as words: "ContainerNotSupported" -> "container not supported". */
+const reasonText = (reason: string) => reason.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+
+/** Why this stream may be slow: its drive, a transcode, the CPU -- the first that applies. */
+function playbackCause(item: NowPlaying, usage: SystemUsage): { text: string; bad: boolean } {
+  const disk = usage.disks?.find((row) => item.drive && row.letters.includes(item.drive));
+  if (disk && driveSlow(disk)) {
+    return { text: `${item.drive}: is ${disk.busy}% busy${disk.latency_ms != null ? `, ${Math.round(disk.latency_ms)} ms an access` : ''} — the drive cannot keep up${disk.write > 20 * 1024 ** 2 ? ' (something is writing to it, e.g. a download)' : ''}`, bad: true };
+  }
+  if (item.method === 'Transcode' && item.transcode) {
+    const what = item.transcode.video_direct === false ? 'video' : 'audio only';
+    const speed = item.transcode.fps != null ? `, ${Math.round(item.transcode.fps)} fps` : '';
+    const cpu = (usage.cpu?.percent ?? 0) >= 90;
+    return {
+      text: `Transcoding ${what}${item.transcode.hardware ? ` on ${item.transcode.hardware}` : ' on the CPU'}${speed}${item.transcode.reasons.length ? ` (${item.transcode.reasons.map(reasonText).join(', ')})` : ''}${cpu ? ' — the CPU is at its limit' : ''}`,
+      bad: cpu || (item.transcode.fps != null && item.transcode.fps < 24 && item.transcode.video_direct === false),
+    };
+  }
+  if (disk) return { text: `${item.drive}: ${disk.busy}% busy${disk.latency_ms != null ? `, ${Math.round(disk.latency_ms)} ms` : ''} — fine`, bad: false };
+  return { text: item.drive ? `From ${item.drive}:` : 'Drive unknown', bad: false };
+}
+
+function PlayingLines({ usage }: { usage: SystemUsage }) {
+  const items = usage.playing ?? [];
+  if (!items.length) return null;
+  return (
+    <div className='flex flex-col gap-2 sm:col-span-2 xl:col-span-1'>
+      <p className='eyebrow text-[10px]'>Playing now</p>
+      {items.map((item, index) => {
+        const cause = playbackCause(item, usage);
+        return (
+          <div key={index} className='flex flex-col gap-0.5 text-xs' title={item.path ?? undefined}>
+            <div className='flex items-baseline gap-2'>
+              <span className='min-w-0 truncate text-foreground'>{item.title}</span>
+              <span className='ml-auto shrink-0 text-muted-foreground'>
+                {[item.user, item.device, item.paused ? 'paused' : null].filter(Boolean).join(' · ')}
+              </span>
+            </div>
+            <div className='flex items-baseline gap-2 text-muted-foreground'>
+              <span className='shrink-0'>{METHOD[item.method ?? ''] ?? item.method ?? '—'}</span>
+              <span className={cn('min-w-0', cause.bad && 'text-warning')}>{cause.text}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function percent(value: number | null | undefined) {
   return value == null ? '—' : `${Math.round(value)}%`;
 }
@@ -391,7 +488,7 @@ function uptime(seconds: number | null | undefined) {
   return days ? `${days} d ${hours} h` : `${hours} h ${Math.floor((seconds % 3600) / 60)} min`;
 }
 
-/** CPU, memory, GPU and network of the machine bankai runs on, read every few seconds. */
+/** CPU, memory, GPU, network and drives of the machine bankai runs on, and what Jellyfin plays, read every few seconds. */
 function SystemCard() {
   const [usage, setUsage] = useState<SystemUsage | null>(null);
   useEffect(() => {
@@ -434,6 +531,7 @@ function SystemCard() {
             <Skeleton shape='card' className='h-24 sm:col-span-2 xl:col-span-1' />
           ) : (
             <>
+              <PlayingLines usage={usage} />
               <div className='flex flex-col gap-2'>
                 <p className='eyebrow text-[10px]'>Processor and memory</p>
                 <UsageLine
@@ -459,6 +557,9 @@ function SystemCard() {
                 )}
                 <div className='mt-3'>
                   <NetworkLines network={network} />
+                </div>
+                <div className='mt-3'>
+                  <DriveLines disks={usage.disks} />
                 </div>
               </div>
               <div className='flex flex-col gap-2'>

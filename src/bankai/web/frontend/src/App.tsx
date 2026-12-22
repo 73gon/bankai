@@ -1,6 +1,6 @@
 import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet, Stethoscope } from 'lucide-react';
+import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, Ban, ShieldCheck, AudioLines, LayoutDashboard, Languages, Shrink, BookOpen, Tags, Magnet, Stethoscope, FlaskConical } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@zonsh/ui';
 import { api, pagePaths, recall, type UpdateStatus, type VpnStatus } from '@/lib/api';
@@ -29,6 +29,7 @@ const Tracks = lazy(() => import('@/pages/Tracks'));
 const Encode = lazy(() => import('@/pages/Encode'));
 const Genres = lazy(() => import('@/pages/Genres'));
 const Doctor = lazy(() => import('@/pages/Doctor'));
+const ArtworkLab = lazy(() => import('@/pages/ArtworkLab'));
 const MangaLibrary = lazy(() => import('@/pages/MangaLibrary'));
 const MangaReview = lazy(() => import('@/pages/MangaReview'));
 const MasReview = lazy(() => import('@/pages/MasReview'));
@@ -76,6 +77,7 @@ const SYSTEM_NAV = [
   { to: '/tracks', label: 'Tracks', icon: Languages },
   { to: '/encode', label: 'Encode', icon: Shrink },
   { to: '/genres', label: 'Genres', icon: Tags },
+  { to: '/artwork-lab', label: 'Artwork lab', icon: FlaskConical },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -365,6 +367,7 @@ const PAGES: Record<string, ReactNode> = {
   '/encode': <Encode />,
   '/genres': <Genres />,
   '/doctor': <Doctor />,
+  '/artwork-lab': <ArtworkLab />,
   '/library': <Server />,
   '/settings': <Settings scope='global' />,
 };

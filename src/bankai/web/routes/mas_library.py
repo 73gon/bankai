@@ -384,10 +384,25 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
 
     @app.get("/api/system/usage")
     async def system_usage() -> dict:
-        """CPU, memory, GPU and network now, for the Dashboard."""
+        """CPU, memory, GPU and network now, for the Dashboard; each Windows drive's load and what Jellyfin is
+        playing from which drive (why a film starts slowly or stutters)."""
+        from bankai.web import disk_load, jellyfin
         from bankai.web import system_usage as usage
 
-        return await asyncio.to_thread(usage.sample)
+        async def _playing() -> list:
+            try:
+                return await asyncio.wait_for(jellyfin.playing(), timeout=3)
+            except asyncio.TimeoutError:
+                return []
+
+        out, disks, playing = await asyncio.gather(asyncio.to_thread(usage.sample), asyncio.to_thread(disk_load.sample), _playing())
+        if disks is not None:
+            holds = disk_load.holds()
+            for disk in disks:
+                disk["holds"] = [name for letter in disk["letters"] for name in holds.get(letter, [])]
+        out["disks"] = disks
+        out["playing"] = playing
+        return out
 
     @app.post("/api/mas/library/delete")
     async def mas_library_delete(req: dict) -> dict:

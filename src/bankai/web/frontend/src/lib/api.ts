@@ -359,6 +359,44 @@ export interface SystemUsage {
     power_limit_watts: number | null;
   }[] | null;
   uptime_seconds: number | null;
+  /** Each Windows drive's load (web/disk_load.py); null until the reader's first lines, or off Windows. */
+  disks?: DriveLoad[] | null;
+  /** What Jellyfin plays now, from which drive and how. */
+  playing?: NowPlaying[];
+}
+
+export interface DriveLoad {
+  name: string;
+  letters: string[];
+  /** Share of the time the drive was busy, 0-100. */
+  busy: number | null;
+  read: number;
+  write: number;
+  queue: number;
+  /** Average time one read or write took over the last two seconds. */
+  latency_ms: number | null;
+  holds?: string[];
+}
+
+export interface NowPlaying {
+  user: string | null;
+  client: string | null;
+  device: string | null;
+  title: string;
+  path: string | null;
+  drive: string | null;
+  paused: boolean;
+  method: 'DirectPlay' | 'DirectStream' | 'Transcode' | null;
+  position_seconds: number;
+  runtime_seconds: number | null;
+  transcode: {
+    video_direct: boolean | null;
+    audio_direct: boolean | null;
+    reasons: string[];
+    fps: number | null;
+    hardware: string | null;
+    done: number | null;
+  } | null;
 }
 
 export interface Dashboard {
@@ -2364,6 +2402,90 @@ export interface SettingRow {
   is_set: boolean;
 }
 
+
+// -- The artwork lab (web/artwork_lab.py) ------------------------------------------------------------------
+
+export interface ArtworkTuning {
+  look: number;
+  slack: number;
+  word_match: number;
+  block: number;
+  foreign_share: number;
+  foreign_min: number;
+  dark: number;
+  tone_look: number;
+  textless_thumb: boolean;
+  title_language: 'auto' | 'de' | 'en' | null;
+}
+
+export interface ArtworkLabWord {
+  word: string;
+  letters: number;
+  share: number | null;
+  extra: boolean;
+}
+
+export interface ArtworkLabCandidate {
+  path: string;
+  preview: string;
+  url: string;
+  lang: string | null;
+  votes: number | null;
+  count: number | null;
+  width: number | null;
+  height: number | null;
+  read: boolean;
+  words: ArtworkLabWord[] | null;
+  extra: number | null;
+  foreign: boolean | null;
+  verdict: 'clean' | 'ad' | 'foreign' | null;
+  tone: number | null;
+  group: string;
+  position: number;
+  looked: boolean;
+  chosen: boolean;
+  chosen_now: boolean;
+}
+
+export interface ArtworkLabSlot {
+  slot: string;
+  label: string;
+  url: string | null;
+  verdict: string;
+  url_now: string | null;
+  verdict_now: string;
+  changed: boolean;
+  steps: string[];
+  candidates: ArtworkLabCandidate[];
+  files: Array<{ path: string; language: string; url: string | null }>;
+}
+
+export interface ArtworkLabReport {
+  kind: 'movie' | 'show';
+  tmdb_id: number;
+  name: string;
+  year: number | null;
+  titles: Record<string, string>;
+  language: string;
+  wanted: string[];
+  titles_differ: boolean;
+  tuning: ArtworkTuning;
+  defaults: ArtworkTuning;
+  reader: boolean;
+  fetched: boolean;
+  slots: ArtworkLabSlot[];
+}
+
+export interface ArtworkLabTitle {
+  kind: 'movie' | 'show';
+  tmdb_id: number;
+  name: string;
+  year: number | null;
+  languages: string[];
+  language?: string;
+  cases?: Array<{ case: string; why: string }>;
+}
+
 export const api = {
   health: () => request<HealthResponse>('/api/health'),
   // The UI's own settings, shared between devices (see lib/prefs.ts).
@@ -2734,6 +2856,14 @@ export const api = {
     }),
   /** AniList entries by title; also takes an anilist.co link or a numeric id. */
   libraryDoctor: () => request<DoctorReport>('/api/library/doctor'),
+  artworkLabTitles: () => request<{ titles: ArtworkLabTitle[] }>('/api/artwork-lab/titles'),
+  artworkLabExamples: () => request<{ examples: ArtworkLabTitle[] }>('/api/artwork-lab/examples'),
+  /** How a title's artwork is decided with these numbers (the rest as in use); reads nothing new. */
+  artworkLab: (kind: string, tmdbId: number, params: Record<string, string>) =>
+    request<ArtworkLabReport>(`/api/artwork-lab/${kind}/${tmdbId}?` + new URLSearchParams(params).toString()),
+  /** Read the text and brightness of every candidate not read yet. */
+  artworkLabRead: (kind: string, tmdbId: number) =>
+    request<{ texts: number; tones: number }>(`/api/artwork-lab/${kind}/${tmdbId}/read`, { method: 'POST' }),
   prowlarrHealth: (fresh = false) => request<ProwlarrHealth>('/api/prowlarr/health' + (fresh ? '?fresh=true' : '')),
   animeMatchEpisodes: (anilistId: number) => request<MatchEpisodes>('/api/anime/match-episodes?anilist_id=' + anilistId),
   anilistSearch: (q: string) =>

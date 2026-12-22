@@ -21,6 +21,7 @@ import json
 import re
 import threading
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,26 @@ _ALLOWED = (
     "crunchyroll league legends star wars presents"
 ).split()
 _SIZE = {"poster": "w500", "landscape": "w780"}
+
+
+@dataclass(frozen=True)
+class Tuning:
+    """Every number the choice turns on, in one place: the artwork lab (web/artwork_lab.py) tries others
+    without changing what the library gets."""
+
+    look: int = LOOK              # pictures of one language read before the next language
+    slack: int = _SLACK           # letters off the title a clean picture may carry
+    word_match: float = 0.8       # share of a read word that must be found in the title's names
+    block: int = 2                # shortest run of letters that counts as found
+    foreign_share: float = 0.5    # share of non-Latin letters that makes text "foreign"
+    foreign_min: int = 3          # or this many non-Latin letters
+    dark: float = 0.35            # a logo's mean brightest channel under which it is dark
+    tone_look: int = 6            # logos of one language measured before the next
+    textless_thumb: bool = True   # a film's thumb falls back to a textless backdrop
+    title_language: str | None = None  # auto / de / en; None: the setting
+
+
+TUNING = Tuning()
 
 _LOCK = threading.Lock()
 _OCR: list[Any] = []
@@ -127,11 +148,11 @@ def titles_differ(titles: dict[str, str]) -> bool:
     return bool(english and german) and english != german
 
 
-def languages(library_language: str, titles: dict[str, str], setting: str | None = None) -> list[str]:
+def languages(library_language: str, titles: dict[str, str], setting: str | None = None, tuning: Tuning | None = None) -> list[str]:
     """The text languages wanted, best first, for a title in a library of this language."""
     if library_language != "de":
         return ["en", "de"]
-    setting = setting or get_settings().metadata.artwork_title_language
+    setting = setting or (tuning or TUNING).title_language or get_settings().metadata.artwork_title_language
     if setting == "de" or (setting == "auto" and titles_differ(titles)):
         return ["de", "en"]
     return ["en", "de"]
@@ -148,24 +169,32 @@ def ranked(items: list[dict], wanted: list[str]) -> list[list[dict]]:
 # -- clean or an advertisement ------------------------------------------------------------
 
 
-def extra_letters(words: list[str], titles: dict[str, str]) -> int:
-    """How many letters read on a picture belong to none of the title's names (nor a word like
-    "Chapter"): actors, taglines, dates, credits."""
+def word_report(words: list[str], titles: dict[str, str], tuning: Tuning | None = None) -> list[dict[str, Any]]:
+    """Each word read on a picture: its letters, the share of them found in the title's names (or an allowed
+    word), and whether it counts as extra. Words of two letters or fewer never count (a stray mark)."""
+    tuning = tuning or TUNING
     names = [_letters(name) for name in titles.values() if name]
     pool = "|".join(names + _ALLOWED)
-    extra = 0
+    out = []
     for word in words:
         letters = _letters(word)
         if len(letters) <= 2:
+            out.append({"word": word, "letters": len(letters), "share": None, "extra": False})
             continue
         matcher = difflib.SequenceMatcher(None, letters, pool, autojunk=False)
-        found = sum(block.size for block in matcher.get_matching_blocks() if block.size >= 2)
-        if found / len(letters) < 0.8:
-            extra += len(letters)
-    return extra
+        found = sum(block.size for block in matcher.get_matching_blocks() if block.size >= tuning.block)
+        share = found / len(letters)
+        out.append({"word": word, "letters": len(letters), "share": round(share, 2), "extra": share < tuning.word_match})
+    return out
 
 
-def foreign_script(words: list[str]) -> bool:
+def extra_letters(words: list[str], titles: dict[str, str], tuning: Tuning | None = None) -> int:
+    """How many letters read on a picture belong to none of the title's names (nor a word like
+    "Chapter"): actors, taglines, dates, credits."""
+    return sum(row["letters"] for row in word_report(words, titles, tuning) if row["extra"])
+
+
+def foreign_script(words: list[str], tuning: Tuning | None = None) -> bool:
     """Whether a picture's text is in another script than ours (Japanese, Korean, Cyrillic ...): letters the
     title check cannot weigh -- it reads only Latin ones -- and nobody here can read. A Japanese key visual
     passed as clean and became the anime cards' thumb (Flowers of Evil's 惡の華, Dec 2026)."""
@@ -173,26 +202,28 @@ def foreign_script(words: list[str]) -> bool:
     other = sum(1 for char in letters if not unicodedata.name(char, "").startswith("LATIN"))
     # Half the text, or a title's worth of it beside an English line (SHIBOYUGI's 死亡遊戯で飯を食う。 over
     # "Playing Death Games ...").
-    return bool(letters) and (other * 2 >= len(letters) or other >= 3)
+    tuning = tuning or TUNING
+    return bool(letters) and (other >= tuning.foreign_share * len(letters) or other >= tuning.foreign_min)
 
 
-def verdict(item: dict, titles: dict[str, str]) -> str | None:
+def verdict(item: dict, titles: dict[str, str], tuning: Tuning | None = None) -> str | None:
     """"clean", "ad" (more text than the title), "foreign" (text in another script), or None: not read."""
     words = _readings().get(str(item.get("path")))
     if words is None:
         return None
-    if foreign_script(words):
+    tuning = tuning or TUNING
+    if foreign_script(words, tuning):
         return "foreign"
-    return "clean" if extra_letters(words, titles) <= _SLACK else "ad"
+    return "clean" if extra_letters(words, titles, tuning) <= tuning.slack else "ad"
 
 
-def foreign(item: dict | None) -> bool:
+def foreign(item: dict | None, tuning: Tuning | None = None) -> bool:
     """Whether a picture was read and its text is in another script (``foreign_script``)."""
     words = _readings().get(str((item or {}).get("path")))
-    return words is not None and foreign_script(words)
+    return words is not None and foreign_script(words, tuning)
 
 
-def choose(items: list[dict], wanted: list[str], titles: dict[str, str]) -> tuple[dict | None, str]:
+def choose(items: list[dict], wanted: list[str], titles: dict[str, str], tuning: Tuning | None = None) -> tuple[dict | None, str]:
     """The picture a slot takes, from what is read so far, and why:
 
     - "clean": the title alone (or not read, where pictures cannot be read)
@@ -206,10 +237,11 @@ def choose(items: list[dict], wanted: list[str], titles: dict[str, str]) -> tupl
     if not groups:
         return None, "none"
     reading = available()
+    tuning = tuning or TUNING
     looked: list[tuple[dict, str | None]] = []
     for group in groups:
-        for item in group[:LOOK]:
-            seen = verdict(item, titles)
+        for item in group[:tuning.look]:
+            seen = verdict(item, titles, tuning)
             if seen == "clean" or (seen is None and not reading):
                 return item, "clean"
             if seen is None:
@@ -328,21 +360,22 @@ def measure(data: bytes) -> float | None:
     return round(total / count, 3) if count else None
 
 
-def light_first(groups: list[list[dict]], rest: list[dict] | None = None) -> dict | None:
+def light_first(groups: list[list[dict]], rest: list[dict] | None = None, tuning: Tuning | None = None) -> dict | None:
     """The first logo in the wanted languages (``groups``, in order) that is not dark, or not measured yet;
     only dark ones there: the first of them. ``rest`` (other languages: a Japanese logo is no title anyone
     here reads) only where the wanted languages have none."""
+    tuning = tuning or TUNING
     for group in groups:
-        for item in group[:_TONE_LOOK]:
+        for item in group[:tuning.tone_look]:
             value = tone(item)
-            if value is None or value >= DARK:
+            if value is None or value >= tuning.dark:
                 return item
     first = next((group[0] for group in groups if group), None)
     if first is not None:
         return first
-    for item in (rest or [])[:_TONE_LOOK]:
+    for item in (rest or [])[:tuning.tone_look]:
         value = tone(item)
-        if value is None or value >= DARK:
+        if value is None or value >= tuning.dark:
             return item
     return (rest or [None])[0]
 
@@ -388,5 +421,5 @@ def flush_tones() -> None:
         _TONES_PENDING.clear()
 
 
-__all__ = ["DARK", "LOOK", "available", "choose", "extra_letters", "flush", "foreign", "foreign_script", "languages", "light_first", "measure",
+__all__ = ["DARK", "LOOK", "TUNING", "Tuning", "available", "choose", "extra_letters", "flush", "foreign", "foreign_script", "languages", "light_first", "measure", "word_report",
            "ranked", "read", "read_tones", "titles_differ", "tone", "verdict"]
