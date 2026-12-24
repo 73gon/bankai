@@ -81,6 +81,11 @@ def test_a_torrent_the_site_does_not_know_yet_is_asked_again() -> None:
     assert _sweep(rows, {"2": {"id": 2, "descr": "Audio: English, German"}}, asked)["german"] == 1
 
 
+def test_a_name_s_html_entities_are_read() -> None:
+    _sweep([_listed(1, "R&auml;uberh&auml;nde.2021.1080p.GERMAN.WebRip-X", category=207)], {}, [])
+    assert [row.title for row in german_sweep.german_candidates()] == ["Räuberhände.2021.1080p.GERMAN.WebRip-X"]
+
+
 def test_a_429_is_waited_out() -> None:
     asked: list[str] = []
     rows = [_listed(1, "Film.2026.2160p.MULTi-X"), _listed(2, "Other.2026.2160p.MULTi-X")]

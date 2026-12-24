@@ -23,6 +23,7 @@ Store: ``german_sweep.json`` (``items`` by site id; one read and found without G
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import re
 import threading
@@ -133,7 +134,8 @@ def _take(items: dict[str, Any], row: dict[str, Any], now: float) -> bool:
     """A torrent as The Pirate Bay lists it, into the store; whether it is a new one."""
     from bankai.web import uploaders
 
-    title, key = str(row.get("name") or ""), f"tpb:{row.get('id')}"
+    # Listed with HTML entities: "R&auml;uberh&auml;nde".
+    title, key = html.unescape(str(row.get("name") or "")), f"tpb:{row.get('id')}"
     if str(row.get("id")) == "0" or int(row.get("category") or 0) not in CATEGORIES or not wanted(title):
         return False
     known = items.get(key)
@@ -327,7 +329,7 @@ def german_candidates() -> list[Any]:
         if not item.get("german_by") or not item.get("magnet"):
             continue
         out.append(SimpleNamespace(
-            title=item["title"], indexer=uploaders.LABEL[key.split(":", 1)[0]], indexer_id=None, download_url=None,
+            title=html.unescape(item["title"]), indexer=uploaders.LABEL[key.split(":", 1)[0]], indexer_id=None, download_url=None,
             info_url=item.get("url"), magnet_uri=item["magnet"], info_hash=torrent_info_hash(item["magnet"], None),
             size_bytes=int(item.get("size_bytes") or 0), seeders=int(item.get("seeders") or 0),
             leechers=int(item.get("leechers") or 0), publish_date=None, resolution=None, codec=None, source=None,
