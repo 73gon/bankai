@@ -93,7 +93,7 @@ def _members(row: collections.Collection) -> list[int]:
     return list(dict.fromkeys([aid for aid in [title, *row.members] if aid is not None]))
 
 
-def _show_ref(row: collections.Collection) -> tuple[str, int] | None:
+def show_ref(row: collections.Collection) -> tuple[str, int] | None:
     """The TMDB show (else film) the collection is: its title entry's, else its first member's that has one;
     else the show its approved age rating was matched to (age_ratings, in its tvshow.nfo) -- the anime lists
     lag behind new shows, and Release that Witch, Crowned in a Hundred Days and Victoria of Many Faces had
@@ -120,7 +120,7 @@ def _season_numbers(plan: collections.Plan) -> set[int]:
 def wanted(row: collections.Collection, plan: collections.Plan) -> dict[tuple[str, int], set[int]]:
     """The TMDB records a collection's artwork is read from, and the seasons of each."""
     out: dict[tuple[str, int], set[int]] = {}
-    ref = _show_ref(row)
+    ref = show_ref(row)
     if ref is not None:
         out[ref] = {0} if ref[0] == "tv" and plan.specials else set()
     for aid in plan.seasons:
@@ -188,7 +188,7 @@ def candidates(row: collections.Collection, plan: collections.Plan) -> dict[str,
     for aid in plan.specials:
         add(season_slot(0), _anilist(aid, anilist.cover(aid), collections.entry_name(aid)))
 
-    ref = _show_ref(row)
+    ref = show_ref(row)
     kept = tmdb.images(*ref) if ref is not None else {}
     for item in _by_language(kept.get("posters"), _TEXT_FIRST):
         add("poster", _tmdb(item, "TMDB"))
@@ -218,7 +218,7 @@ def candidates(row: collections.Collection, plan: collections.Plan) -> dict[str,
 
 def _titles(row: collections.Collection) -> dict[str, str]:
     """The show's titles as TMDB has them: what a clean poster's text may say."""
-    ref = _show_ref(row)
+    ref = show_ref(row)
     return dict(tmdb.images(*ref).get("titles") or {}) if ref is not None else {}
 
 
@@ -396,6 +396,19 @@ async def ensure(pairs: Iterable[tuple[collections.Collection, collections.Plan]
 
 
 __all__ = [
-    "FILES", "LANGUAGE", "SHOW_SLOTS", "candidates", "choose", "ensure", "load", "panel", "read_texts", "resolved",
-    "season_slot", "text_marks", "text_verdicts", "wanted",
+    "FILES",
+    "LANGUAGE",
+    "SHOW_SLOTS",
+    "candidates",
+    "choose",
+    "ensure",
+    "load",
+    "panel",
+    "read_texts",
+    "resolved",
+    "season_slot",
+    "show_ref",
+    "text_marks",
+    "text_verdicts",
+    "wanted",
 ]

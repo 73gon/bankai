@@ -5,7 +5,8 @@ it read-only (WAL, so a reader never waits on a build).
 What it holds -- films, shows and anime collections as ``titles``, their texts in German and English,
 cast, ``seasons``, ``episodes``, every video ``file`` with what playback needs (from file_probe), its
 audio and subtitle ``tracks``, subtitle files beside it (``sidecars``), and ``artwork`` with a version
-(the picture file's mtime_ns) -- and ``changes``: every row added, changed or gone, by ``seq``, so a
+(the picture file's mtime_ns), and ``artwork_pool`` (web/artwork_pool.py), every picture a title could show,
+for ZonTV's picking -- and ``changes``: every row added, changed or gone, by ``seq``, so a
 reader asks only what changed since its last sync. ``meta.min_seq``: older changes were trimmed (after
 30 days); a reader behind it reads everything again.
 
@@ -20,7 +21,7 @@ saw arrive get the time it first saw them; those already there on the first buil
 A pass (``keep``, every 15 minutes in bankai-web): TMDB details of the titles due (tmdb_details), the
 episode stills of Movies & Shows (TMDB's, saved as ``<episode>-thumb.jpg`` beside the file, as anime's
 frame grabs are), ffprobe of files not yet read (file_probe; none while someone watches in Jellyfin),
-then the rows built and written where they changed.
+then the rows built and written where they changed; last, some textless pictures read for hidden text.
 """
 
 from __future__ import annotations
@@ -98,6 +99,10 @@ CREATE TABLE IF NOT EXISTS sidecars (
 CREATE TABLE IF NOT EXISTS artwork (
     title_id TEXT NOT NULL, slot TEXT NOT NULL, path TEXT NOT NULL, root TEXT, url TEXT,
     version INTEGER, verdict TEXT, seq INTEGER, PRIMARY KEY (title_id, slot, path));
+CREATE TABLE IF NOT EXISTS artwork_pool (
+    title_id TEXT NOT NULL, slot TEXT NOT NULL, url TEXT NOT NULL, lang TEXT, has_text INTEGER,
+    width INTEGER, height INTEGER, vote_average REAL, vote_count INTEGER, by_hand INTEGER NOT NULL DEFAULT 0,
+    verdict TEXT, seq INTEGER, PRIMARY KEY (title_id, slot, url));
 CREATE TABLE IF NOT EXISTS changes (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, key TEXT NOT NULL, op TEXT NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS seasons_title ON seasons (title_id);
@@ -118,6 +123,8 @@ _KINDS: dict[str, tuple[str, str, list[tuple[str, str]]]] = {
     "episode": ("episodes", "id", [("episode_text", "episode_id")]),
     "file": ("files", "path", [("tracks", "path"), ("sidecars", "file_path")]),
     "artwork": ("artwork", "key", []),
+    # One entity per title: all its rows together, so a month's new votes are one change a title.
+    "artwork_pool": ("artwork_pool", "title_id", []),
 }
 _ART_KEY = "\x1f"
 
@@ -140,6 +147,13 @@ class Rows:
     def put(self, kind: str, key: str, main: dict[str, Any], **children: list[dict[str, Any]]) -> None:
         table = _KINDS[kind][0]
         self.entities[kind][key] = {table: [main], **children}
+
+    def pool(self, title_id: str, ref: tuple[str, int] | None, chosen: dict[str, str]) -> None:
+        """The pictures a title could show (web.artwork_pool)."""
+        from bankai.web import artwork_pool
+
+        if found := artwork_pool.rows(title_id, ref, chosen):
+            self.entities["artwork_pool"][title_id] = {"artwork_pool": found}
 
 
 def _now() -> str:
@@ -316,6 +330,7 @@ def _mas(rows: Rows, cards: dict[str, Any]) -> None:
 
     rated = age_ratings.load().get("written") or {}
     state = genres.state()
+    by_hand = mas_artwork.load()
     roots = sorted({str(row["root"]) for card in [*cards.get("movies", []), *cards.get("shows", [])]
                     for row in (card.get("files") or card.get("episodes") or []) if row.get("root")})
     subtitles = _subtitles_by_dir(roots)
@@ -347,6 +362,8 @@ def _mas(rows: Rows, cards: dict[str, Any]) -> None:
             }
             rows.put("title", title_id, main, title_text=text, people=_people(title_id, details))
             rows.added[title_id] = [row["path"] for row in videos]
+            if tmdb_id:
+                rows.pool(title_id, (section, int(tmdb_id)), by_hand.get(f"{section}:{tmdb_id}") or {})
             folders = {Path(row["root"]) / Path(row["rel_path"]).parts[0] for row in videos
                        if row.get("root") and len(Path(row.get("rel_path") or "").parts) > 1}
             season_dirs = {Path(row["path"]).parent for row in videos} - folders
@@ -414,6 +431,7 @@ def _anime(rows: Rows) -> None:
     rated = age_ratings.load().get("written") or {}
     state = genres.state()
     marks = anime_artwork.text_marks()
+    by_hand = anime_artwork.load()
     walked = {row["rel_path"].replace(os.sep, "/"): row for row in library_walk.files([root])}
     subtitles = _subtitles_by_dir([str(root)])
     by_collection: dict[int, list[tuple[str, list[tuple[int, int]]]]] = {}
@@ -451,6 +469,7 @@ def _anime(rows: Rows) -> None:
             "collection_tmdb_id": None, "collection_name": None,
             "keywords": _json(details.get("keywords")), "trailer_youtube": details.get("trailer"),
         }, title_text=text, people=_people(title_id, details))
+        rows.pool(title_id, anime_artwork.show_ref(row), by_hand.get(str(cid)) or {})
         show_dir = root / folder
         season_dirs: set[Path] = set()
         held: dict[int, int] = {}
@@ -770,7 +789,7 @@ last_run: dict[str, Any] = {}
 
 async def run(cards: dict[str, Any], *, probe_seconds: float = _PROBE_SECONDS) -> dict[str, Any]:
     """One pass: TMDB details due, episode stills, files read, then the index written where it changed."""
-    from bankai.web import jellyfin
+    from bankai.web import artwork_pool, jellyfin
 
     started = time.time()
     summary: dict[str, Any] = {}
@@ -794,6 +813,11 @@ async def run(cards: dict[str, Any], *, probe_seconds: float = _PROBE_SECONDS) -
         except Exception as error:
             log.warning("library index: Jellyfin's dates: %s", error)
     summary.update(await asyncio.to_thread(build, cards, dates))
+    try:
+        # Textless pictures read for hidden text; the next pass writes what was found.
+        summary["pictures"] = await artwork_pool.read(path())
+    except Exception as error:
+        log.warning("library index: pictures' text: %s", error)
     summary["seconds"] = round(time.time() - started, 1)
     last_run.clear()
     last_run.update(summary, at=time.time())
@@ -819,7 +843,7 @@ def counts() -> dict[str, int]:
     try:
         return {table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                 for table in ("titles", "title_text", "people", "seasons", "episodes", "episode_text", "files",
-                              "tracks", "sidecars", "artwork", "changes")}
+                              "tracks", "sidecars", "artwork", "artwork_pool", "changes")}
     finally:
         db.close()
 

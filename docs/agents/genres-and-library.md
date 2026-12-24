@@ -72,5 +72,12 @@ writer; ZonTV opens it read-only (WAL). The module's docstring has the tables an
   `<episode>-thumb.jpg` (Jellyfin reads that name too), at most 300 a pass, none while someone
   watches; a `-thumb.jpg` bankai did not save is left alone (`episode_stills.json`). Anime episodes
   have their frame grabs already (`anime_thumbs`).
+- **`artwork_pool`** (`web/artwork_pool.py`, Dec 2026): every picture a title could show, for ZonTV's picking of
+  artwork by hand (its plan: `~/zontv-plans/artwork-by-taste.md`); bankai only offers, ZonTV keeps the choice and
+  writes nothing back. Slots poster, landscape, backdrop, upright (textless 2:3), logo. Titles in German or English
+  only (the user): other languages and pictures with another script read on them are left out. `by_hand` = chosen on
+  bankai's Artwork page. `has_text` / `verdict` NULL mean not looked at, never "fine". One change per title (kind
+  `artwork_pool`). TMDB's "no language" does not mean textless, so each pass ends by reading up to 60 textless
+  pictures (the best 8 per title and slot, every title's best first; none while someone watches).
 - **When.** bankai-web's lifespan runs `library_index.keep`: 3 minutes after start, then every 15
   minutes. A build takes about 20 s (in a thread: it lists picture files on G:).

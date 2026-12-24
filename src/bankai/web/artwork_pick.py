@@ -132,6 +132,11 @@ def _readings() -> dict[str, list[str]]:
     return {**kept, **_PENDING} if _PENDING else kept
 
 
+def readings() -> dict[str, list[str]]:
+    """What was read on each picture, by TMDB path: taken once by whoever goes through many."""
+    return _readings()
+
+
 def available() -> bool:
     """Whether pictures can be read: the OCR package is installed."""
     try:
@@ -153,6 +158,11 @@ def _engine() -> Any:
 def _read_bytes(data: bytes) -> list[str]:
     result, _elapsed = _engine()(data)
     return [str(text) for _box, text, confidence in result or [] if float(confidence) >= 0.6]
+
+
+def read_words(data: bytes) -> list[str]:
+    """The words on a picture, as they are read (not kept)."""
+    return _read_bytes(data)
 
 
 # -- what the language should be ------------------------------------------------------
@@ -357,6 +367,11 @@ def _tones() -> dict[str, float]:
             rows = {}
         _TONES[:] = [(stamp, rows if isinstance(rows, dict) else {})]
     return {**_TONES[0][1], **_TONES_PENDING}
+
+
+def tones() -> dict[str, float]:
+    """Every logo's tone measured, by TMDB path."""
+    return _tones()
 
 
 def tone(item: dict) -> float | None:
