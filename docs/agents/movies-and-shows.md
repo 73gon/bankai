@@ -77,6 +77,18 @@ English alone. Pass `uploaders` (15 min, at most 60 pages, one every 2 s; ~4,000
 day), German finds' seeders read again after 3 days. The Pirate Bay too (Freddy1714's "MULTi" releases): apibay's `q.php?q=user:<name>` lists an uploader's newest 50 (no older, so following catches what comes from then on; `user:` finds nothing for re-uploaders like QxR's EXTRG), `t.php?id=` gives the description -- behind Cloudflare it answered 429 for days, so one is read every 30 s, 10 a pass, and on a 429 none for 6 h, doubling to a day (`blocked_until`, shown in the dialog). A description's MediaInfo is read in either form: kickass's short lines and the full text's `Audio #2` section with `Language : German` (subtitle sections do not count). Store `mas_uploaders.json`; `/api/mas/uploaders` (GET, POST,
 DELETE `/{site}/{name}`).
 
+**The German sweep** (Dec 2026, `web/german_sweep.py`, run at the end of the `uploaders` pass): German audio on The Pirate
+Bay and kickasstorrents whoever uploaded it. The reviews searched for "German" and "German DL" alone: of 151 releases
+naming German in a list of codes ("MULTi.LAT.FRE.GER.ITA") 148 were in no review, nor any whose description alone says it.
+A pass reads the top lists of categories 207/211/208/212 and 16 of `searches()` (multi, ger, german, dual with each year
+and season; a search answers 100 at most), takes names that say German, and reads 45 descriptions, one every 8 s, MULTi and
+dual names first; kickasstorrents gets one search a pass. A 429 is waited out as above. **apibay answers "Torrent does not
+exsist." (id 0) for a torrent's first hours, and its cache keeps that a day**: read as a description it meant no German,
+and from Nov 17 to Dec 23 2026 hardly a followed Pirate Bay upload was found German. `tpb_description` returns None for it; nothing
+is asked before 12 h (`DESCRIBE_AFTER`), and None is asked again after 26 h. MediaInfo's audio tracks decide over loose
+words. `german_candidates` feeds `mas_releases.discover` and, for anime, `anime_german._swept`. Store `german_sweep.json`,
+one pass at a time in any process (`german_sweep.lock`).
+
 ## 15f. Followed shows (English, from torrents)
 
 Search → a show → **Torrent** tab → Follow (`web/mas_follow.py`, store `mas_follow.json`): every aired

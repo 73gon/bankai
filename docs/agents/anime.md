@@ -163,7 +163,10 @@ each release's info hash read once from its magnet redirect, `anirena_hashes`). 
 says it (`named_german`: `german_audio_named` plus "GerDub"), or the description does (`german_in_description`: a
 MediaInfo audio track, "German Dub", an "Audio: Japanese, German" line read up to where the subtitles are named -- "Audio:
 Japanese | Subtitles: German" and "German subtitles" are no audio); a release whose name mentions German without saying
-audio has its description read, 30 a pass, the answer kept (`descriptions`). Names are matched by `anime.anilist_matches`;
+audio has its description read, 120 a pass, the answer kept (`descriptions`). nyaa's multi-audio names (`_nyaa_multi`, Dec
+2026: "Multi Audio", "MULTi", "Ger"; the newest page and one older a pass) wait in `pending` until read: half of those sampled
+had a German dub. The Pirate Bay's and kickasstorrents' come from `web/german_sweep.py` (`_swept`: named as anime releases are,
+or the AniList entry's year is the name's). Names are matched by `anime.anilist_matches`;
 a name giving a season and no episode is a batch (`season_pack`: the matcher reads "Show - S01 [BD]" as episode 1). The
 review (`review`): a card per AniList entry -- not in the library, or in it with N of its episodes in German (the track
 inventory, `library_german`) -- with the releases that bring German: each says which episodes it would replace (on disk

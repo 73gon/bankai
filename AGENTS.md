@@ -71,6 +71,7 @@ src/bankai/
   web/
     app.py                   FastAPI app factory (all API endpoints)
     availability.py          Background availability checker (filmpalast cache)
+    german_sweep.py          German audio on public sites in names' language lists and descriptions (both reviews)
     discover.py              TMDB popular/trending + search + poster cache
     jobs.py                  Web-job queue (pending.json + snapshot)
     media.py                 ffprobe probe + repack helpers

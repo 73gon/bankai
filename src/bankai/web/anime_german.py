@@ -72,7 +72,13 @@ BACK_PAGES = {"nekobt": 4, "animez": 3}
 # Searches a pass asks of the sources that have no audio filter (nyaa, Prowlarr).
 QUERIES = ("German Dub", "GerDub", "German DL", "German", "Deutsch")
 # Descriptions read a pass (one page each): the answer is kept, so each is read once.
-DESCRIPTIONS_PER_PASS = 30
+DESCRIPTIONS_PER_PASS = 120
+DESCRIPTION_SPACING = 1.0
+# nyaa's releases with several audio languages: the name says "Multi-Audio", the page which. Half of those
+# sampled had a German dub no pass had read (Dec 2026): the newest page of each search every pass, and one
+# older one, to nyaa's last (it answers 14 pages).
+MULTI_QUERIES = ("Multi Audio", "Multi-Audio", "MULTi", "Ger")
+NYAA_PAGES = 14
 # Fewer and it cannot download: German anime releases are thinly seeded.
 MIN_SEEDERS = 1
 
@@ -143,7 +149,7 @@ def _read() -> dict[str, Any]:
     except (OSError, ValueError):
         raw = {}
     raw = raw if isinstance(raw, dict) else {}
-    for key in ("releases", "cursors", "descriptions", "links", "rejected", "anirena_hashes"):
+    for key in ("releases", "cursors", "pending", "descriptions", "links", "rejected", "anirena_hashes"):
         if not isinstance(raw.get(key), dict):
             raw[key] = {}
     if not isinstance(raw.get("discarded_names"), list):
@@ -352,6 +358,77 @@ async def _nyaa(found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) 
                 unsure.append(row)
 
 
+_MULTI_AUDIO = re.compile(r"multi(?:ple)?[\s._-]*(?:audio|dub)|\bmulti\b(?![\s._-]*(?:sub|ple))", re.I)
+
+
+async def _nyaa_multi(data: dict[str, Any], found: dict[str, dict[str, Any]]) -> None:
+    """nyaa's releases in several audio languages. They wait in ``pending`` until their description is read
+    (``_read_descriptions``): an older page is listed once."""
+    from bankai.web import anime
+
+    for query in MULTI_QUERIES:
+        cursor = data["cursors"].setdefault(f"nyaa {query}", {"page": 1, "done": False})
+        for page in [0] + ([] if cursor.get("done") else [int(cursor["page"])]):
+            progress.update(step=f"Searching nyaa for {query}, page {page + 1}")
+            try:
+                answer = await anime.search(query, category="1_0", page=page)
+            except Exception as exc:
+                log.warning("nyaa search %r failed (page %d): %r", query, page + 1, exc)
+                break
+            for entry in answer.items:
+                evidence = name_evidence(entry.title)
+                if not (_MULTI_AUDIO.search(entry.title) or evidence) or entry.seeders < MIN_SEEDERS:
+                    continue
+                row = _row(
+                    "nyaa", title=entry.title, size_bytes=entry.size_bytes, seeders=entry.seeders,
+                    leechers=entry.leechers, published=entry.published_at, info_url=entry.detail_url,
+                    torrent_url=entry.download_url, magnet_uri=entry.magnet_uri, info_hash=entry.info_hash,
+                    german_by="name" if evidence == "name" else None,
+                )
+                row["weak"] = evidence == "weak"
+                if row["german_by"]:
+                    _keep(found, row)
+                elif row["id"] not in data["descriptions"] and row["id"] not in data["releases"]:
+                    data["pending"][row["id"]] = row
+                elif (data["descriptions"].get(row["id"]) or {}).get("german"):
+                    _keep(found, {**row, "german_by": "description"})  # its seeders brought up to date
+            if page:
+                cursor["page"] = page + 1
+                cursor["done"] = page + 1 >= NYAA_PAGES or not answer.items
+
+
+async def _swept(found: dict[str, dict[str, Any]]) -> None:
+    """Anime among The Pirate Bay's and kickasstorrents' German releases (``web.german_sweep``). Matched by
+    name alone a film would be taken for an anime of its name (Obsession, Superman): one named as anime
+    releases are, or whose AniList entry is of the year it gives."""
+    from bankai.metadata import anilist
+    from bankai.web import anime, direct, german_sweep, mas_releases
+
+    table = await anilist.index()
+
+    def pick() -> list[Any]:
+        out = []
+        for row in german_sweep.german_candidates():
+            if not mas_releases._is_anime(row.title):
+                year = direct.guess(row.title).get("year")
+                match = anime.anilist_match(row.title, table=table, mappings={}) if year and table is not None else None
+                if match is None or match.get("year") != year:
+                    continue
+            out.append(row)
+        return out
+
+    for candidate in await asyncio.to_thread(pick):
+        row = _row(
+            "prowlarr", title=candidate.title, size_bytes=candidate.size_bytes, seeders=candidate.seeders,
+            leechers=candidate.leechers, info_url=candidate.info_url, magnet_uri=candidate.magnet_uri,
+            info_hash=candidate.info_hash,
+            german_by="description" if candidate.german_by == "description"
+            else "name" if name_evidence(candidate.title) == "name" else "unsure",
+        )
+        row["indexer"] = candidate.indexer
+        _keep(found, row)
+
+
 async def _anirena(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) -> None:
     """AniRena's German releases: names that say German audio, and names that mention German (their
     descriptions read). Each one's info hash is asked once (its magnet link) and kept: one torrent, whichever
@@ -428,8 +505,9 @@ async def _description(row: dict[str, Any]) -> str | None:
 
 async def _read_descriptions(data: dict[str, Any], found: dict[str, dict[str, Any]], unsure: list[dict[str, Any]]) -> int:
     """Releases whose names mention German without saying audio: their descriptions say, read once."""
-    read = 0
-    for row in unsure:
+    read = failed = 0
+    waiting = sorted(data["pending"].values(), key=lambda row: -int(row.get("seeders") or 0))
+    for row in [*unsure, *waiting]:
         if row["seeders"] < MIN_SEEDERS or row["id"] in found:
             continue
         known = data["descriptions"].get(row["id"])
@@ -437,12 +515,23 @@ async def _read_descriptions(data: dict[str, Any], found: dict[str, dict[str, An
             if read >= DESCRIPTIONS_PER_PASS:
                 continue
             progress.update(step=f"Reading descriptions ({read + 1})")
+            if failed >= 5:
+                break  # the site does not answer: the rest next pass
+            await asyncio.sleep(DESCRIPTION_SPACING)
             text = await _description(row)
             if text is None:
+                failed += 1
+                if row["id"] in data["pending"]:
+                    # Asked a few times, then given up (a page taken down).
+                    row["tries"] = int(row.get("tries") or 0) + 1
+                    if row["tries"] >= 5:
+                        data["pending"].pop(row["id"])
                 continue
+            failed = 0
             read += 1
             known = {"german": german_in_description(text), "at": time.time()}
             data["descriptions"][row["id"]] = known
+        data["pending"].pop(row["id"], None)
         if known.get("german"):
             _keep(found, {**row, "german_by": "description"})
         elif row.get("weak"):
@@ -467,6 +556,8 @@ async def discover() -> dict[str, int]:
         await _animez(data, found)
         await _prowlarr(found)
         await _nyaa(found, unsure)
+        await _nyaa_multi(data, found)
+        await _swept(found)
         await _anirena(data, found, unsure)
         described = await _read_descriptions(data, found, unsure)
         progress.update(step="Matching names to AniList")
@@ -521,6 +612,7 @@ async def discover() -> dict[str, int]:
     with _LOCK:
         fresh = _read()
         fresh["cursors"] = data["cursors"]
+        fresh["pending"] = data["pending"]
         fresh["descriptions"].update(data["descriptions"])
         fresh["anirena_hashes"].update(data["anirena_hashes"])
         for ident, row in data["releases"].items():

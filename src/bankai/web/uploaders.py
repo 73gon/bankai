@@ -143,7 +143,7 @@ def size_bytes(number: str, unit: str) -> int:
 
 
 # A description's MediaInfo audio languages: the shared reading (``bankai.release_names``).
-from bankai.release_names import audio_languages
+from bankai.release_names import audio_languages, german_audio_named
 
 
 def read_upload(page: str) -> dict[str, Any]:
@@ -192,6 +192,8 @@ def _tpb_magnet(info_hash: str, name: str) -> str:
 
 async def _tpb(client: httpx.AsyncClient, data: dict[str, Any], row: dict[str, Any]) -> tuple[int, int]:
     """An uploader on The Pirate Bay: his newest 50 listed, then a few descriptions read, gently."""
+    from bankai.web import german_sweep
+
     name, who = row["name"], _who("tpb", row["name"])
     reading = data["reading"].setdefault(who, {"done": True})
     await asyncio.sleep(SPACING)
@@ -212,25 +214,42 @@ async def _tpb(client: httpx.AsyncClient, data: dict[str, Any], row: dict[str, A
             "leechers": int(item.get("leechers") or 0),
         }
         if known:
-            known.update(base)
+            known.update(base, added=int(item.get("added") or 0))
+            if known.get("described") and not known.get("audio") and not known.get("answered"):
+                # Read before Dec 2026 while the site said "does not exist": not read at all.
+                known["described"] = False
             continue
-        data["seen"][key] = {**base, "audio": [], "german": False, "described": False, "found_at": time.time()}
-    unread = [key for key, item in data["seen"].items() if item.get("who") == who and not item.get("described")]
+        data["seen"][key] = {**base, "added": int(item.get("added") or 0), "audio": [], "german": False, "described": False, "found_at": time.time()}
+    now = time.time()
+    for item in data["seen"].values():
+        if item.get("who") == who and item.get("described") and not item.get("audio") and not item.get("answered"):
+            item["described"] = False
+    unread = [
+        key for key, item in data["seen"].items()
+        if item.get("who") == who and not item.get("described") and now >= float(item.get("ask_at") or 0)
+        and now - float(item.get("added") or 0) > german_sweep.DESCRIBE_AFTER
+    ]
     if time.time() < blocked or not unread:
         return read, german
     for key in unread[:TPB_PER_PASS]:
         await asyncio.sleep(TPB_SPACING)
-        answer = await client.get(f"{SITES['tpb']}/t.php", params={"id": key.split(":", 1)[1]})
-        if answer.status_code == 429:
+        item = data["seen"][key]
+        try:
+            text = await german_sweep.tpb_description(client, key.split(":", 1)[1])
+        except german_sweep.Busy:
             wait = min(24 * 3600.0, float(reading.get("backoff") or TPB_BACKOFF) * (2 if reading.get("backoff") else 1))
             reading.update(blocked_until=time.time() + wait, backoff=wait)
             log.info("[uploaders] The Pirate Bay asks to wait (429): descriptions again in %.0f h", wait / 3600)
             break
-        answer.raise_for_status()
-        body = answer.json()
-        audio = audio_languages(str(body.get("descr") or ""))
-        item = data["seen"][key]
-        item.update(audio=audio, german="German" in audio, described=True, checked_at=time.time())
+        if text is None:
+            # Not known to the site yet: asked again, not taken for a description without German.
+            item.update(ask_at=time.time() + german_sweep.ASK_AGAIN, tries=int(item.get("tries") or 0) + 1)
+            if item["tries"] >= german_sweep.TRIES:
+                item.update(described=True, answered=True)
+            continue
+        found, audio = german_sweep.says_german(text)
+        found = found or (german_audio_named(item["title"]) and not audio)
+        item.update(audio=audio, german=found, described=True, answered=True, checked_at=time.time())
         reading.pop("backoff", None)
         read += 1
         german += item["german"]
@@ -305,9 +324,17 @@ async def run(budget: int = PAGES_PER_PASS) -> dict[str, int]:
                 fresh["reading"][who] = reading
                 _save(fresh)
                 data = fresh
+        # Everybody else's releases, through the same client once the followed are read.
+        from bankai.web import german_sweep
+
+        try:
+            swept = await german_sweep.run(client)
+        except Exception as exc:
+            log.warning("[german sweep] failed: %r", exc)
+            swept = {"read": 0, "german": 0, "waiting": 0}
     if read:
         log.info("[uploaders] %d uploads read, %d with German audio", read, german)
-    return {"read": read, "german": german}
+    return {"read": read + swept["read"], "german": german + swept["german"], "waiting": swept["waiting"]}
 
 
 def german_candidates() -> list[Any]:

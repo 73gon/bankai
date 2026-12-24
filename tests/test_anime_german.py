@@ -178,6 +178,9 @@ def test_the_pass_keeps_german_releases_and_reads_descriptions(known, monkeypatc
     monkeypatch.setattr(german, "_animez", nothing)
     monkeypatch.setattr(german, "_prowlarr", nothing)
     monkeypatch.setattr(german, "_nyaa", nothing)
+    monkeypatch.setattr(german, "_nyaa_multi", nothing)
+    monkeypatch.setattr(german, "_swept", nothing)
+    monkeypatch.setattr(german, "DESCRIPTION_SPACING", 0)
     monkeypatch.setattr(german, "_anirena", nothing)
     monkeypatch.setattr(german, "_description", description)
     monkeypatch.setattr(anime, "anilist_matches", matches)
@@ -396,3 +399,41 @@ def test_a_release_kept_by_the_looser_reading_is_read_again(known) -> None:
     }})
     (card,) = german.review()["titles"]
     assert [(release["id"], release["german_by"]) for release in card["releases"]] == [("b", "unsure")]
+
+
+def test_multi_audio_names_have_their_pages_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """"[ToonsHub] ... MULTi ... (Multi-Audio)" says no language: its page does, and an older page's release waits
+    until it is read."""
+    from types import SimpleNamespace
+
+    from bankai.web import anime
+
+    def entry(ident: int, title: str) -> SimpleNamespace:
+        return SimpleNamespace(title=title, size_bytes=1, seeders=9, leechers=0, published_at=None, magnet_uri="magnet:?x",
+                               detail_url=f"https://nyaa.si/view/{ident}", download_url="", info_hash=f"{ident:040x}")
+
+    async def search(query, category, page):
+        return SimpleNamespace(items=[] if page else [
+            entry(1, "[ToonsHub] Show S01E01 1080p WEB-DL MULTi (Multi-Audio, Multi-Subs)"),
+            entry(2, "[ToonsHub] Other S01E01 1080p WEB-DL MULTi (Multi-Audio, Multi-Subs)"),
+            entry(3, "Third S01E01 1080p WEB-DL Multi-Subs"),
+        ])
+
+    pages = {"1": "**Audio:** Japanese, English, German\n**Subtitles:** English", "2": "**Audio:** Japanese, English\n**Subtitles:** German"}
+
+    async def detail(url):
+        return pages[url.rsplit("/", 1)[1]], "", ""
+
+    monkeypatch.setattr(anime, "search", search)
+    monkeypatch.setattr(anime, "detail", detail)
+    monkeypatch.setattr(german, "DESCRIPTION_SPACING", 0)
+    data = {"cursors": {}, "pending": {}, "descriptions": {}, "releases": {}}
+    found: dict = {}
+    asyncio.run(german._nyaa_multi(data, found))
+    assert len(data["pending"]) == 2 and not found
+    assert asyncio.run(german._read_descriptions(data, found, [])) == 2
+    assert [row["title"].split()[1] for row in found.values()] == ["Show"] and data["pending"] == {}
+    # Read once; found again, a German one is kept up to date.
+    found.clear()
+    asyncio.run(german._nyaa_multi(data, found))
+    assert len(found) == 1 and data["pending"] == {}

@@ -33,7 +33,8 @@ log = get_logger(__name__)
 
 _LOCK = threading.Lock()
 # Searches a pass asks Prowlarr, per kind: the indexers return their newest matches first.
-QUERIES = ("German DL", "German")
+# "GER": in a list of languages ("MULTi.LAT.FRE.GER.ITA"), which a search for German does not find.
+QUERIES = ("German DL", "German", "GER")
 # A release found once and not seen for this long, still waiting, is dropped (gone from the indexers).
 _FORGET_SECONDS = 30 * 86400
 # Fewer and it cannot download: German releases on public indexers are thinly seeded.
@@ -399,6 +400,19 @@ async def discover() -> dict[str, int]:
                 continue
             guessed = direct_mod.guess(candidate.title)
             row = {**_row(candidate, "show" if guessed.get("season") is not None else "movie"), "german_audio": True}
+            if row["id"] not in seen or (row["seeders"] or 0) > (seen[row["id"]]["seeders"] or 0):
+                seen[row["id"]] = row
+        # Releases whose description, or list of languages, has German (web.german_sweep), whoever uploaded them.
+        from bankai.web import german_sweep
+
+        for candidate in await asyncio.to_thread(german_sweep.german_candidates):
+            if candidate.seeders < MIN_SEEDERS or not sharp(candidate.title):
+                continue
+            guessed = direct_mod.guess(candidate.title)
+            if candidate.german_by == "name" and not _german_in_tail(candidate.title, guessed["title"]):
+                continue
+            kind = candidate.kind or ("show" if guessed.get("season") is not None else "movie")
+            row = {**_row(candidate, kind), "german_audio": True}
             if row["id"] not in seen or (row["seeders"] or 0) > (seen[row["id"]]["seeders"] or 0):
                 seen[row["id"]] = row
     finally:

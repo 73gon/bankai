@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from bankai.web import uploaders
 
 LISTING = """<table><tr class="odd" > <td> <div class="torrentname">
@@ -25,6 +27,15 @@ def _page(title: str, audio: list[str], extras: str = "") -> str:
         '<div class="widgetSize"><span class="torType filmType"></span> <strong>15.5 GB</strong></div>'
         f'<div class="textcontent" id="desc">{lines}<strong>Subtitle #1: </strong> English / UTF-8</div>{extras}'
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_sweep(monkeypatch):
+    """The pass goes on to everybody else's releases (web.german_sweep, its own tests)."""
+    async def run(client):
+        return {"read": 0, "german": 0, "waiting": 0}
+
+    monkeypatch.setattr("bankai.web.german_sweep.run", run)
 
 
 def test_listing_and_upload_pages_are_read() -> None:
@@ -59,7 +70,7 @@ def test_a_pass_reads_new_uploads_once_and_offers_the_german_ones(monkeypatch, t
 
     monkeypatch.setattr(uploaders, "_get", get)
     uploaders.follow("kickass", "QxR")
-    assert asyncio.run(uploaders.run()) == {"read": 2, "german": 1}
+    assert asyncio.run(uploaders.run()) == {"read": 2, "german": 1, "waiting": 0}
     [candidate] = uploaders.german_candidates()
     assert candidate.title.startswith("City of Blood") and candidate.info_hash == "e3e14755aebd3f365dc01667954f13e0e0a5c621"
     row = uploaders.listing()["uploaders"][0]
@@ -122,7 +133,7 @@ def test_the_pirate_bay_is_read_gently_and_waits_when_asked(monkeypatch, tmp_pat
     monkeypatch.setattr(uploaders.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     uploaders.follow("tpb", "Freddy1714")
     refuse["on"] = True
-    assert asyncio.run(uploaders.run()) == {"read": 0, "german": 0}
+    assert asyncio.run(uploaders.run()) == {"read": 0, "german": 0, "waiting": 0}
     row = uploaders.listing()["uploaders"][0]
     assert row["unread"] == 2 and row["blocked_until"], "a 429 is waited out, not asked again"
     asked.clear()
@@ -133,6 +144,36 @@ def test_the_pirate_bay_is_read_gently_and_waits_when_asked(monkeypatch, tmp_pat
     data["reading"]["tpb:freddy1714"]["blocked_until"] = 0
     uploaders._save(data)
     refuse["on"] = False
-    assert asyncio.run(uploaders.run()) == {"read": 2, "german": 1}
+    assert asyncio.run(uploaders.run()) == {"read": 2, "german": 1, "waiting": 0}
     [candidate] = uploaders.german_candidates()
     assert candidate.title == "Film.2024.1080p.MULTi" and candidate.magnet_uri.startswith("magnet:?xt=urn:btih:" + "a" * 40)
+
+
+def test_the_pirate_bay_not_knowing_a_new_upload_is_no_answer(monkeypatch, tmp_path) -> None:
+    """Its first hours a torrent "does not exsist"; read as a description, no new upload was ever German."""
+    import time
+
+    import httpx
+
+    monkeypatch.setattr(uploaders, "_path", lambda: tmp_path / "uploaders.json")
+    monkeypatch.setattr(uploaders, "SPACING", 0)
+    monkeypatch.setattr(uploaders, "TPB_SPACING", 0)
+    known = {"on": False}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/q.php":
+            return httpx.Response(200, json=[
+                {"id": "1", "name": "Film.2024.1080p.MULTi", "info_hash": "A" * 40, "size": "4", "seeders": "50", "leechers": "2"}])
+        return httpx.Response(200, json={"id": 1, "descr": FULL_MEDIAINFO} if known["on"] else {"id": 0, "descr": "Torrent does not exsist."})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(uploaders.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    uploaders.follow("tpb", "Freddy1714")
+    assert asyncio.run(uploaders.run())["read"] == 0
+    data = uploaders.load()
+    assert data["seen"]["tpb:1"]["ask_at"] > time.time()
+    # One an earlier version took for read, without a language, is read again.
+    data["seen"]["tpb:1"].update(described=True, ask_at=0)
+    uploaders._save(data)
+    known["on"] = True
+    assert asyncio.run(uploaders.run())["german"] == 1

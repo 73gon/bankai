@@ -621,7 +621,7 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "swarm_check": ("Ask whether waiting releases are really seeded", _SWARM_CHECK_SECONDS),
     "private_seeding": ("Remove private torrents once seeded", _PRIVATE_SEEDING_SECONDS),
     "review_audio": ("Read large files' audio for review", _REVIEW_AUDIO_SECONDS),
-    "uploaders": ("Read followed uploaders' releases for German audio", _UPLOADERS_SECONDS),
+    "uploaders": ("Read releases' descriptions for German audio", _UPLOADERS_SECONDS),
     "mas_subs": ("Add German subtitles to German-dubbed films and shows", _MAS_SUBS_SECONDS),
     "fingerprints": ("Fingerprint library files by their picture", _FINGERPRINTS_SECONDS),
 }
@@ -874,7 +874,8 @@ def _pass_summary(name: str, result: object) -> str | None:
             f"{number('found_nothing')} found nothing ({_plural(number('followed'), 'show')} followed){held}"
         )
     if name == "uploaders":
-        return f"{_plural(number('read'), 'upload')} read, {number('german')} with German audio"
+        waiting = f", {number('waiting')} to read" if number("waiting") else ""
+        return f"{_plural(number('read'), 'description')} read, {number('german')} with German audio{waiting}"
     if name == "fingerprints":
         moved = f", {_plural(number('moved'), 'file')} found moved" if number("moved") else ""
         failed = f", {number('failed')} unreadable" if number("failed") else ""
