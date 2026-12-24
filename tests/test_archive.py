@@ -281,10 +281,16 @@ def test_a_substitute_is_like_the_file_there_german_first_and_never_only_spanish
 
     offered[:] = ["Dune 2021 Audio Latino 1080p BluRay x264", "Dune 1984 1080p BluRay x264", "Dune Part Two 2024 1080p", "Dune 2021 HDCAM 1080p"]
     assert best() is None
-    offered.append("Dune 2021 1080p BluRay x264")
-    assert best() == "Dune 2021 1080p BluRay x264"
+    # The library has it in German: nothing without, and "MULTi" does not say so.
+    offered += ["Dune 2021 1080p BluRay x264", "Dune 2021 MULTi 1080p BluRay x264"]
+    assert best() is None
     offered.append("Dune 2021 German DL 2160p UHD BluRay x265")
     assert "German" in best()
+    # There in English only: German first all the same, else its like.
+    held[0]["german"] = False
+    assert "German" in best()
+    offered.pop()
+    assert best() == "Dune 2021 1080p BluRay x264"
 
 
 def test_an_anime_batch_covers_every_episode_its_name_gives(library, monkeypatch):
@@ -299,3 +305,47 @@ def test_an_anime_batch_covers_every_episode_its_name_gives(library, monkeypatch
     [title] = archive.view()["titles"]
     assert title["covered"] == 2 and title["entries"][0]["covers"] == "Season 1 (1-2)"
     assert archive.covers_text("anime", ["100:1"], archive.Library()) == "S01E01"
+
+
+def test_anime_substitutes_are_german_dubs_before_german_subtitles(library, monkeypatch):
+    from types import SimpleNamespace
+
+    from bankai.metadata import anilist
+    from bankai.web import anime_german, anime_missing
+
+    def dub(ident, pairs, seeders=5, by="listed"):
+        return {"id": ident, "replaces": pairs, "adds": None, "german_already": [], "german_by": by, "seeders": seeders}
+
+    releases = [dub("a", [[100, 1]]), dub("b", [[100, 1], [100, 2]], by="unsure"), dub("c", [[100, 2]], seeders=0)]
+    monkeypatch.setattr(archive_fetch, "_dubs_kept", None)
+    monkeypatch.setattr(anime_german, "review", lambda: {"titles": [{"releases": releases}]})
+    monkeypatch.setattr(anime_german, "load", lambda: {"releases": {"a": {"id": "a", "info_hash": _hash(1), "title": "Spy German Dub"}}})
+
+    async def anime(aid):
+        return SimpleNamespace()
+
+    async def subtitled(entries, wanted, headers):
+        assert wanted == {(100, 2)}  # only what no dub holds
+        return {(100, 2): {"info_hash": _hash(2), "title": "Spy - 02 [GER]", "magnet_uri": None, "size_bytes": 1}}
+
+    monkeypatch.setattr(anilist, "anime", anime)
+    monkeypatch.setattr(anime_missing, "_find_releases", subtitled)
+    rows = asyncio.run(archive_fetch._anime_entry(100, {"100:1", "100:2"}))
+    assert [(row["release"], row["covers"]) for row in rows] == [("Spy German Dub", ["100:1"]), ("Spy - 02 [GER]", ["100:2"])]
+
+
+def test_a_substitute_must_prove_its_german_before_it_replaces_a_german_file(library, monkeypatch):
+    held = [{"path": "/m/Dune.mkv", "root": "/m", "size": 9, "duration": 1, "codec": "hevc", "quality": "2160p", "hdr": None, "german": True,
+             "languages": [], "season": None, "episodes": []}]
+    monkeypatch.setattr(mas_owned, "library", lambda: {("movie", 1): held})
+    how = {}
+
+    async def queue(row, **asked):
+        how.update(asked)
+        return {}
+
+    monkeypatch.setattr(mas_download, "queue", queue)
+    _write(hash=_hash(1), kind="movie", tmdb_id=1, covers=["m"], release="Dune German", source="substitute")
+    asyncio.run(archive_fetch.fetch(archive.entry(1)))
+    assert how == {"replace": True, "any_language": False, "label": "From the archive"}
+

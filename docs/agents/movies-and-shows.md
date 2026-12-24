@@ -233,7 +233,8 @@ files come from is worked out in `states` (newest first, per episode: `covers` =
 - Backup: `bankai-archive-<date>.zip` weekly to `bankai-backup` on every library drive, 8 kept. `restore` only adds.
 - `archive_check` asks the swarms (each torrent about monthly, 24 an hour). `archive_substitutes`
   (`web/archive_fetch.py`) looks for a similar release for library titles with no living torrent (2 titles / 15 min);
-  one without German only where there is none with it, marked.
+  films and shows only with German audio where the library's copy has it (the user), a title there in English only its
+  like; anime German-dubbed (the German dubs' review) before German-subtitled.
 - "Get again" for films and shows goes through `web/mas_download.queue`, the review's own way (old file kept a week);
   anime through `erai.replace_from_magnet`.
 - In the review the rest of a group is `place: "alternative"` once one was taken (`mas_releases._passed_over`),

@@ -52,10 +52,15 @@ async def fetch(row: dict[str, Any], *, confirmed: bool = False) -> dict[str, An
         release["match"].pop("tmdb_id")
         if row["kind"] == "movie" and held:
             raise ValueError("the library's title for it has no TMDB match")
-    replace = False
+    replace, any_language = False, True
     if release["match"].get("tmdb_id"):
-        replace = bool((await asyncio.to_thread(mas_releases.compared, release))["replaces"])
-    return await mas_download.queue(release, replace=replace, any_language=True, label="From the archive")
+        said = await asyncio.to_thread(mas_releases.compared, release)
+        replace = bool(said["replaces"])
+        # A release never downloaded only has its name's word for German: it is checked before it takes the place of a
+        # German file. What was downloaded once is known, and wanted as it is.
+        if row.get("source") != "download" and said["owned"] and said["owned"]["german"]:
+            any_language = False
+    return await mas_download.queue(release, replace=replace, any_language=any_language, label="From the archive")
 
 
 def _season(row: dict[str, Any]) -> int | None:
@@ -191,8 +196,12 @@ async def _film_or_season(title: dict[str, Any], part: str, codes: set[str]) -> 
             continue
         if swarm.private(row) or not swarm.info_hash(row) or _CAM.search(row["title"]):
             continue
-        # One without German only where there is none with it: better than nothing after a dead drive.
-        lacks = german and not german_audio_named(row["title"])
+        # German audio, always, for a title the library has in German (the user, Dec 25 2026): named so, or found by
+        # the review, which reads the descriptions too. "MULTi" alone does not say which languages. A title there in
+        # English only may have its like, one with German before it.
+        lacks = not (matched or german_audio_named(row["title"]))
+        if lacks and german:
+            continue
         if lacks and (set(direct.languages(row["title"])) - {"German", "Multi", "Dual audio"} or _FOREIGN.search(row["title"])):
             continue  # a Spanish or Italian one is nobody's stopgap here
         said = mas_owned.compare(title["kind"], {}, row, held)
@@ -210,8 +219,51 @@ async def _film_or_season(title: dict[str, Any], part: str, codes: set[str]) -> 
     }
 
 
+# The German dubs' review as last worked out: most of a minute's work, for one entry every quarter of an hour.
+_DUBS_KEEP = 6 * 3600.0
+_dubs_kept: tuple[float, list[dict[str, Any]]] | None = None
+
+
+def _dub_releases() -> list[dict[str, Any]]:
+    global _dubs_kept
+    from bankai.web import anime_german
+
+    if _dubs_kept is None or time.monotonic() - _dubs_kept[0] > _DUBS_KEEP:
+        _dubs_kept = (time.monotonic(), [release for title in anime_german.review()["titles"] for release in title["releases"]])
+    return _dubs_kept[1]
+
+
+def _dubs(aid: int, wanted: set[tuple[int, int]]) -> list[dict[str, Any]]:
+    """German-dubbed releases of an entry the German dubs' review knows, the fewest that hold the most of these episodes."""
+    from bankai.torrent import swarm
+    from bankai.web import anime_german
+
+    offers = []
+    for release in _dub_releases():
+        pairs = {(int(a), int(b)) for name in ("replaces", "adds", "german_already") for a, b in release.get(name) or []}
+        if pairs & wanted and release.get("german_by") != "unsure" and (release.get("seeders") or 0) >= 1 and (release.get("swarm") or {}).get("state") != "dead":
+            offers.append((release, pairs))
+    stored = anime_german.load()["releases"] if offers else {}
+    out, left = [], set(wanted)
+    while offers and left:
+        release, pairs = max(offers, key=lambda one: (len(one[1] & left), one[0].get("seeders") or 0))
+        if not pairs & left:
+            break
+        offers = [one for one in offers if one[0] is not release]
+        row = stored.get(release["id"]) or {}
+        found = swarm.info_hash(row)
+        if not found or swarm.private(row):
+            continue
+        left -= pairs
+        out.append({
+            "hash": found, "kind": "anime", "anilist_id": aid, "covers": [f"{a}:{b}" for a, b in sorted(pairs)], "release": row["title"],
+            "magnet": row.get("magnet_uri"), "size": row.get("size_bytes"), "info_url": row.get("info_url"), "source": "substitute",
+        })
+    return out
+
+
 async def _anime_entry(aid: int, codes: set[str]) -> list[dict[str, Any]]:
-    """Releases with German for an AniList entry's episodes, as the missing-episode search finds them."""
+    """Releases for an AniList entry's episodes: German-dubbed ones first, German subtitles for the rest."""
     from bankai.config import get_settings
     from bankai.metadata import anilist
     from bankai.web import anime_missing
@@ -220,6 +272,10 @@ async def _anime_entry(aid: int, codes: set[str]) -> list[dict[str, Any]]:
     if media is None:
         return []
     wanted = {(aid, int(code.partition(":")[2])) for code in codes if code.partition(":")[2].isdigit()}
+    dubbed = await asyncio.to_thread(_dubs, aid, wanted)
+    wanted -= {(int(a), int(b)) for row in dubbed for a, _, b in (code.partition(":") for code in row["covers"])}
+    if not wanted:
+        return dubbed
     picked = await anime_missing._find_releases({aid: media}, wanted, {"User-Agent": get_settings().scraper.user_agent})
     rows: dict[str, dict[str, Any]] = {}
     for (entry, number), found in picked.items():
@@ -228,7 +284,7 @@ async def _anime_entry(aid: int, codes: set[str]) -> list[dict[str, Any]]:
             "size": found["size_bytes"], "info_url": found.get("detail_url"), "source": "substitute",
         })
         row["covers"].append(f"{entry}:{number}")
-    return list(rows.values())
+    return [*dubbed, *rows.values()]
 
 
 async def substitutes(limit: int = TITLES_PER_PASS) -> dict[str, int]:
