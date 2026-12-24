@@ -822,6 +822,7 @@ SAFE_SETTING_KEYS: set[str] = {
     "web.server_show_dirs",
     "web.server_anime_dirs",
     "web.max_concurrent_jobs",
+    "web.max_direct_downloads",
     "web.transcode_fallback",
 }
 
@@ -1177,6 +1178,11 @@ def create_app() -> Any:
     from bankai.web.routes import mas_review as _routes_mas_review
 
     _routes_mas_review.register(app, locals())
+
+    # Every download kept for good, and its backup: web/routes/archive.py.
+    from bankai.web.routes import archive as _routes_archive
+
+    _routes_archive.register(app, locals())
 
     @app.post("/api/swarm/check")
     async def swarm_check(req: dict) -> dict:

@@ -207,6 +207,9 @@ host = "0.0.0.0"
 port = 9988
 # Max pipeline jobs running at once; extras wait in a pending queue.
 max_concurrent_jobs = 2
+# Films and shows downloaded as they are (Torrents, Review, Archive) at one time; the rest wait in
+# the queue. A download nobody sends anything to does not count.
+max_direct_downloads = 5
 # Allow on-the-fly ffmpeg transcode for browsers that can't play 4K/HEVC.
 transcode_fallback = true
 # Directories scanned for existing media. New episodes reuse an existing

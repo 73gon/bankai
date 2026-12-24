@@ -128,7 +128,7 @@ def test_only_a_file_that_fits_takes_the_place_of_the_librarys(library, monkeypa
 def test_a_file_that_does_not_fit_is_left_out_and_the_old_one_stays(library, monkeypatch):
     old = _write(library / "g" / "movies" / "Film (2020)" / "Film (2020).mkv", "old")
     source = _write(library / "g" / "dl" / "Film.2020.mkv", "new")
-    monkeypatch.setattr(job, "unfit", lambda source, old: "it has no German audio")
+    monkeypatch.setattr(job, "unfit", lambda source, old, any_language=False: "it has no German audio")
     by_language = {"German": direct.target(str(library / "g" / "movies"), "movie"), "English": direct.target(str(library / "g" / "movies_en"), "movie")}
     placed, left, replaces = job._by_language(
         [source], release_title="Film.2020.German", kind="movie", by_language=by_language, title="Film", year=2020,

@@ -476,16 +476,17 @@ def review() -> dict[str, Any]:
         })
         card["releases"].append(release)
     for key, card in cards.items():
-        card["releases"].sort(key=mas_owned.order)
-        card["found_at"] = max(release.get("found_at") or 0 for release in card["releases"])
-        places = {release["compare"]["place"] for release in card["releases"]}
-        card["place"] = next(place for place in ("new", "upgrade", "owned") if place in places)
-        card["owned"] = mas_owned.summary(held.get((card["kind"], int(card["tmdb_id"]))) or [])
         card["downloading"] = [
             {"id": row["id"], "title": row["title"], "state": state,
              "season": release_episodes(row)[0] if row["kind"] == "show" else None, "swarm": swarm.verdict(row)}
             for row in queued.get(key) or [] if (state := _job_state(row.get("job_id")))
         ]
+        _passed_over(card, queued.get(key) or [])
+        card["releases"].sort(key=mas_owned.order)
+        card["found_at"] = max(release.get("found_at") or 0 for release in card["releases"])
+        places = {release["compare"]["place"] for release in card["releases"]}
+        card["place"] = next(place for place in ("new", "upgrade", "alternative", "owned") if place in places)
+        card["owned"] = mas_owned.summary(held.get((card["kind"], int(card["tmdb_id"]))) or [])
     unmatched.sort(key=lambda release: -(release.get("found_at") or 0))
     return {
         "titles": sorted(cards.values(), key=lambda card: -card["found_at"]),
@@ -493,12 +494,30 @@ def review() -> dict[str, Any]:
     }
 
 
+def _passed_over(card: dict[str, Any], queued: list[dict[str, Any]]) -> None:
+    """Marks a card's releases "alternative": they were there to choose from when another of the title (of the same
+    season) was taken. One found since is news again; so are all of them when the one taken failed, or nobody seeds it."""
+    failing = {row["id"] for row in card["downloading"] if row["state"] == "failed" or row["swarm"]["state"] == "dead"}
+    running = {row["id"] for row in card["downloading"]}
+    for release in card["releases"]:
+        season = release_episodes(release)[0] if card["kind"] == "show" else None
+        for taken in queued:
+            if taken["id"] in failing or (card["kind"] == "show" and release_episodes(taken)[0] != season):
+                continue
+            # Taken and there, or on its way: one taken whose film was deleted since is no choice any more.
+            if taken["id"] not in running and release["compare"]["owned"] is None:
+                continue
+            if (release.get("found_at") or 0) <= float(taken.get("queued_at") or taken.get("found_at") or 0):
+                release["compare"]["place"] = "alternative"
+                break
+
+
 def upgrades() -> dict[str, dict[str, Any]]:
     """Library titles with a better release waiting: "movie:603" -> {releases, title}, for the library's page."""
     out = {}
     for card in review()["titles"]:
         better = [release for release in card["releases"]
-                  if release["compare"]["verdict"] == "better" and release["swarm"]["state"] != "dead" and release["seeders"]]
+                  if release["compare"]["verdict"] == "better" and release["compare"]["place"] != "alternative" and release["swarm"]["state"] != "dead" and release["seeders"]]
         if better:
             out[card["key"]] = {"releases": len(better), "title": better[0]["title"]}
     return out
@@ -513,6 +532,13 @@ def review_count() -> int:
     held = mas_owned.library()
     removed = set(data["discarded_names"])
     titles = set()
+    # When a release of a title was last taken: the ones there to choose from then are no news (``_passed_over``).
+    taken: dict[tuple[str, int], float] = {}
+    for row in data["releases"].values():
+        match = data["matches"].get(row.get("key") or "")
+        if row.get("status") == "queued" and match is not None:
+            key = (row["kind"], int(match["tmdb_id"]))
+            taken[key] = max(taken.get(key, 0.0), float(row.get("queued_at") or row.get("found_at") or 0))
     for ident, row in data["releases"].items():
         if row.get("status") != "review" or not sharp(row["title"]) or plain_name(row["title"]) in removed:
             continue
@@ -523,6 +549,8 @@ def review_count() -> int:
             titles.add(ident)
             continue
         key = (row["kind"], int(match["tmdb_id"]))
+        if held.get(key) and float(row.get("found_at") or 0) <= taken.get(key, 0.0):
+            continue
         if key not in titles and mas_owned.compare(row["kind"], match, row, held.get(key) or [])["place"] != "owned":
             titles.add(key)
     return len(titles)
@@ -588,7 +616,7 @@ def release(ident: str) -> dict[str, Any] | None:
 
 
 def mark_queued(ident: str, job_id: str | None) -> None:
-    _set([ident], status="queued", job_id=job_id)
+    _set([ident], status="queued", job_id=job_id, queued_at=time.time())
 
 
 def compared(row: dict[str, Any]) -> dict[str, Any]:

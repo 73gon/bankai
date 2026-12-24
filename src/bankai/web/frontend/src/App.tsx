@@ -1,6 +1,6 @@
 import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, ShieldCheck, AudioLines, LayoutDashboard, BookOpen, Magnet, Stethoscope } from 'lucide-react';
+import { Archive as ArchiveIcon, CalendarClock, Compass, Search as SearchIcon, ListVideo, HardDrive, Settings as SettingsIcon, Loader2, Download, ArrowUpCircle, RefreshCw, AlertCircle, ShieldAlert, ShieldCheck, AudioLines, LayoutDashboard, BookOpen, Magnet, Stethoscope } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { cn } from '@zonsh/ui';
 import { api, pagePaths, recall, type UpdateStatus, type VpnStatus } from '@/lib/api';
@@ -32,6 +32,7 @@ const Doctor = lazy(() => import('@/pages/Doctor'));
 const ArtworkLab = lazy(() => import('@/pages/ArtworkLab'));
 const MangaLibrary = lazy(() => import('@/pages/MangaLibrary'));
 const MangaReview = lazy(() => import('@/pages/MangaReview'));
+const Archive = lazy(() => import('@/pages/Archive'));
 const MasReview = lazy(() => import('@/pages/MasReview'));
 const AnimeGerman = lazy(() => import('@/pages/AnimeGerman'));
 const MangaSearch = lazy(() => import('@/pages/MangaSearch'));
@@ -103,6 +104,7 @@ const SYSTEM_NAV: NavItem[] = [
 // Above both libraries: what the whole machine is doing.
 const TOP_NAV: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/archive', label: 'Archive', icon: ArchiveIcon },
 ];
 
 const NAV_GROUPS = [
@@ -399,6 +401,7 @@ const PAGES: Record<string, ReactNode> = {
   '/mas/torrents': <Torrents />,
   '/mas/queue': <Library />,
   '/mas/library': <MasLibrary />,
+  '/archive': <Archive />,
   '/mas/review': <MasReview />,
   '/a/german': <AnimeGerman />,
   '/mas/settings': <Settings scope='mas' />,

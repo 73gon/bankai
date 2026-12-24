@@ -177,6 +177,8 @@ def test_a_title_being_downloaded_says_so_and_a_download_taken_back_waits_again(
     [card] = mas_releases.review()["titles"]
     assert [row["title"] for row in card["downloading"]] == ["Film 2020 German DL 1080p ONE"]
     assert [release["id"] for release in card["releases"]] == ["two"]
+    # The other one is passed over while this one is on its way.
+    assert card["releases"][0]["compare"]["place"] == "alternative"
     assert mas_releases.downloading("two") == [{"id": "one", "job_id": "job1"}]
     assert mas_releases.put_back(["job1", ""]) == 1
     [card] = mas_releases.review()["titles"]
@@ -296,3 +298,28 @@ def test_a_release_found_again_at_another_size_is_one_row(monkeypatch) -> None:
     mas_releases._write({"releases": rows, "matches": {}})
     (row,) = mas_releases.load()["releases"].values()
     assert row["found_at"] == 50 and row["seeders"] == 2
+
+
+def test_the_others_of_a_group_are_alternatives_until_something_newer_is_found(monkeypatch) -> None:
+    _waiting(one="Film 2020 German DL 2160p ONE", two="Film 2020 German DL 2160p TWO", three="Film 2020 German DL 2160p THREE")
+    mas_releases._set(["one", "two"], found_at=100.0)
+    mas_releases.mark_queued("one", "job1")
+    mas_releases._set(["one"], queued_at=200.0)
+    mas_releases._set(["three"], found_at=300.0)
+    _library(monkeypatch, {("movie", 7): [_file()]})
+    monkeypatch.setattr(mas_releases, "_job_state", lambda job_id: None)
+
+    def places() -> dict[str, str]:
+        [card] = mas_releases.review()["titles"]
+        return {release["id"]: release["compare"]["place"] for release in card["releases"]}
+
+    assert places() == {"two": "alternative", "three": "upgrade"}
+    mas_releases._set(["three"], found_at=150.0)
+    assert mas_releases.review_count() == 0 and mas_releases.upgrades() == {}
+    # The download failed: all of them are news again.
+    monkeypatch.setattr(mas_releases, "_job_state", lambda job_id: "failed")
+    assert set(places().values()) == {"upgrade"}
+    # The film was deleted since: nothing was chosen.
+    monkeypatch.setattr(mas_releases, "_job_state", lambda job_id: None)
+    _library(monkeypatch, {})
+    assert set(places().values()) == {"new"}

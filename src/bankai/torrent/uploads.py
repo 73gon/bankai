@@ -142,7 +142,10 @@ def stored(info_hash: str | None) -> bytes | None:
     try:
         return (_directory() / f"{info_hash.casefold()}.torrent").read_bytes()
     except OSError:
-        return None
+        # One downloaded before: its file starts without asking the swarm for it.
+        from bankai.web import archive
+
+        return archive.kept_torrent(info_hash)
 
 
 def metadata(info_hash: str) -> dict[str, Any] | None:

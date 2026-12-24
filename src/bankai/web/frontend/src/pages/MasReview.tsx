@@ -159,7 +159,7 @@ type Group = {
   releases: MasReviewRelease[];
   found_at: number;
 };
-type Place = 'new' | 'upgrade' | 'owned' | 'all';
+type Place = 'new' | 'upgrade' | 'alternative' | 'owned' | 'all';
 type How = { replace?: boolean; instead?: boolean };
 type SortKey = 'name' | 'year' | 'release' | 'resolution' | 'size' | 'seeders' | 'found';
 const FIRST_DIRECTION: Record<SortKey, SortDir> = {
@@ -276,7 +276,7 @@ export default function MasReview() {
     });
   }, [review, kind, gone, query, showDead]);
   const counts = useMemo(() => {
-    const out: Record<Place, number> = { new: 0, upgrade: 0, owned: 0, all: groups.length };
+    const out: Record<Place, number> = { new: 0, upgrade: 0, alternative: 0, owned: 0, all: groups.length };
     for (const group of groups) for (const where of new Set(group.releases.map(placeOf))) out[where] += 1;
     return out;
   }, [groups]);
@@ -340,6 +340,7 @@ export default function MasReview() {
           {([
             ['new', 'New', 'Titles the library has nothing of'],
             ['upgrade', 'Upgrades', 'Better than the file in the library, or with German or episodes it lacks'],
+            ['alternative', 'Alternatives', 'The others of a group you have taken one from: to try another when it disappoints'],
             ['owned', 'In library', 'The library’s file is as good or better'],
             ['all', 'Everything', 'Every release waiting'],
           ] as const).map(([value, label, title]) => (
@@ -642,7 +643,7 @@ function ReplaceDialog({
   const owned = compare?.owned;
   return (
     <Dialog open={target !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size='default'>
+      <DialogContent size='sm'>
         <DialogHeader>
           <DialogTitle>Replace {target?.group.name}{target?.group.kind === 'show' && target.release.season != null ? `, season ${target.release.season}` : ''}?</DialogTitle>
           <DialogDescription>

@@ -6,15 +6,11 @@ comes in through ``ctx`` (its locals at that point); what the rest uses of their
 """
 
 
-import re
 from typing import Any
 
 
 def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ annotations: FastAPI reads the endpoints' types, local names here
-    from bankai.web.app import (
-        asyncio,
-        webjobs,
-    )
+    from bankai.web.app import asyncio
     HTTPException = ctx["HTTPException"]
 
     @app.get("/api/mas/review")
@@ -98,78 +94,22 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         ``replace``: it takes the place of the library's copy, which is kept a week -- once the new file is
         there, has German audio and the length of the old one. ``instead``: other releases of the title still
         downloading are given up and wait in the review again."""
-        from pathlib import Path
-
-        from bankai.web import direct, mas_releases, torrent_ties
+        from bankai.web import mas_download, mas_releases, torrent_ties
 
         row = await asyncio.to_thread(mas_releases.release, ident)
         if row is None:
             raise HTTPException(status_code=404, detail="that release is no longer in the review")
-        kind = row["kind"]
-        match = row.get("match") or {}
-        guess = row.get("guess") or {}
-        title = str(match.get("name") or guess.get("title") or "").strip()
-        year = match.get("year") or guess.get("year")
-        if not title:
-            raise HTTPException(status_code=422, detail="link the release to a title first: its name gives none")
-        found = await asyncio.to_thread(mas_releases.compared, row)
-        old = [Path(path) for path in found["replaces"]] if replace else []
-        if replace:
-            here = await asyncio.to_thread(lambda: [path for path in old if path.is_file()])
-            if not old or len(here) < len(old):
-                raise HTTPException(status_code=409, detail="the library's files changed since: look at the title again in a few minutes")
-        elif kind == "movie" and found["replaces"]:
-            raise HTTPException(status_code=409, detail="the library has this film: use Replace")
         others = await asyncio.to_thread(mas_releases.downloading, ident)
         if others and not instead:
             raise HTTPException(status_code=409, detail="another release of this title is downloading: take this one instead of it")
-        roots = await asyncio.to_thread(direct.default_roots, kind)
-        # In the place of a file: into its folder, on its drive, under its folder's name.
-        named = []
-        for target in await asyncio.to_thread(direct.targets):
-            root = Path(target["root"])
-            if old and root in old[0].parents and target["language"] == "German":
-                roots["German"] = target["root"]
-                parts = old[0].relative_to(root).parts
-                if len(parts) > 1:
-                    dated = re.match(r"^(.*?)\s*\(((?:19|20)\d\d)\)\s*$", parts[0])
-                    named = [title]
-                    title, year = (dated.group(1), int(dated.group(2))) if dated else (parts[0], year)
         try:
-            for language in ("German", "English"):
-                if not roots.get(language):
-                    raise ValueError(f"there is no {language} folder for {'films' if kind == 'movie' else 'shows'}")
-                await asyncio.to_thread(direct.target, roots[language], kind)
+            job = await mas_download.queue(row, replace=replace)
+        except mas_download.Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        args = [
-            "direct-download", "--release-title", row["title"], "--kind", kind, "--title", title,
-            "--root-german", roots["German"], "--root-english", roots["English"],
-        ]
-        for option, value in (
-            ("--download-url", row.get("download_url")),
-            ("--magnet-uri", row.get("magnet_uri")),
-            ("--info-hash", row.get("info_hash")),
-            ("--info-url", row.get("info_url")),
-            ("--year", year),
-            ("--season", guess.get("season")),
-        ):
-            if value:
-                args.extend([option, str(value)])
-        if match.get("german_title"):
-            named.append(str(match["german_title"]))
-        for other in dict.fromkeys(name for name in named if name != title):
-            args.extend(["--also-named", other])
-        for path in old:
-            args.extend(["--replace-path", str(path)])
-        if old:
-            args.append("--keep-old")
         given_up = [other["job_id"] for other in others if await torrent_ties.give_up(other["job_id"])]
         await asyncio.to_thread(mas_releases.put_back, given_up)
-        name = f"{title} ({year})" if year else title
-        job = await asyncio.to_thread(
-            webjobs.enqueue, kind="movie" if kind == "movie" else "show", title=f"{name} · {'Replace' if old else 'German release'} · {row['title']}", args=args,
-        )
         await asyncio.to_thread(mas_releases.mark_queued, ident, job.get("id"))
         return job
 

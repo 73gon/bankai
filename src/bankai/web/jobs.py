@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 import uuid
@@ -122,7 +123,7 @@ def _is_anime_job(args: list[str] | None) -> bool:
 
 def _is_direct_job(args: list[str] | None) -> bool:
     """A movie or show downloaded as it is (Movies & Shows -> Torrents): it only waits on
-    qBittorrent, which queues downloads itself, so it takes no pipeline slot."""
+    qBittorrent, so it takes no pipeline slot; ``_direct_room`` says how many run at once."""
     return bool(args and args[0] == "direct-download")
 
 
@@ -361,6 +362,40 @@ def _running_anime_count(jobs: list | None = None) -> int:
     )
 
 
+# A direct download that has been given this long and receives nothing leaves its place to the next.
+_DIRECT_CHANCE_SECONDS = 15 * 60.0
+_PROGRESS_LINE = re.compile(r"BANKAI_PROGRESS stage=(\w+) pct=([\d.]+)(?: speed=(\d+))?")
+
+
+def _direct_moving(job: bgjobs.BgJob) -> bool:
+    """Whether a direct download takes up the line and the disk: a new one, one being sent data, one being filed."""
+    if time.time() - (job.started_at or 0) < _DIRECT_CHANCE_SECONDS:
+        return True
+    try:
+        with job.log_path.open("rb") as handle:
+            handle.seek(0, 2)
+            handle.seek(max(0, handle.tell() - 6000))
+            tail = re.sub(r"\x1b\[[0-9;]*m", "", handle.read().decode("utf-8", "replace"))
+    except OSError:
+        return False
+    lines = _PROGRESS_LINE.findall(tail)
+    if not lines:
+        return False
+    stage, _percent, speed = lines[-1]
+    return stage != "torrent" or int(speed or 0) > 0
+
+
+def _direct_room(jobs: list | None = None) -> int:
+    """How many more direct downloads may start: fifty at once, each of tens of gigabytes, stopped qBittorrent and G:
+    for an hour (Dec 24 2026)."""
+    limit = max(1, get_settings().web.max_direct_downloads)
+    running = [
+        job for job in (jobs if jobs is not None else (_context_jobs() if _context_jobs() is not None else bgjobs.list_jobs()))
+        if job.status == "running" and _is_direct_job(getattr(job, "args", None))
+    ]
+    return limit - sum(1 for job in running if _direct_moving(job))
+
+
 def _norm_job_title(title: str) -> str:
     import re
 
@@ -411,7 +446,7 @@ def enqueue(*, kind: str, title: str, args: list[str], retry_of: list[str] | Non
         room = (
             _running_anime_count() < max(1, settings.anime.max_concurrent_downloads)
             if _is_anime_job(args)
-            else _is_direct_job(args) or _running_count() < limit
+            else _direct_room() > 0 if _is_direct_job(args) else _running_count() < limit
         )
         if not paused and room and _anime_storage_ready(args):
             job = bgjobs.spawn(kind=kind, title=title, args=args, retry_of=retry_of)
@@ -438,6 +473,7 @@ def reconcile() -> int:
         running_titles = _call_with_jobs(_running_titles, jobs)
         running_count = _call_with_jobs(_running_count, jobs)
         anime_running = _running_anime_count(jobs)
+        direct_room = _direct_room(jobs) if any(_is_direct_job(item.args) for item in pending) else 0
         anime_limit = max(1, settings.anime.max_concurrent_downloads)
         started = 0
 
@@ -485,7 +521,7 @@ def reconcile() -> int:
                     and (
                         anime_running < anime_limit
                         if _is_anime_job(item.args)
-                        else _is_direct_job(item.args) or running_count < limit
+                        else direct_room > 0 if _is_direct_job(item.args) else running_count < limit
                     )
                 ),
                 None,
@@ -507,7 +543,9 @@ def reconcile() -> int:
                 running_titles.add(nt)
                 if _is_anime_job(item.args):
                     anime_running += 1
-                elif not _is_direct_job(item.args):
+                elif _is_direct_job(item.args):
+                    direct_room -= 1
+                else:
                     running_count += 1
                 started += 1
             except Exception as exc:  # pragma: no cover - spawn failure
@@ -590,6 +628,11 @@ _PRIVATE_SEEDING_SECONDS = 30 * 60.0
 _UPLOADERS_SECONDS = 15 * 60.0
 # German-dubbed films and shows without German subtitles (web.mas_subs): a few fitted each hour.
 _MAS_SUBS_SECONDS = 3600.0
+# Every download kept for good (web.archive): finished ones taken in, the weekly backup; their seeds asked for, a few
+# an hour; and a release looked for where the library's own torrent is not known.
+_ARCHIVE_SECONDS = 5 * 60.0
+_ARCHIVE_CHECK_SECONDS = 3600.0
+_ARCHIVE_SUBSTITUTES_SECONDS = 15 * 60.0
 # Library files without a fingerprint of their content (web.fingerprints): a slice each turn, in a thread.
 _FINGERPRINTS_SECONDS = 5 * 60.0
 # Files waiting for review with their audio not read once yet (web.review_audio): queued.
@@ -624,6 +667,9 @@ _PASS_LABELS: dict[str, tuple[str, float]] = {
     "uploaders": ("Read releases' descriptions for German audio", _UPLOADERS_SECONDS),
     "mas_subs": ("Add German subtitles to German-dubbed films and shows", _MAS_SUBS_SECONDS),
     "fingerprints": ("Fingerprint library files by their picture", _FINGERPRINTS_SECONDS),
+    "archive": ("Keep the archive of downloads, and its backup", _ARCHIVE_SECONDS),
+    "archive_check": ("Ask whether archived torrents are still seeded", _ARCHIVE_CHECK_SECONDS),
+    "archive_substitutes": ("Find torrents for what the archive lacks", _ARCHIVE_SUBSTITUTES_SECONDS),
 }
 _PASSES: dict[str, dict] = {}
 
@@ -876,6 +922,12 @@ def _pass_summary(name: str, result: object) -> str | None:
     if name == "uploaders":
         waiting = f", {number('waiting')} to read" if number("waiting") else ""
         return f"{_plural(number('read'), 'description')} read, {number('german')} with German audio{waiting}"
+    if name == "archive":
+        return f"{number('total'):,} downloads kept, {number('added')} new" + (", backup saved" if number("saved") else "")
+    if name == "archive_check":
+        return f"{_plural(number('checked'), 'torrent')} asked, {number('alive')} seeded"
+    if name == "archive_substitutes":
+        return f"{_plural(number('looked'), 'title')} looked up, {number('found')} found, {number('remaining')} to go"
     if name == "fingerprints":
         moved = f", {_plural(number('moved'), 'file')} found moved" if number("moved") else ""
         failed = f", {number('failed')} unreadable" if number("failed") else ""
@@ -1259,6 +1311,28 @@ async def _uploaders() -> None:
     _pass_result("uploaders", await uploaders.run())
 
 
+async def _archive() -> None:
+    from bankai.web import archive
+
+    with suppress(Exception):  # qBittorrent not answering: next time
+        await archive.keep_finished()
+    result = await asyncio.to_thread(archive.collect)
+    saved = await asyncio.to_thread(archive.backup)
+    _pass_result("archive", {**result, "saved": saved["saved"]})
+
+
+async def _archive_check() -> None:
+    from bankai.web import archive
+
+    _pass_result("archive_check", await archive.check())
+
+
+async def _archive_substitutes() -> None:
+    from bankai.web import archive_fetch
+
+    _pass_result("archive_substitutes", await archive_fetch.substitutes())
+
+
 async def _fingerprints() -> None:
     from bankai.web import fingerprints
 
@@ -1395,6 +1469,12 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
     next_mas_subs = time.monotonic() + 600.0
     mas_subs_task: asyncio.Future | None = None
     _pass_due("mas_subs", next_mas_subs)
+    # The archive's three passes (web.archive): when each is next, and its run.
+    archive_next = {"archive": time.monotonic() + 240.0, "archive_check": time.monotonic() + 900.0, "archive_substitutes": time.monotonic() + 600.0}
+    archive_runs = {"archive": _archive, "archive_check": _archive_check, "archive_substitutes": _archive_substitutes}
+    archive_tasks: dict[str, asyncio.Future] = {}
+    for name, at in archive_next.items():
+        _pass_due(name, at)
     next_fingerprints = time.monotonic() + 420.0
     fingerprints_task: asyncio.Future | None = None
     _pass_due("fingerprints", next_fingerprints)
@@ -1514,6 +1594,16 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
             mas_subs_task = asyncio.ensure_future(_mas_subs())
             _pass_task("mas_subs", mas_subs_task)
         # Off to the side: a slice of library files fingerprinted (ffmpeg, a few seconds each, in a thread).
+        for name, run in archive_runs.items():
+            task = archive_tasks.get(name)
+            if not _due(name, archive_next[name]) or (task is not None and not task.done()):
+                continue
+            if task is not None and task.exception() is not None:
+                log.warning("%s pass failed: %r", name, task.exception())
+            archive_next[name] = time.monotonic() + interval(name)
+            _pass_due(name, archive_next[name])
+            archive_tasks[name] = asyncio.ensure_future(run())
+            _pass_task(name, archive_tasks[name])
         if _due("fingerprints", next_fingerprints) and (fingerprints_task is None or fingerprints_task.done()):
             if fingerprints_task is not None and fingerprints_task.exception() is not None:
                 log.warning("fingerprint pass failed: %r", fingerprints_task.exception())

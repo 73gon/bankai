@@ -217,3 +217,26 @@ peers and reads what they hold (bitfield / have-all); no piece is requested. Kep
   (`swarm.downloads`). qBittorrent's tab shows the dot at Seeds and "Check seeds" in a torrent's menu; the queues say
   "has a seed" / "no seed answered" / "dead" beside a download nothing comes in for (`row["swarm"]`). It only says so: a
   download is never stopped or failed for it (no stall limit).
+
+## The archive of downloads (`web/archive.py`, Dec 25 2026)
+
+The user: every torrent downloaded is kept for the day a drive dies, and to go back to an older version. `archive.db`
+(SQLite, state directory), one entry per info hash, **never overwritten by a replacement**: which entry the library's
+files come from is worked out in `states` (newest first, per episode: `covers` = "m", "S01E02", "S01*",
+"<AniList id>:<episode>"), so a newer download makes the older one "earlier". The module's docstring has the rest.
+
+- Filled by `processor/direct._archive` as a download is filed, and by `collect` (pass `archive`, every 5 min) from the
+  job records and the anime and manga release tables; the first run took in everything `jobs_archive` still knew
+  (3,453 torrents). `.torrent` files are kept by `QBittorrentClient.remove` / `keep_files`, private ones 0600.
+- Only real magnets are stored (`_clean`): an indexer's link carries Prowlarr's API key, a private tracker's magnet
+  the user's passkey. Private `.torrent` files never go into a backup.
+- Backup: `bankai-archive-<date>.zip` weekly to `bankai-backup` on every library drive, 8 kept. `restore` only adds.
+- `archive_check` asks the swarms (each torrent about monthly, 24 an hour). `archive_substitutes`
+  (`web/archive_fetch.py`) looks for a similar release for library titles with no living torrent (2 titles / 15 min);
+  one without German only where there is none with it, marked.
+- "Get again" for films and shows goes through `web/mas_download.queue`, the review's own way (old file kept a week);
+  anime through `erai.replace_from_magnet`.
+- In the review the rest of a group is `place: "alternative"` once one was taken (`mas_releases._passed_over`),
+  until a newer one is found, the download fails or its film is deleted.
+- Direct downloads run at most `web.max_direct_downloads` (5) at once (`jobs._direct_room`); one receiving nothing after
+  15 minutes gives its place up.

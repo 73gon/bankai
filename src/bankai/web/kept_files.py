@@ -147,6 +147,11 @@ def restore(ident: str) -> dict[str, Any]:
     assert root is not None and old_root is not None
     swap(present, [(target, source) for source, target in moves], root=root, title=row["title"], release="what replaced it, taken back")
     _change(ident, None)
+    from bankai.web import archive
+
+    # Which download the library's file is of again. The kept row names what took its place; what was there
+    # before is the archive's newest download of it but that one.
+    archive.back_in_use_before(row["release"])
     shutil.rmtree(folder(old_root) / ident, ignore_errors=True)
     return {"restored": [str(source) for source, _target in moves]}
 

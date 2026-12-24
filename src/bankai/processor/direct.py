@@ -131,6 +131,8 @@ async def download_direct(
     names: tuple[str, ...] = (),
     replace_paths: tuple[Path, ...] = (),
     keep_old: bool = False,
+    any_language: bool = False,
+    tmdb_id: int | None = None,
 ) -> dict[str, Any]:
     if media_kind not in {"movie", "show"}:
         raise ValueError("kind must be movie or show")
@@ -236,6 +238,7 @@ async def download_direct(
             placed, left, replaces = _by_language(
                 sources, release_title=release_title, kind=media_kind, by_language=by_language,
                 title=title, year=year, season=season, only=only, names=names, replace_paths=replace_paths, keep_old=keep_old,
+                any_language=any_language,
             )
         filed: list[Path] = []
         already: list[Path] = []
@@ -294,6 +297,11 @@ async def download_direct(
             from bankai.web import replaced as replaced_store
 
             replaced_store.record([path for path in filed if replaces.get(path)], release_title)
+        if filed or already:
+            _archive(
+                torrent_hash, filed or already, kind=media_kind, title=title, year=year, tmdb_id=tmdb_id, release=release_title, magnet=magnet_uri,
+                info_url=info_url, size=status.size_bytes, download_url=download_url,
+            )
         for source, reason in left:
             log.info("[direct] not filed, %s: %s", reason, source.name)
         settled = any(reason.startswith(("the library has it", "not one of the episodes")) for _source, reason in left)
@@ -425,14 +433,14 @@ def _reject(info_hash: str | None, release_title: str, reason: str) -> None:
 _SHORTER, _LONGER = 0.93, 1.4
 
 
-def unfit(source: Path, old: list[Path]) -> str | None:
+def unfit(source: Path, old: list[Path], *, any_language: bool = False) -> str | None:
     """Why a downloaded file must not take the place of the library's, or None: its tracks cannot be read, it has
     no German audio, or its length is not theirs."""
     from bankai.web import file_probe
 
     if direct.audio_languages(source) is None:
         return "its audio could not be read"
-    if not direct.has_german(source):
+    if not any_language and not direct.has_german(source):
         return "it has no German audio"
     new = (file_probe.read(source) or {}).get("duration")
     if not new:
@@ -442,6 +450,22 @@ def unfit(source: Path, old: list[Path]) -> str | None:
         if length and not _SHORTER <= new / length <= _LONGER:
             return f"it runs {new / 60:.0f} minutes, the library's file {length / 60:.0f}"
     return None
+
+
+def _archive(torrent_hash: str, files: list[Path], *, download_url: str | None, info_url: str | None, **row: Any) -> None:
+    """What was filed, into the archive (web.archive). The download itself is done: never in its way."""
+    from bankai.torrent import swarm
+    from bankai.web import archive
+
+    covers = ["m"] if row["kind"] == "movie" else [
+        f"S{numbers[0]:02d}E{one:02d}" for path in files if (numbers := direct.file_episode(path.name))
+        for one in range(numbers[1], (numbers[2] or numbers[1]) + 1)
+    ]
+    try:
+        private = swarm.private({"info_hash": torrent_hash, "info_url": info_url, "download_url": download_url})
+        archive.record(hash=torrent_hash, covers=covers, info_url=info_url, private=private, **row)
+    except Exception as exc:
+        log.warning("[direct] not noted in the archive: %s", exc)
 
 
 def _swap_in(source: Path, destination: Path, old: list[Path], *, title: str, release: str, start: float, end: float,
@@ -503,6 +527,7 @@ def _by_language(
     names: tuple[str, ...],
     replace_paths: tuple[Path, ...] = (),
     keep_old: bool = False,
+    any_language: bool = False,
 ) -> tuple[list[tuple[Path, Path]], list[tuple[Path, str]], dict[Path, list[Path]]]:
     """Each file into the folder of its audio's language, and the English-only copies it replaces.
 
@@ -550,7 +575,7 @@ def _by_language(
                 continue
             picked = [path for key in keys for path in chosen.get(key, [])]
             if picked and keep_old:
-                why = unfit(src, picked)
+                why = unfit(src, picked, any_language=any_language)
                 if why:
                     left.append((src, f"not put in place of the library's: {why}"))
                     continue

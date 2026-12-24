@@ -74,6 +74,8 @@ src/bankai/
     artwork_pool.py          Every picture a title could show, for ZonTV (library.db); textless ones read for text
     mas_owned.py             What the library has of a film/show, and how a review release compares
     kept_files.py            Files a Replace took the place of: swapped safely, kept 7 days, put back
+    archive.py               Every torrent downloaded, kept for good (archive.db); its backup; archive_fetch.py: out of it again
+    mas_download.py          Queue a film's or show's release, from the review or the archive
     german_sweep.py          German audio on public sites in names' language lists and descriptions (both reviews)
     discover.py              TMDB popular/trending + search + poster cache
     jobs.py                  Web-job queue (pending.json + snapshot)
@@ -199,6 +201,13 @@ is waited out with growing pauses for up to 12 h (`UNREACHABLE_GIVE_UP_SECONDS`)
 from its list fails the job only after 10 minutes. Ten tries (a minute and a half) used to fail it: on Nov 17 2026
 qBittorrent did not answer for six minutes while G: was busy and 16 Movies & Shows downloads failed at once. The queues'
 selection bar has Retry for the ticked failed jobs (`QueueSelectionBar` `onRetry`, `retryJobs`).
+
+### qBittorrent frozen on G:
+
+On Dec 24 2026 fifty large downloads started at once and qBittorrent stopped answering for an hour: it wrote through
+memory maps, and unmapping over 9p held a lock its every thread needs (all in `__vm_munmap`, one in `p9_client_rpc`:
+`cat /proc/<pid>/task/*/wchan`). It runs with `Session\DiskIOType=SimplePreadPwrite` since (`disk_io_type` 3) -- keep it so.
+`docker stop` cannot end a process waiting on G:; it goes once that write returns.
 
 ### Service restart kills jobs
 

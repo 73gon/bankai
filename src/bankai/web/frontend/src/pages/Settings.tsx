@@ -44,6 +44,7 @@ const SETTING_UI: Record<
   'transfer.shows_dir': { label: 'Shows folder', description: 'Where finished shows go.' },
   'web.host': { label: 'Listen address', description: 'Takes effect after a restart of bankai-web.' },
   'web.port': { label: 'Port', description: 'Takes effect after a restart of bankai-web.', kind: 'number', min: 1, step: 1 },
+  'web.max_direct_downloads': { label: 'Films and shows at once', description: 'Torrents downloaded side by side; the rest wait in the queue. One without a working seed does not count.', kind: 'number', min: 1, step: 1 },
   'web.max_concurrent_jobs': { label: 'Jobs at once', description: 'Download and dub jobs running side by side; the rest wait in the queue.', kind: 'number', min: 1, step: 1 },
   'web.transcode_fallback': { label: 'Convert previews when needed', description: 'A video the browser cannot play is converted for the review.' },
   'web.server_anime_dirs': { label: 'Anime directories', description: 'Roots the Folders page lists for anime. One per line.', kind: 'paths' },

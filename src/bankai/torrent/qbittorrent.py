@@ -263,11 +263,30 @@ class QBittorrentClient:
             hashes = await seeding.hold_unseeded(self, hashes)
             if not hashes:
                 return
+        await self.keep_files(hashes)
         response = await self._client.post(
             "/api/v2/torrents/delete",
             data={"hashes": _ids(hashes), "deleteFiles": str(delete_files).lower()},
         )
         response.raise_for_status()
+
+    async def keep_files(self, hashes: list[str]) -> int:
+        """Keep the .torrent of these torrents in the archive (web.archive): it goes with the torrent otherwise.
+        How many are new there. Never in the way of what is done with the torrent."""
+        from bankai.web import archive
+
+        kept = 0
+        for one in hashes:
+            try:
+                if await asyncio.to_thread(archive.kept_torrent, one) is not None:
+                    continue
+                response = await self._client.get("/api/v2/torrents/export", params={"hash": qbit_id(one)})
+                # 409: a magnet whose metadata never came.
+                if response.status_code == 200:
+                    kept += await asyncio.to_thread(archive.keep_torrent, response.content) is not None
+            except Exception as exc:
+                log.info("the .torrent of %s was not kept: %s", one[:8], exc)
+        return kept
 
     async def info(self, hashes: list[str]) -> list[dict[str, Any]]:
         """qBittorrent's rows for these torrents, as it gives them (``private``, ``ratio``,

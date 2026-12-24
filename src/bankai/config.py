@@ -351,6 +351,9 @@ class WebSettings(BaseModel):
     # launched from the web UI. Extra requests queue and start as slots
     # free up.
     max_concurrent_jobs: int = 2
+    # Films and shows downloaded as they are (Torrents, Review, Archive) at one time; the rest wait
+    # in the queue. One nobody sends anything to does not count: it would hold the others up for good.
+    max_direct_downloads: int = 5
     # When true, files the browser cannot play natively (e.g. 4K HEVC)
     # are transcoded on the fly with ffmpeg for the in-browser preview.
     transcode_fallback: bool = True

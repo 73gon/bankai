@@ -509,7 +509,7 @@ export interface MasOwned {
 
 export interface MasCompare {
   /** Nothing of it there; better than what is there, or it adds German or episodes; no better. */
-  place: 'new' | 'upgrade' | 'owned';
+  place: 'new' | 'upgrade' | 'alternative' | 'owned';
   verdict: 'better' | 'same' | 'worse' | null;
   owned: MasOwned | null;
   /** Episodes of its season not there in German. */
@@ -519,6 +519,53 @@ export interface MasCompare {
   rate?: number | null;
   /** It can take the place of the library's files. */
   replace: boolean;
+}
+
+export type ArchiveKind = 'movie' | 'show' | 'anime' | 'manga';
+/** One torrent downloaded once (web/archive.py). */
+export interface ArchiveEntry {
+  id: number;
+  release: string;
+  /** The library's file is of it; a newer download took its place; the library has it no more; or never downloaded, a release like the library's. */
+  state: 'in_use' | 'earlier' | 'gone' | 'substitute';
+  at: number | null;
+  size: number | null;
+  quality: string | null;
+  /** "Season 1", "Episodes 1-12"; empty for a film. */
+  covers: string;
+  seeds_state: 'alive' | 'unsure' | 'dead' | null;
+  seeds: number | null;
+  checked_at: number | null;
+  private: boolean;
+  info_url: string | null;
+  /** A substitute without German audio, none with it having been found. */
+  no_german: boolean;
+}
+export interface ArchiveTitle {
+  key: string;
+  kind: ArchiveKind;
+  name: string;
+  year: number | null;
+  cover: string | null;
+  in_library: boolean;
+  /** Episodes in the library (1 for a film), and how many of them a known torrent brought. */
+  held: number;
+  covered: number;
+  entries: ArchiveEntry[];
+  alternatives: number;
+  at: number | null;
+}
+export interface ArchiveView {
+  titles: ArchiveTitle[];
+  totals: Record<ArchiveKind, { held: number; covered: number; torrents: number }>;
+  backup: { at: number | null; places: string[]; problem: string | null };
+}
+export interface ArchiveAlternative {
+  hash: string;
+  release: string;
+  size: number | null;
+  seeders: number | null;
+  info_url: string | null;
 }
 
 /** A file a better release took the place of, kept a week (web/kept_files.py). */
@@ -3317,6 +3364,16 @@ export const api = {
   masReviewDownload: (id: string, how: { replace?: boolean; instead?: boolean } = {}) =>
     request<{ id?: string; status?: string }>(
       `/api/mas/review/${encodeURIComponent(id)}/download?replace=${how.replace ?? false}&instead=${how.instead ?? false}`, { method: 'POST' }),
+  archive: () => request<ArchiveView>('/api/archive'),
+  archiveDownload: (id: number, confirmed = false) => request<{ id?: string; status?: string }>(`/api/archive/${id}/download?confirmed=${confirmed}`, { method: 'POST' }),
+  archiveAlternatives: (id: number) => request<{ releases: ArchiveAlternative[] }>(`/api/archive/${id}/alternatives`),
+  archiveAlternativeDownload: (hash: string, confirmed = false) =>
+    request<{ id?: string }>(`/api/archive/alternative/${encodeURIComponent(hash)}/download?confirmed=${confirmed}`, { method: 'POST' }),
+  archiveCheck: (ids: number[]) => request<{ checked: number; alive: number }>('/api/archive/check', { method: 'POST', body: JSON.stringify({ ids }) }),
+  archiveLost: () => request<{ entries: Array<Pick<ArchiveEntry, 'id' | 'release' | 'size' | 'seeds_state'> & { key: string; kind: ArchiveKind }> }>('/api/archive/lost'),
+  archiveBackup: () => request<{ saved: number; places: string[]; bytes: number; problem: string | null }>('/api/archive/backup', { method: 'POST' }),
+  archiveRestore: (file: File) =>
+    request<{ added: number; torrents: number }>('/api/archive/restore', { method: 'POST', body: file, headers: { 'Content-Type': 'application/zip' } }),
   masUpgrades: () => request<Record<string, { releases: number; title: string }>>('/api/mas/upgrades'),
   masKept: () => request<{ files: MasKeptFile[] }>('/api/mas/kept'),
   masKeptRestore: (id: string) => request<{ restored: string[] }>(`/api/mas/kept/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
