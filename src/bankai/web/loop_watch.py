@@ -19,6 +19,9 @@ from bankai.logging import get_logger
 log = get_logger(__name__)
 
 STALL_SECONDS = 20.0
+# Its own: a test replacing ``asyncio.sleep`` by one that returns at once made the heartbeat spin, and the loop
+# never ran anything else (test_anime_missing hung whenever the machine was slow, Dec 2026).
+_sleep = asyncio.sleep
 _beat = [time.monotonic()]
 _tasks: list[asyncio.Task] = []  # the loop holds its tasks weakly
 
@@ -26,7 +29,7 @@ _tasks: list[asyncio.Task] = []  # the loop holds its tasks weakly
 async def _tick() -> None:
     while True:
         _beat[0] = time.monotonic()
-        await asyncio.sleep(1.0)
+        await _sleep(1.0)
 
 
 def _watch() -> None:
