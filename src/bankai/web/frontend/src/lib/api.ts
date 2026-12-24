@@ -487,10 +487,49 @@ export interface MasReviewRelease {
   season: number | null;
   /** Whether its seeds are really there, as its swarm answered bankai (torrent/swarm.py). */
   swarm?: SwarmVerdict;
-  /** As the pass found it: a show's German episodes the library has (of that season). */
-  held: { german?: boolean; german_episodes?: number };
+  /** How it compares with what the library has (web/mas_owned.py); none for an unmatched release. */
+  compare?: MasCompare;
   /** The title, year and season its name gives. */
   guess?: { title: string; year: number | null; season: number | null };
+}
+
+/** What the library has of a film (its own file) or a season. */
+export interface MasOwned {
+  quality: string | null;
+  hdr: string | null;
+  codec: string | null;
+  size: number;
+  files: number;
+  /** How many of the files have German audio. */
+  german: number;
+  /** Mbit/s, as H.264 would need for the same picture. */
+  rate: number | null;
+  languages: string[];
+}
+
+export interface MasCompare {
+  /** Nothing of it there; better than what is there, or it adds German or episodes; no better. */
+  place: 'new' | 'upgrade' | 'owned';
+  verdict: 'better' | 'same' | 'worse' | null;
+  owned: MasOwned | null;
+  /** Episodes of its season not there in German. */
+  missing: number | null;
+  /** "2160p" made from a 1080p picture. */
+  upscaled: boolean;
+  rate?: number | null;
+  /** It can take the place of the library's files. */
+  replace: boolean;
+}
+
+/** A file a better release took the place of, kept a week (web/kept_files.py). */
+export interface MasKeptFile {
+  id: string;
+  title: string;
+  release: string;
+  file: string;
+  at: number;
+  until: number;
+  bytes: number;
 }
 
 /** A TMDB title with the German releases found of it. */
@@ -503,7 +542,12 @@ export interface MasReviewTitle {
   poster_url: string | null;
   german_title: string | null;
   found_at: number;
+  /** Best first. */
   releases: MasReviewRelease[];
+  place: MasCompare['place'];
+  owned: MasOwned | null;
+  /** Its releases in the queue now. */
+  downloading: Array<{ id: string; title: string; state: 'waiting' | 'running' | 'failed'; season: number | null; swarm?: SwarmVerdict }>;
 }
 
 export interface MasReview {
@@ -1618,6 +1662,8 @@ export interface AnimeLibraryEpisode extends AnimeLibraryEntry {
   part_of?: string;
   /** Whether the file is the episode it is filed as (the episode check); absent until checked. */
   verify?: EpisodeVerify;
+  /** Its video is also filed as these episodes; ``wrong``: this one is filed wrongly (null: not known). */
+  twice?: { with: string[]; wrong: boolean | null; sure: boolean };
 }
 
 /** One file's episode check: its keyframes against TMDB's stills, its length, other files. */
@@ -1828,6 +1874,9 @@ export interface AnimeLibraryShow {
   verify_files?: number;
   verify_checked?: number;
   verify_wrong?: number;
+  /** Files whose video is another episode's too. */
+  twice_count?: number;
+  twice_wrong?: number;
   verify_unsure?: number;
   /** Files whose length does not fit their episode (and are not shown as another episode): half an episode, a recap. */
   verify_length?: number;
@@ -2055,13 +2104,20 @@ export interface MasMovie {
   /** Carries German audio; null until the track reader got to it. */
   german: boolean | null;
   size: number;
-  /** Configured roots it was found under; more than one means it is stored twice. */
+  /** Configured roots it was found under. */
   roots: string[];
+  /** Files that are the film itself, not extras. */
+  copies?: number;
+  /** Mbit/s, as H.264 would need for the same picture; null until the file was read. */
+  bitrate?: number | null;
+  low_quality?: boolean;
   files: AnimeLibraryEntry[];
 }
 
 /** A series on the server, merged against its TMDB episode list. */
 export interface MasShow {
+  /** Episodes with more than one file. */
+  twice?: number;
   key: string;
   folders: string[];
   title: string;
@@ -3258,7 +3314,13 @@ export const api = {
   swarmCheck: (review: 'mas' | 'anime' | 'qbittorrent', ids: string[]) =>
     request<{ checked: number; alive: number; silent: number }>('/api/swarm/check', { method: 'POST', body: JSON.stringify({ review, ids }) }),
   masReviewRefresh: () => request<{ found: number; added: number; matched: number }>('/api/mas/review/refresh', { method: 'POST' }),
-  masReviewDownload: (id: string) => request<{ id?: string; status?: string }>(`/api/mas/review/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+  masReviewDownload: (id: string, how: { replace?: boolean; instead?: boolean } = {}) =>
+    request<{ id?: string; status?: string }>(
+      `/api/mas/review/${encodeURIComponent(id)}/download?replace=${how.replace ?? false}&instead=${how.instead ?? false}`, { method: 'POST' }),
+  masUpgrades: () => request<Record<string, { releases: number; title: string }>>('/api/mas/upgrades'),
+  masKept: () => request<{ files: MasKeptFile[] }>('/api/mas/kept'),
+  masKeptRestore: (id: string) => request<{ restored: string[] }>(`/api/mas/kept/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  masKeptDelete: (id: string) => request<{ deleted: boolean }>(`/api/mas/kept/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   masReviewDiscard: (ids: string[]) =>
     request<{ discarded: number }>('/api/mas/review/discard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }),
   masReviewLink: (ids: string[], kind: 'movie' | 'show', item: DiscoverItem) =>

@@ -14,7 +14,8 @@ def test_problems_are_gathered_per_title_worst_first():
         {"key": "Fine", "folders": ["Fine"]},
     ]
     mas = {
-        "shows": [{"key": "Clone Wars", "tmdb_id": 1, "roots": ["/g/shows", "/e/shows"], "folders": ["Clone Wars"]}],
+        "shows": [{"key": "Clone Wars", "tmdb_id": 1, "roots": ["/g/shows", "/e/shows"], "twice": 2, "folders": ["Clone Wars"]},
+                  {"key": "Shared out", "tmdb_id": 2, "roots": ["/g/shows", "/e/shows"], "twice": 0, "folders": ["Shared out"]}],
         "movies": [{"key": "Film (2001)", "tmdb_id": None, "folders": ["Film (2001)"]}],
     }
     inventory = {

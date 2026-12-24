@@ -30,6 +30,7 @@ from typing import Any
 
 from bankai.atomic import write_json
 from bankai.cli import bgjobs
+from bankai.kept_json import KeptJson, a_dict
 from bankai.logging import get_logger
 from bankai.web.state_lock import StateLock
 
@@ -48,6 +49,7 @@ SAME_SECONDS = 1.5
 GONE_DAYS = 30
 SLICE = 30
 
+_TWICE: KeptJson[dict] = KeptJson(lambda: _twice_path(), a_dict, dict)
 _kept: tuple[tuple[int, int] | None, dict[str, Any]] | None = None
 _kept_duplicates: tuple[tuple[int, int] | None, list[dict[str, Any]]] | None = None
 
@@ -226,6 +228,39 @@ def duplicates() -> list[dict[str, Any]]:
     return out
 
 
+def _twice_path() -> Path:
+    return _path().with_name("fingerprints_twice.json")
+
+
+def twice() -> dict[str, list[str]]:
+    """Path -> the other files that are the same picture, as last worked out (``note_twice``): read by the
+    libraries, which cannot wait for ``duplicates`` (half a minute over the whole library)."""
+    return _TWICE.get()
+
+
+def note_twice(taken: list[str]) -> None:
+    """Bring ``twice`` up to date: the new fingerprints against all others; everything the first time."""
+    prints = usable(load()["files"])
+    if not _twice_path().exists():
+        groups = _groups(prints)
+        found = {path: [other for other in members if other != path] for members in groups for path in members}
+    else:
+        found = {path: [other for other in others if other in prints and other not in taken]
+                 for path, others in twice().items() if path in prints and path not in taken}
+        for path in taken:
+            if path not in prints:
+                continue
+            for other, row in prints.items():
+                if other != path and same(prints[path], row):
+                    found.setdefault(path, []).append(other)
+                    if path not in found.setdefault(other, []):
+                        found[other].append(path)
+    found = {path: sorted(set(others)) for path, others in found.items() if others}
+    if found != twice() or not _twice_path().exists():
+        write_json(_twice_path(), found, ensure_ascii=False)
+        _TWICE.forget()
+
+
 def moved() -> dict[str, dict[str, Any]]:
     """New path -> {from, at}: files that went away from one path and turned up at another."""
     return dict(load()["moved"])
@@ -289,6 +324,7 @@ def sweep(*, limit: int = SLICE) -> dict[str, int]:
         data["gone"] = {p: r for p, r in data["gone"].items() if now - int(r.get("gone_at") or now) < GONE_DAYS * 86400}
         data["moved"] = {p: r for p, r in data["moved"].items() if now - int(r.get("at") or now) < GONE_DAYS * 86400}
         _save(data)
+    note_twice(list(taken))
     done = sum(1 for row in load()["files"].values() if row.get("frames"))
     return {"taken": len(taken) - failed, "failed": failed, "moved": moves, "remaining": max(0, len(todo) - len(taken)),
             "known": done, "seconds": round(time.monotonic() - started)}

@@ -22,3 +22,19 @@ def test_the_heartbeat_lets_the_loop_run_with_sleep_replaced(monkeypatch) -> Non
         return time.monotonic() - began
 
     assert asyncio.run(go()) < 5
+
+
+def test_the_watcher_ends_with_its_loop() -> None:
+    import threading
+
+    before = set(threading.enumerate())
+
+    async def go() -> None:
+        loop_watch.start()
+        await asyncio.sleep(0)
+
+    asyncio.run(go())  # cancels the heartbeat, as the app's end does
+    started = [thread for thread in threading.enumerate() if thread.name == "loop-watch" and thread not in before]
+    for thread in started:
+        thread.join(timeout=5)
+    assert not any(thread.is_alive() for thread in started)

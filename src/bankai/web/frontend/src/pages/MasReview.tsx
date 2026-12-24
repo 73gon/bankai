@@ -1,7 +1,8 @@
 import { usePolled } from '@/lib/polling';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { Download, Film, Link2, RefreshCw, Search, ShieldCheck, Tv, UserPlus, Users, X, Radar } from 'lucide-react';
-import { api, type DiscoverItem, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowLeftRight, ChevronRight, Download, Film, History, Link2, Radar, RefreshCw, Search, ShieldCheck, Tv, Undo2, UserPlus, Users, X } from 'lucide-react';
+import { api, type DiscoverItem, type MasCompare, type MasOwned, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { inBackground, toast } from '@/lib/toast';
 import { AnimePoster } from '@/components/AnimePoster';
@@ -10,7 +11,7 @@ import { ReleaseLine } from '@/components/release-line';
 import { SwarmSeeds, seedFact } from '@/components/swarm-seeds';
 import { formatSize } from '@/components/library/library-page';
 import { useProgressive } from '@/lib/progressive';
-import { timeAgo } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
 import { inBatches, useRowPicks } from '@/lib/row-picks';
 import { SelectionBar } from '@/components/selection-bar';
 import { QueueTick } from '@/components/queue/queue-page';
@@ -23,9 +24,10 @@ import {
 type Kind = 'all' | 'movie' | 'show';
 
 /**
- * German-dubbed films and shows found on the indexers (web/mas_releases.py), waiting for a word:
- * Download takes one into the library's German folder, Remove offers it no more. Releases no TMDB
- * title answered for wait under Unmatched, to be linked by hand, downloaded or removed.
+ * German-dubbed films and shows found on the indexers (web/mas_releases.py), waiting for a word: a row per
+ * title with its best release, the others opened under it. Download takes one into the library's German
+ * folder; what the library has already says how the release compares, and Replace puts it in the old file's
+ * place (kept a week). Remove offers it no more. Releases no TMDB title answered for are Unmatched.
  */
 /**
  * Uploaders followed for German audio their names do not say: QxR's dual-audio encodes name only
@@ -103,53 +105,109 @@ function UploadersButton() {
   );
 }
 
-type Row = MasReviewRelease & {
+/** Files a better release took the place of: kept a week, put back or deleted here. */
+function KeptButton() {
+  const [open, setOpen] = useState(false);
+  const [kept, , load] = usePolled(() => api.masKept(), 60_000);
+  const files = kept?.files ?? [];
+  if (files.length === 0) return null;
+  return (
+    <>
+      <Button variant='secondary' onClick={() => setOpen(true)} title='Files a better release took the place of, kept for a week'>
+        <History data-icon='inline-start' /> Replaced <span className='font-mono text-xs tabular-nums text-muted-foreground'>{files.length}</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent size='lg' className='max-h-[85dvh]'>
+          <DialogHeader>
+            <DialogTitle>Replaced files</DialogTitle>
+            <DialogDescription>Kept for a week, then deleted. Putting one back keeps the newer file here instead.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <ul className='flex flex-col divide-y divide-border/60'>
+              {files.map((file) => (
+                <li key={file.id} className='flex items-center gap-3 py-2 text-sm'>
+                  <div className='min-w-0 flex-1'>
+                    <div className='truncate text-foreground' title={file.file}>{file.file}</div>
+                    <div className='truncate text-xs text-muted-foreground' title={file.release}>
+                      {formatSize(file.bytes)} · deleted on {new Date(file.until * 1000).toLocaleDateString()} · replaced by {file.release}
+                    </div>
+                  </div>
+                  <Button size='sm' variant='secondary' onClick={() => void inBackground(api.masKeptRestore(file.id), { loading: 'Putting it back…', success: `${file.title} is back` }).then(() => load(), () => undefined)}>
+                    <Undo2 data-icon='inline-start' /> Put back
+                  </Button>
+                  <Button size='sm' variant='ghost' onClick={() => void inBackground(api.masKeptDelete(file.id), { loading: 'Deleting…', success: 'Deleted' }).then(() => load(), () => undefined)}>
+                    Delete now
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** A title and its releases, the best one first: a table row, the others opened under it. */
+type Group = {
+  key: string;
   kind: 'movie' | 'show';
-  /** The TMDB title it is matched to; none for an unmatched release. */
-  match: MasReviewTitle | null;
-  /** What the table calls it: the matched title, else what its name reads as. */
   name: string;
   year: number | null;
+  /** The TMDB title; none for a release nothing answered for. */
+  match: MasReviewTitle | null;
+  releases: MasReviewRelease[];
+  found_at: number;
 };
-type SortKey = 'name' | 'release' | 'resolution' | 'size' | 'seeders' | 'leechers' | 'indexer' | 'found';
+type Place = 'new' | 'upgrade' | 'owned' | 'all';
+type How = { replace?: boolean; instead?: boolean };
+type SortKey = 'name' | 'year' | 'release' | 'resolution' | 'size' | 'seeders' | 'found';
 const FIRST_DIRECTION: Record<SortKey, SortDir> = {
-  name: 'asc', release: 'asc', resolution: 'desc', size: 'desc', seeders: 'desc', leechers: 'desc', indexer: 'asc', found: 'desc',
+  name: 'asc', year: 'desc', release: 'asc', resolution: 'desc', size: 'desc', seeders: 'desc', found: 'desc',
 };
-const SORTERS: Record<SortKey, (row: Row) => string | number> = {
-  name: (row) => row.name.toLocaleLowerCase(),
-  release: (row) => row.title.toLocaleLowerCase(),
-  resolution: (row) => parseInt(row.resolution ?? '', 10) || 0,
-  size: (row) => row.size_bytes,
-  seeders: (row) => row.seeders,
-  leechers: (row) => row.leechers,
-  indexer: (row) => (row.indexer ?? '').toLocaleLowerCase(),
-  found: (row) => row.found_at,
+const SORTERS: Record<SortKey, (group: Group) => string | number> = {
+  name: (group) => group.name.toLocaleLowerCase(),
+  year: (group) => group.year ?? 0,
+  release: (group) => group.releases[0].title.toLocaleLowerCase(),
+  resolution: (group) => parseInt(group.releases[0].resolution ?? '', 10) || 0,
+  size: (group) => group.releases[0].size_bytes,
+  seeders: (group) => group.releases[0].seeders,
+  found: (group) => group.found_at,
 };
+const placeOf = (release: MasReviewRelease): Exclude<Place, 'all'> => release.compare?.place ?? 'new';
+/** What stands in the way of a plain download: another release of the film, or of the season, on its way. */
+const blocking = (group: Group, release: MasReviewRelease) =>
+  (group.match?.downloading ?? []).filter((row) => group.kind === 'movie' || row.season === (release.season ?? null));
 
 export default function MasReview() {
+  const [params] = useSearchParams();
   const [kind, setKind] = useState<Kind>('all');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => params.get('q') ?? '');
+  // What the library lacks first; a title looked for from the library's page is shown wherever it is.
+  const [place, setPlace] = useState<Place>(() => (params.get('q') ? 'all' : 'new'));
   const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
   // Releases whose swarm has no seed left (torrent/swarm.py): out of the list unless asked for.
   const [showDead, setShowDead] = useState(false);
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   // Releases being linked by hand, and of which kind.
   const [linking, setLinking] = useState<{ ids: string[]; kind: 'movie' | 'show'; query: string } | null>(null);
+  // Asked about before it takes the place of what the library has.
+  const [replacing, setReplacing] = useState<{ group: Group; release: MasReviewRelease } | null>(null);
   // Hidden at once on Download or Remove, before the server has answered.
   const [gone, setGone] = useState<Set<string>>(new Set());
 
   const [review, , load] = usePolled<Review>(() => api.masReview(), 60_000);
 
-  function hide(ids: string[]) {
-    setGone((current) => new Set([...current, ...ids]));
-  }
+  const hide = (ids: string[]) => setGone((current) => new Set([...current, ...ids]));
+  const back = (ids: string[]) => setGone((current) => { const next = new Set(current); ids.forEach((id) => next.delete(id)); return next; });
 
-  function download(release: MasReviewRelease) {
+  function download(release: MasReviewRelease, how: How = {}) {
     hide([release.id]);
-    void inBackground(api.masReviewDownload(release.id), {
+    void inBackground(api.masReviewDownload(release.id, how), {
       loading: 'Queuing ' + release.title + '…',
-      success: 'Queued: it goes into the German folder once downloaded',
-    }).then(() => load(), () => setGone((current) => { const next = new Set(current); next.delete(release.id); return next; }));
+      success: how.replace ? 'Queued: it takes the old file’s place once downloaded and checked' : 'Queued: it goes into the German folder once downloaded',
+    }).then(() => load(), () => back([release.id]));
   }
 
   function remove(ids: string[]) {
@@ -157,19 +215,17 @@ export default function MasReview() {
     void inBackground(api.masReviewDiscard(ids), {
       loading: 'Removing…',
       success: (result) => `${result.discarded} release${result.discarded === 1 ? '' : 's'} removed from the review`,
-    }).then(() => load(), () => undefined);
+    }).then(() => load(), () => back(ids));
   }
 
   // The ticked releases downloaded at once, a few at a time; what fails stays in the table, its reason said.
-  function downloadMany(chosen: Row[]) {
-    const go = chosen.filter((row) => row.status !== 'queued');
+  function downloadMany(go: MasReviewRelease[]) {
     if (go.length === 0) return;
     hide(go.map((row) => row.id));
     const work = inBatches(go, (row) => api.masReviewDownload(row.id)).then((failed) => {
       if (failed.length === go.length) throw new Error(failed[0].error);
       return failed;
     });
-    const back = (ids: string[]) => setGone((current) => { const next = new Set(current); ids.forEach((id) => next.delete(id)); return next; });
     void inBackground(work, {
       loading: `Queuing ${go.length} release${go.length === 1 ? '' : 's'}…`,
       success: (failed) => {
@@ -200,32 +256,46 @@ export default function MasReview() {
     }
   }
 
-  // Every release one row, matched or not: sorted and filtered as a whole.
-  const rows = useMemo(() => {
-    const all: Row[] = [
-      ...(review?.titles ?? []).flatMap((title) => title.releases.map((release) => ({
-        ...release, kind: title.kind, match: title, name: title.name, year: title.year,
-      }))),
+  // Every title with the releases of it still to decide on, before the place filter: its counts are of these.
+  const groups = useMemo(() => {
+    const all: Group[] = [
+      ...(review?.titles ?? []).map((title) => ({
+        key: title.key, kind: title.kind, name: title.name, year: title.year, match: title, releases: title.releases, found_at: title.found_at,
+      })),
       ...(review?.unmatched ?? []).map((release) => ({
-        ...release, match: null, name: release.guess.title, year: release.guess.year,
+        key: release.id, kind: release.kind, name: release.guess.title, year: release.guess.year, match: null, releases: [release], found_at: release.found_at,
       })),
     ];
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    const shown = all.filter((row) =>
-      !gone.has(row.id)
-      && (showDead || row.status === 'queued' || row.swarm?.state !== 'dead')
-      && (kind === 'all' || row.kind === kind)
-      && words.every((word) => `${row.name} ${row.match?.german_title ?? ''} ${row.title}`.toLocaleLowerCase().includes(word)));
+    return all.flatMap((group) => {
+      if (kind !== 'all' && group.kind !== kind) return [];
+      const text = `${group.name} ${group.year ?? ''} ${group.match?.german_title ?? ''} ${group.releases.map((release) => release.title).join(' ')}`.toLocaleLowerCase();
+      if (!words.every((word) => text.includes(word))) return [];
+      const releases = group.releases.filter((release) => !gone.has(release.id) && (showDead || release.swarm?.state !== 'dead'));
+      return releases.length ? [{ ...group, releases }] : [];
+    });
+  }, [review, kind, gone, query, showDead]);
+  const counts = useMemo(() => {
+    const out: Record<Place, number> = { new: 0, upgrade: 0, owned: 0, all: groups.length };
+    for (const group of groups) for (const where of new Set(group.releases.map(placeOf))) out[where] += 1;
+    return out;
+  }, [groups]);
+  const rows = useMemo(() => {
+    // A title is listed under each place one of its releases has, with those releases of it.
+    const shown = place === 'all' ? groups : groups.flatMap((group) => {
+      const releases = group.releases.filter((release) => placeOf(release) === place);
+      return releases.length ? [{ ...group, releases }] : [];
+    });
     const pick = SORTERS[sort.key];
     const factor = sort.dir === 'asc' ? 1 : -1;
-    return shown.sort((left, right) => {
+    return [...shown].sort((left, right) => {
       const a = pick(left);
       const b = pick(right);
       return (typeof a === 'string' || typeof b === 'string' ? String(a).localeCompare(String(b)) : a === b ? 0 : a < b ? -1 : 1) * factor;
     });
-  }, [review, kind, gone, query, sort, showDead]);
+  }, [groups, place, sort]);
   const deadCount = useMemo(() => [...(review?.titles ?? []).flatMap((title) => title.releases), ...(review?.unmatched ?? [])]
-    .filter((release) => release.status !== 'queued' && release.swarm?.state === 'dead' && !gone.has(release.id)).length, [review, gone]);
+    .filter((release) => release.swarm?.state === 'dead' && !gone.has(release.id)).length, [review, gone]);
 
   function checkSeeds(ids: string[]) {
     void inBackground(api.swarmCheck('mas', ids), {
@@ -235,12 +305,26 @@ export default function MasReview() {
   }
   // Hundreds of rows rendered at once took half a second before anything showed: the first at once, the rest just after.
   const shownRows = useProgressive(rows);
-  const picks = useRowPicks(useMemo(() => rows.map((row) => row.id), [rows]), [kind, query]);
-  const pickedRows = useMemo(() => rows.filter((row) => picks.picked.has(row.id)), [rows, picks.picked]);
-  const downloadable = pickedRows.filter((row) => row.status !== 'queued').length;
+  // Ticked are releases: a title's row ticks its best one, the others when it is open.
+  const listed = useMemo(() => rows.flatMap((group) => (opened.has(group.key) ? group.releases : group.releases.slice(0, 1)).map((release) => ({ group, release }))), [rows, opened]);
+  const picks = useRowPicks(useMemo(() => listed.map((row) => row.release.id), [listed]), [kind, query, place]);
+  const picked = useMemo(() => listed.filter((row) => picks.picked.has(row.release.id)), [listed, picks.picked]);
+  // One release a film; what would replace a file, or is on its way already, is decided one by one.
+  const downloadable = useMemo(() => {
+    const films = new Set<string>();
+    return picked.filter(({ group, release }) => {
+      if (blocking(group, release).length || (group.kind === 'movie' && release.compare?.replace)) return false;
+      if (group.kind !== 'movie' || !group.match) return true;
+      if (films.has(group.key)) return false;
+      films.add(group.key);
+      return true;
+    }).map((row) => row.release);
+  }, [picked]);
   // One Link for all of them only when they are of one kind: films and shows are searched apart.
-  const oneKind = pickedRows.length > 0 && pickedRows.every((row) => row.kind === pickedRows[0].kind);
+  const oneKind = picked.length > 0 && picked.every((row) => row.group.kind === picked[0].group.kind);
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIRECTION));
+  const link = (group: Group, ids: string[]) =>
+    setLinking({ ids, kind: group.kind, query: group.match ? group.name : group.releases[0].guess?.title || group.name });
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
@@ -252,17 +336,30 @@ export default function MasReview() {
             <TabsTab value='show'><Tv data-icon='inline-start' /> Shows</TabsTab>
           </TabsList>
         </Tabs>
-        <InputGroup className='w-64'>
+        <ToggleGroup aria-label='What the library has' value={[place]} onValueChange={(values) => values[0] && setPlace(values[0] as Place)}>
+          {([
+            ['new', 'New', 'Titles the library has nothing of'],
+            ['upgrade', 'Upgrades', 'Better than the file in the library, or with German or episodes it lacks'],
+            ['owned', 'In library', 'The library’s file is as good or better'],
+            ['all', 'Everything', 'Every release waiting'],
+          ] as const).map(([value, label, title]) => (
+            <ToggleGroupItem key={value} value={value} title={title}>
+              {label} <span className='ml-1 font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{counts[value]}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <InputGroup className='w-56'>
           <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput placeholder='Filter' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter releases' />
+          <InputGroupInput placeholder='Title, year or release' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter releases' />
         </InputGroup>
-        <div className='ml-auto flex items-center gap-2'>
+        <div className='ml-auto flex flex-wrap items-center gap-2'>
           {deadCount > 0 && (
-          <Button variant={showDead ? 'secondary' : 'ghost'} aria-pressed={showDead} onClick={() => setShowDead((on) => !on)}
-            title='Releases no seed answered for in several checks. They come back by themselves when a seed does.'>
-            {showDead ? 'Hide dead' : 'Show dead'} <span className='font-mono text-xs tabular-nums text-muted-foreground'>{deadCount}</span>
-          </Button>
-        )}
+            <Button variant={showDead ? 'secondary' : 'ghost'} aria-pressed={showDead} onClick={() => setShowDead((on) => !on)}
+              title='Releases no seed answered for in several checks. They come back by themselves when a seed does.'>
+              {showDead ? 'Hide dead' : 'Show dead'} <span className='font-mono text-xs tabular-nums text-muted-foreground'>{deadCount}</span>
+            </Button>
+          )}
+          <KeptButton />
           <UploadersButton />
           <Button variant='secondary' onClick={() => void lookNow()} disabled={looking}>
             <RefreshCw data-icon='inline-start' className={looking ? 'animate-spin' : ''} /> {looking ? 'Looking…' : 'Look now'}
@@ -275,7 +372,7 @@ export default function MasReview() {
       ) : rows.length === 0 ? (
         <Empty>
           <EmptyMedia><ShieldCheck /></EmptyMedia>
-          <EmptyTitle>{query ? 'Nothing matches' : 'Nothing to review'}</EmptyTitle>
+          <EmptyTitle>{query ? 'Nothing matches' : place === 'upgrade' ? 'No better release waiting' : 'Nothing to review'}</EmptyTitle>
         </Empty>
       ) : (
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
@@ -284,60 +381,73 @@ export default function MasReview() {
               <TableHead className='w-8 pr-0'>
                 <QueueTick
                   label='Select every release shown'
-                  checked={pickedRows.length > 0 && pickedRows.length === rows.length}
-                  indeterminate={pickedRows.length > 0 && pickedRows.length < rows.length}
+                  checked={picked.length > 0 && picked.length === listed.length}
+                  indeterminate={picked.length > 0 && picked.length < listed.length}
                   onChange={picks.all}
                 />
               </TableHead>
               <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
               <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} />
+              <SortHeader label='Year' column='year' sort={sort} onSort={toggleSort} className='max-md:hidden' />
               <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} className='max-md:hidden' />
               <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} className='max-md:hidden' />
               <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
               <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
-              <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' align='right' />
-              <SortHeader label='Indexer' column='indexer' sort={sort} onSort={toggleSort} className='hidden min-[1800px]:table-cell' />
               <SortHeader label='Found' column='found' sort={sort} onSort={toggleSort} className='max-md:hidden' />
               <TableHead className='sticky right-0 bg-(--secondary)'><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shownRows.map((row) => (
-              <ReviewRow
-                key={row.id}
-                row={row}
-                picked={picks.picked.has(row.id)}
-                onTick={(on) => picks.tick(row.id, on)}
-                onRowClick={(event) => picks.rowClick(row.id, event)}
-                onRowMouseDown={picks.rowMouseDown}
-                onDownload={download}
-                onRemove={(r) => remove([r.id])}
-                onLink={(r) => setLinking({ ids: [r.id], kind: r.kind, query: r.match ? r.name : r.guess?.title || r.name })}
-              />
-            ))}
+            {shownRows.map((group) => {
+              const open = opened.has(group.key);
+              return (open ? group.releases : group.releases.slice(0, 1)).map((release, index) => (
+                <ReviewRow
+                  key={release.id}
+                  group={group}
+                  release={release}
+                  first={index === 0}
+                  open={open}
+                  onOpen={() => setOpened((current) => { const next = new Set(current); if (open) next.delete(group.key); else next.add(group.key); return next; })}
+                  picked={picks.picked.has(release.id)}
+                  onTick={(on) => picks.tick(release.id, on)}
+                  onRowClick={(event) => picks.rowClick(release.id, event)}
+                  onRowMouseDown={picks.rowMouseDown}
+                  onDownload={(how) => download(release, how)}
+                  onReplace={() => setReplacing({ group, release })}
+                  onRemove={() => remove([release.id])}
+                  onLink={() => link(group, group.match ? group.releases.map((row) => row.id) : [release.id])}
+                />
+              ));
+            })}
           </TableBody>
         </Table>
       )}
 
-      <SelectionBar count={pickedRows.length} noun='release' onClear={picks.clear}>
-        <Button size='sm' disabled={downloadable === 0} onClick={() => { downloadMany(pickedRows); picks.clear(); }}>
-          <Download data-icon='inline-start' /> Download {downloadable}
+      <SelectionBar count={picked.length} noun='release' onClear={picks.clear}>
+        <Button size='sm' disabled={downloadable.length === 0} onClick={() => { downloadMany(downloadable); picks.clear(); }}
+          title='One release a film. What would replace a file in the library is decided one by one.'>
+          <Download data-icon='inline-start' /> Download {downloadable.length}
         </Button>
         <Button size='sm' variant='secondary' disabled={!oneKind} title={oneKind ? undefined : 'Tick films or shows alone to link them'}
-          onClick={() => {
-            const first = pickedRows[0];
-            setLinking({ ids: pickedRows.map((row) => row.id), kind: first.kind, query: first.match ? first.name : first.guess?.title || first.name });
-          }}>
+          onClick={() => link(picked[0].group, picked.map((row) => row.release.id))}>
           <Link2 data-icon='inline-start' /> Link
         </Button>
-        <Button size='sm' variant='secondary' onClick={() => checkSeeds(pickedRows.map((row) => row.id))} title='Connect to their peers now and see whether a seed is there'>
+        <Button size='sm' variant='secondary' onClick={() => checkSeeds(picked.map((row) => row.release.id))} title='Connect to their peers now and see whether a seed is there'>
           <Radar data-icon='inline-start' /> Check seeds
         </Button>
-        <Button size='sm' variant='secondary' onClick={() => { remove(pickedRows.map((row) => row.id)); picks.clear(); }}>
+        <Button size='sm' variant='secondary' onClick={() => { remove(picked.map((row) => row.release.id)); picks.clear(); }}>
           <X data-icon='inline-start' /> Remove
         </Button>
       </SelectionBar>
 
+      <ReplaceDialog
+        target={replacing}
+        onClose={() => setReplacing(null)}
+        onReplace={(target) => {
+          setReplacing(null);
+          download(target.release, { replace: true, instead: blocking(target.group, target.release).length > 0 });
+        }}
+      />
       <LinkDialog
         target={linking}
         onClose={() => setLinking(null)}
@@ -355,98 +465,211 @@ export default function MasReview() {
   );
 }
 
-/** One release: the title it is (or reads as), its name linked to the indexer, its facts, and what can be done. */
+/** What the library has, in a few words: "1080p · 1.2 GB · German". */
+function ownedText(owned: MasOwned, show: boolean): string {
+  const audio = owned.german === 0 ? 'no German' : show && owned.german < owned.files ? `${owned.german} of ${owned.files} in German` : 'German';
+  return [
+    [owned.quality, owned.hdr].filter(Boolean).join(' '),
+    show ? `${owned.files} episode${owned.files === 1 ? '' : 's'}` : null,
+    formatSize(owned.size), audio,
+  ].filter(Boolean).join(' · ');
+}
+
+/** How a release compares with the library's file. */
+function CompareTag({ compare }: { compare?: MasCompare }) {
+  if (!compare) return null;
+  const rates = compare.rate && compare.owned?.rate ? `About ${compare.rate} Mbit/s against ${compare.owned.rate} in the library (as H.264 would need for the same picture)` : undefined;
+  return (
+    <>
+      {compare.owned && (compare.verdict === 'better' ? <StatusTag variant='success' title={rates}>Better</StatusTag>
+        : compare.verdict === 'worse' ? <StatusTag variant='warning' title={rates}>Worse</StatusTag>
+        : compare.verdict === 'same' ? <StatusTag variant='muted' title={rates}>About the same</StatusTag>
+        : <StatusTag variant='muted' title='Its name does not say enough to compare it'>In library</StatusTag>)}
+      {compare.owned && compare.owned.german === 0 && <StatusTag variant='info' title='The library has it without German audio'>Adds German</StatusTag>}
+      {compare.owned && (compare.missing ?? 0) > 0 && <StatusTag variant='info' title='Episodes the library does not have in German'>+{compare.missing} episodes</StatusTag>}
+      {compare.upscaled && <StatusTag variant='muted' title='A 1080p picture made larger by software, not a real 2160p one'>AI upscale</StatusTag>}
+    </>
+  );
+}
+
+/** One release. A title's first row carries the title; the others, opened, stand under it. */
 function ReviewRow({
-  row,
+  group,
+  release,
+  first,
+  open,
+  onOpen,
   picked,
   onTick,
   onRowClick,
   onRowMouseDown,
   onDownload,
+  onReplace,
   onRemove,
   onLink,
 }: {
-  row: Row;
+  group: Group;
+  release: MasReviewRelease;
+  first: boolean;
+  open: boolean;
+  onOpen: () => void;
   picked: boolean;
   onTick: (on: boolean) => void;
   onRowClick: (event: MouseEvent) => void;
   onRowMouseDown: (event: MouseEvent) => void;
-  onDownload: (release: Row) => void;
-  onRemove: (release: Row) => void;
-  onLink: (release: Row) => void;
+  onDownload: (how?: How) => void;
+  onReplace: () => void;
+  onRemove: () => void;
+  onLink: () => void;
 }) {
-  const german = row.match?.german_title && row.match.german_title.toLowerCase() !== row.name.toLowerCase() ? row.match.german_title : null;
-  const held = row.kind === 'show' && row.held?.german_episodes ? `${row.held.german_episodes} German episodes in the library` : null;
-  const titleText = `${row.name}${row.year ? ` (${row.year})` : ''}`;
+  const { match } = group;
+  const german = match?.german_title && match.german_title.toLowerCase() !== group.name.toLowerCase() ? match.german_title : null;
+  const more = group.releases.length - 1;
+  const inTheWay = blocking(group, release);
+  // A film there already is replaced; a season has both: only what is missing, or all of it anew.
+  const replaces = Boolean(release.compare?.replace);
+  const adds = group.kind === 'show' ? !replaces || (release.compare?.missing ?? 0) > 0 : !replaces;
+  const instead = inTheWay.length > 0;
   return (
-    <TableRow className='data-row' data-selected={picked ? '' : undefined} onClick={onRowClick} onMouseDown={onRowMouseDown}>
+    <TableRow className={cn('data-row', !first && 'bg-muted/25')} data-selected={picked ? '' : undefined} onClick={onRowClick} onMouseDown={onRowMouseDown}>
       <TableCell className='w-8 py-1 pr-0'>
-        <QueueTick label={'Select ' + row.title} checked={picked} onChange={onTick} />
+        <QueueTick label={'Select ' + release.title} checked={picked} onChange={onTick} />
       </TableCell>
       <TableCell className='w-10 py-1'>
-        <AnimePoster url={row.match?.poster_url ?? null} title={row.name} className='w-8 rounded-sm' />
+        {first && <AnimePoster url={match?.poster_url ?? null} title={group.name} className='w-8 rounded-sm' />}
       </TableCell>
-      <TableCell className='max-w-52 py-1.5 max-md:max-w-0 max-md:w-full 2xl:max-w-64'>
-        <div className='flex items-center gap-2'>
-          {row.kind === 'movie' ? <Film className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' /> : <Tv className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' />}
-          <div className='min-w-0'>
-            {row.match ? (
-              <a
-                href={`https://www.themoviedb.org/${row.kind === 'movie' ? 'movie' : 'tv'}/${row.match.tmdb_id}`}
-                target='_blank' rel='noreferrer' className='block truncate font-medium text-foreground hover:underline' title={german ? `${titleText} · ${german}` : titleText}
-              >
-                {titleText}
-              </a>
-            ) : (
-              <div className='flex items-center gap-1.5'>
-                <span className='truncate text-muted-foreground' title='No TMDB title answered: what its name reads as'>{titleText}</span>
-                <StatusTag variant='warning'>Unmatched</StatusTag>
+      <TableCell className={cn('max-w-48 py-1.5 max-md:max-w-0 max-md:w-full 2xl:max-w-64', !first && 'md:hidden')}>
+        <div className='min-w-0'>
+          {first && (
+            <>
+              <div className='flex min-w-0 items-center gap-1.5'>
+                {group.kind === 'movie' ? <Film className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' /> : <Tv className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' />}
+                {match ? (
+                  <a
+                    href={`https://www.themoviedb.org/${group.kind === 'movie' ? 'movie' : 'tv'}/${match.tmdb_id}`}
+                    target='_blank' rel='noreferrer' className='truncate font-medium text-foreground hover:underline' title={german ? `${group.name} · ${german}` : group.name}
+                  >
+                    {group.name}
+                  </a>
+                ) : (
+                  <>
+                    <span className='truncate text-muted-foreground' title='No TMDB title answered: what its name reads as'>{group.name}</span>
+                    <StatusTag variant='warning'>Unmatched</StatusTag>
+                  </>
+                )}
+                <span className='shrink-0 font-mono text-xs text-muted-foreground md:hidden'>{group.year ?? ''}</span>
               </div>
-            )}
-            {(german || held || row.season != null) && (
-              <div className='truncate text-[0.68rem] text-muted-foreground'>
-                {[german, row.season != null ? `Season ${row.season}` : null, held].filter(Boolean).join(' · ')}
-              </div>
-            )}
-            <ReleaseLine title={row.title} url={row.info_url} facts={[row.resolution, formatSize(row.size_bytes), seedFact(row.swarm, row.seeders ?? 0), timeAgo(row.found_at)]} />
-          </div>
+              {german && <div className='truncate text-[0.68rem] text-muted-foreground'>{german}</div>}
+              {match?.owned && <div className='truncate text-[0.68rem] text-foreground/80'>In library: {ownedText(match.owned, group.kind === 'show')}</div>}
+              {(match?.downloading ?? []).map((row) => (
+                <div key={row.id} className='flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground' title={row.title}>
+                  <StatusTag variant={row.state === 'failed' || row.swarm?.state === 'dead' ? 'destructive' : 'transfer'}>
+                    {row.state === 'failed' ? 'Download failed' : row.swarm?.state === 'dead' ? 'Downloading, no seeds' : 'Downloading'}
+                  </StatusTag>
+                  <span className='truncate'>{row.title}</span>
+                </div>
+              ))}
+              {more > 0 && (
+                <button type='button' aria-expanded={open} onClick={(event) => { event.stopPropagation(); onOpen(); }}
+                  className='mt-0.5 inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-ring'>
+                  <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+                  {open ? 'Hide the others' : `${more} more release${more === 1 ? '' : 's'}`}
+                </button>
+              )}
+            </>
+          )}
+          <ReleaseLine title={release.title} url={release.info_url} facts={[release.resolution, formatSize(release.size_bytes), seedFact(release.swarm, release.seeders ?? 0), timeAgo(release.found_at)]} />
+          <div className='mt-1 flex flex-wrap gap-1 empty:hidden md:hidden'><CompareTag compare={release.compare} /></div>
         </div>
       </TableCell>
-      <TableCell className='max-w-[13rem] py-1.5 max-md:hidden 2xl:max-w-[22rem]'>
-        {row.info_url ? (
-          <a href={row.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={row.title}>{row.title}</a>
+      {first && <TableCell className='py-1.5 font-mono text-xs tabular-nums text-muted-foreground max-md:hidden'>{group.year ?? '–'}</TableCell>}
+      {/* An opened release has the title's and the year's room for its whole name. */}
+      <TableCell colSpan={first ? undefined : 3} className={cn('py-1.5 max-md:hidden', first ? 'max-w-[13rem] 2xl:max-w-[18rem]' : 'max-w-0 pl-8')}>
+        {release.info_url ? (
+          <a href={release.info_url} target='_blank' rel='noreferrer' className='block truncate font-mono text-xs text-foreground hover:underline' title={release.title}>{release.title}</a>
         ) : (
-          <span className='block truncate font-mono text-xs' title={row.title}>{row.title}</span>
+          <span className='block truncate font-mono text-xs' title={release.title}>{release.title}</span>
         )}
+        <div className='mt-1 flex flex-wrap items-center gap-1 text-[0.68rem] text-muted-foreground empty:hidden'>
+          {group.kind === 'show' && release.season != null && <span className='mr-1'>Season {release.season}</span>}
+          <CompareTag compare={release.compare} />
+        </div>
       </TableCell>
-      <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{row.resolution ?? '–'}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(row.size_bytes)}</TableCell>
-      <TableCell numeric className='py-1.5 text-xs max-md:hidden'><SwarmSeeds swarm={row.swarm} seeders={row.seeders} /></TableCell>
-      <TableCell numeric className='hidden py-1.5 text-xs min-[1800px]:table-cell'>{row.leechers}</TableCell>
-      <TableCell className='hidden whitespace-nowrap py-1.5 text-xs text-muted-foreground min-[1800px]:table-cell'>{row.indexer ?? '–'}</TableCell>
-      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(row.found_at * 1000).toLocaleString()}>
-        {timeAgo(row.found_at)}
+      <TableCell className='py-1.5 font-mono text-xs max-md:hidden'>{release.resolution ?? '–'}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{formatSize(release.size_bytes)}</TableCell>
+      <TableCell numeric className='py-1.5 text-xs max-md:hidden' title={release.indexer ?? undefined}><SwarmSeeds swarm={release.swarm} seeders={release.seeders} /></TableCell>
+      <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden' title={new Date(release.found_at * 1000).toLocaleString()}>
+        {timeAgo(release.found_at)}
       </TableCell>
       <TableCell className='sticky right-0 bg-background py-1.5'>
         <div className='flex items-center justify-end gap-1'>
-          {row.status === 'queued' ? (
-            <StatusTag variant='transfer'>Queued</StatusTag>
-          ) : (
-            <>
-              <Button size='icon-sm' variant='secondary' onClick={() => onDownload(row)} aria-label={'Download ' + row.title} title='Download into the German folder'>
-                <Download />
-              </Button>
-              <Button size='icon-sm' variant='ghost' className='max-md:hidden' onClick={() => onLink(row)} aria-label={'Link ' + row.title + ' to a title'} title={row.match ? 'Wrong title? Link it to another' : 'Link it to its title'}>
-                <Link2 />
-              </Button>
-              <Button size='icon-sm' variant='ghost' onClick={() => onRemove(row)} aria-label={'Remove ' + row.title} title='Remove from the review'>
-                <X />
-              </Button>
-            </>
+          {adds && (
+            <Button size={instead ? 'sm' : 'icon-sm'} variant='secondary' onClick={() => onDownload({ instead })} aria-label={'Download ' + release.title}
+              title={instead ? `Give up ${inTheWay[0].title} and download this one` : group.kind === 'show' && replaces ? 'Download only what the library lacks in German' : 'Download into the German folder'}>
+              <Download data-icon={instead ? 'inline-start' : undefined} />{instead && ' Instead'}
+            </Button>
           )}
+          {replaces && (
+            <Button size='sm' variant='secondary' onClick={onReplace} title='Take the place of the file in the library, which is kept for a week'>
+              <ArrowLeftRight data-icon='inline-start' /> Replace
+            </Button>
+          )}
+          {first && (
+            <Button size='icon-sm' variant='ghost' className='max-md:hidden' onClick={onLink} aria-label={'Link ' + group.name + ' to a title'} title={match ? 'Wrong title? Link its releases to another' : 'Link it to its title'}>
+              <Link2 />
+            </Button>
+          )}
+          <Button size='icon-sm' variant='ghost' onClick={onRemove} aria-label={'Remove ' + release.title} title='Remove this release from the review'>
+            <X />
+          </Button>
         </div>
       </TableCell>
     </TableRow>
+  );
+}
+
+/** The library's file beside the release that would take its place. */
+function ReplaceDialog({
+  target,
+  onClose,
+  onReplace,
+}: {
+  target: { group: Group; release: MasReviewRelease } | null;
+  onClose: () => void;
+  onReplace: (target: { group: Group; release: MasReviewRelease }) => void;
+}) {
+  const compare = target?.release.compare;
+  const owned = compare?.owned;
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent size='default'>
+        <DialogHeader>
+          <DialogTitle>Replace {target?.group.name}{target?.group.kind === 'show' && target.release.season != null ? `, season ${target.release.season}` : ''}?</DialogTitle>
+          <DialogDescription>
+            The new file is downloaded and checked first: it must have German audio and the right length. The old one is kept for a week.
+          </DialogDescription>
+        </DialogHeader>
+        {target && owned && (
+          <DialogBody className='flex flex-col gap-3 text-sm'>
+            <dl className='grid grid-cols-[auto_1fr] gap-x-4 gap-y-2'>
+              <dt className='text-muted-foreground'>In library</dt>
+              <dd className='text-foreground'>{ownedText(owned, target.group.kind === 'show')}</dd>
+              <dt className='text-muted-foreground'>This one</dt>
+              <dd className='min-w-0 text-foreground'>
+                {[target.release.resolution, formatSize(target.release.size_bytes), seedFact(target.release.swarm, target.release.seeders ?? 0)].filter(Boolean).join(' · ')}
+                <span className='block break-words font-mono text-xs text-muted-foreground'>{target.release.title}</span>
+              </dd>
+            </dl>
+            <div className='flex flex-wrap gap-1'><CompareTag compare={compare} /></div>
+            {compare?.verdict === 'worse' && <p className='text-xs text-warning'>The library’s file looks better than this one.</p>}
+            <div className='flex justify-end gap-2'>
+              <Button variant='ghost' onClick={onClose}>Cancel</Button>
+              <Button onClick={() => onReplace(target)}><ArrowLeftRight data-icon='inline-start' /> Replace</Button>
+            </div>
+          </DialogBody>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

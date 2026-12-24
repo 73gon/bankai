@@ -130,6 +130,7 @@ async def download_direct(
     only: set[tuple[int, int]] | None = None,
     names: tuple[str, ...] = (),
     replace_paths: tuple[Path, ...] = (),
+    keep_old: bool = False,
 ) -> dict[str, Any]:
     if media_kind not in {"movie", "show"}:
         raise ValueError("kind must be movie or show")
@@ -234,7 +235,7 @@ async def download_direct(
         else:
             placed, left, replaces = _by_language(
                 sources, release_title=release_title, kind=media_kind, by_language=by_language,
-                title=title, year=year, season=season, only=only, names=names, replace_paths=replace_paths,
+                title=title, year=year, season=season, only=only, names=names, replace_paths=replace_paths, keep_old=keep_old,
             )
         filed: list[Path] = []
         already: list[Path] = []
@@ -242,6 +243,16 @@ async def download_direct(
         for index, (source, destination) in enumerate(placed):
             # An upgrade at the very name of the copy it replaces: that copy is moved aside
             # first, and back if the new one cannot be copied.
+            if keep_old and replaces.get(destination):
+                share = 100 / max(1, len(placed))
+                swapped = _swap_in(
+                    source, destination, replaces[destination], title=f"{title} ({year})" if year else title,
+                    release=release_title, start=index * share, end=(index + 1) * share,
+                    roots=[Path(row["root"]) for row in direct.targets()],
+                )
+                filed.append(destination)
+                replaced.extend(swapped)
+                continue
             in_the_way = [old for old in replaces.get(destination, []) if old == destination]
             if destination.exists() and not in_the_way:
                 # Never over a file the library has: that one may be the German one.
@@ -275,7 +286,7 @@ async def download_direct(
                 if old == destination:
                     continue
                 stop = next((Path(row["root"]) for row in by_language.values() if Path(row["root"]) in old.parents), old.parent)
-                for gone in direct.remove_with_sidecars(old, stop=stop):
+                for gone in direct.remove_with_sidecars(old, stop=stop, keep=destination):
                     log.info("[direct] replaced, removed: %s", gone)
                 replaced.append(old)
         if replace_paths and filed:
@@ -409,6 +420,76 @@ def _reject(info_hash: str | None, release_title: str, reason: str) -> None:
     write_json(path, rows, ensure_ascii=False, indent=1)
 
 
+# How much shorter or longer than the file it replaces a new one may run: a PAL copy is 4% shorter, an extended
+# cut a third longer; anything beyond is another film, or half of one.
+_SHORTER, _LONGER = 0.93, 1.4
+
+
+def unfit(source: Path, old: list[Path]) -> str | None:
+    """Why a downloaded file must not take the place of the library's, or None: its tracks cannot be read, it has
+    no German audio, or its length is not theirs."""
+    from bankai.web import file_probe
+
+    if direct.audio_languages(source) is None:
+        return "its audio could not be read"
+    if not direct.has_german(source):
+        return "it has no German audio"
+    new = (file_probe.read(source) or {}).get("duration")
+    if not new:
+        return "its length could not be read"
+    for path in old:
+        length = (file_probe.read(path) or {}).get("duration")
+        if length and not _SHORTER <= new / length <= _LONGER:
+            return f"it runs {new / 60:.0f} minutes, the library's file {length / 60:.0f}"
+    return None
+
+
+def _swap_in(source: Path, destination: Path, old: list[Path], *, title: str, release: str, start: float, end: float,
+             roots: list[Path]) -> list[Path]:
+    """Bring a file to the library's drive, then swap it for the ones it replaces, which are kept a week."""
+    from bankai.web import kept_files
+
+    def root_of(path: Path) -> Path:
+        return next((root for root in roots if root in path.parents), path.parent.parent)
+
+    root = root_of(destination)
+    staging = kept_files.incoming(root)
+    try:
+        _copy_with_sidecars(source, staging / destination.name, start_percent=start, end_percent=end)
+        subtitle = direct.english_subtitle_file(source)
+        if subtitle is not None and subtitle.parent != source.parent:
+            beside = staging / f"{destination.stem}.en{subtitle.suffix.casefold()}"
+            if not beside.exists():
+                shutil.copy2(subtitle, beside)
+        fresh = [(path, destination.with_name(path.name)) for path in sorted(staging.iterdir())]
+        # A copy on another drive is kept there: each drive's own files go in one swap, the new file with the first.
+        by_root: dict[Path, list[Path]] = {}
+        for path in old:
+            by_root.setdefault(root_of(path), []).extend(kept_files.with_subtitles(path))
+        first = root if root in by_root else next(iter(by_root))
+        kept_files.swap(by_root.pop(first), fresh, root=first, title=title, release=release)
+        for other, paths in by_root.items():
+            kept_files.swap(paths, [], root=other, title=title, release=release)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    for path in old:
+        log.info("[direct] replaced, kept for a week: %s", path)
+        _tidy_folder(path.parent, destination, root_of(path))
+    return old
+
+
+def _tidy_folder(folder: Path, destination: Path, root: Path) -> None:
+    """The folder a film left for another one: its poster and NFO alone are no film, and an empty season is none."""
+    if folder == destination.parent or root not in folder.parents or destination.is_relative_to(folder):
+        return
+    if any(path.is_dir() or path.suffix.casefold() not in _LEFTOVERS for path in folder.iterdir()):
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+_LEFTOVERS = {".nfo", ".jpg", ".jpeg", ".png", ".webp", ".tbn"}
+
+
 def _by_language(
     sources: list[Path],
     *,
@@ -421,6 +502,7 @@ def _by_language(
     only: set[tuple[int, int]] | None,
     names: tuple[str, ...],
     replace_paths: tuple[Path, ...] = (),
+    keep_old: bool = False,
 ) -> tuple[list[tuple[Path, Path]], list[tuple[Path, str]], dict[Path, list[Path]]]:
     """Each file into the folder of its audio's language, and the English-only copies it replaces.
 
@@ -428,6 +510,7 @@ def _by_language(
     picture class (Modern Family S08 in 720p by a 1080p release), often at its own name.
     ``replace_paths``: library files picked by hand to be replaced (Replace with magnet link):
     the release's file for their episode replaces them whatever their language or picture.
+    ``keep_old`` (Replace in the review): only a file that fits (``unfit``), and the old one is kept a week.
     """
     chosen: dict[tuple[int, int], list[Path]] = {}
     for path in replace_paths:
@@ -466,6 +549,14 @@ def _by_language(
                 left.append((src, "not one of the episodes wanted"))
                 continue
             picked = [path for key in keys for path in chosen.get(key, [])]
+            if picked and keep_old:
+                why = unfit(src, picked)
+                if why:
+                    left.append((src, f"not put in place of the library's: {why}"))
+                    continue
+                placed.append((src, destination))
+                replaces[destination] = list(dict.fromkeys(picked))
+                continue
             if picked:
                 if not german and direct.has_english_subtitles(src) is not True:
                     left.append((src, NO_ENGLISH_SUBTITLES))

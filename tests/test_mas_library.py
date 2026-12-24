@@ -287,3 +287,16 @@ def test_the_folder_year_picks_among_films_of_one_name(monkeypatch):
     assert asyncio.run(lookup("Talk to Me (2022)", "movie"))["tmdb_id"] == 1
     assert asyncio.run(lookup("Cinderella (2015)", "movie"))["tmdb_id"] == 4
     assert asyncio.run(lookup("Cinderella (1950)", "movie"))["tmdb_id"] == 3
+
+
+def test_a_show_shared_out_between_two_drives_has_nothing_twice():
+    def row(season, episode, last=None):
+        return {"season_number": season, "episode": episode, "episode_last": last}
+
+    assert mas_library.episodes_twice([row(1, 1), row(1, 2), row(2, 1)]) == 0
+    assert mas_library.episodes_twice([row(1, 1, 2), row(1, 2), row(None, None)]) == 1
+
+
+def test_a_films_extras_are_no_copies():
+    assert mas_library.film_copies([{"size": 9_000}, {"size": 200}]) == 1
+    assert mas_library.film_copies([{"size": 9_000}, {"size": 5_000}]) == 2

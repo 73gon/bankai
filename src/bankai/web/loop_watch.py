@@ -32,10 +32,14 @@ async def _tick() -> None:
         await _sleep(1.0)
 
 
-def _watch() -> None:
+def _watch(loop: asyncio.AbstractEventLoop, ended: threading.Event) -> None:
+    """Until ``loop`` is closed: a watcher left over from a test's app went on into the tests after it, called
+    their loops stuck and spun through a replaced ``time.sleep``. An event's wait is nobody's to replace."""
     told = 0.0
-    while True:
-        time.sleep(2.0)
+    while not loop.is_closed():
+        ended.wait(2.0)
+        if ended.is_set():
+            return
         stalled = time.monotonic() - _beat[0]
         # Once per stall (again after a minute of it), not every two seconds.
         if stalled > STALL_SECONDS and time.monotonic() - told > 60.0:
@@ -48,7 +52,10 @@ def _watch() -> None:
 
 def start() -> asyncio.Task:
     """Begin watching the running loop; the task returned is its heartbeat."""
-    threading.Thread(target=_watch, name="loop-watch", daemon=True).start()
-    task = asyncio.get_running_loop().create_task(_tick())
+    loop, ended = asyncio.get_running_loop(), threading.Event()
+    threading.Thread(target=_watch, args=(loop, ended), name="loop-watch", daemon=True).start()
+    task = loop.create_task(_tick())
+    # The heartbeat is cancelled when the app stops: nothing left to watch.
+    task.add_done_callback(lambda _task: ended.set())
     _tasks.append(task)
     return task

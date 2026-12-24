@@ -54,7 +54,6 @@ def test_a_pass_keeps_german_releases_for_review_and_unmatched_ones_apart(monkey
 
     monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
     monkeypatch.setattr(mas_releases, "_match", match)
-    monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": False})
     monkeypatch.setattr(mas_releases, "_is_anime", lambda title: False)
 
     result = asyncio.run(mas_releases.discover())
@@ -78,23 +77,110 @@ def test_a_pass_keeps_german_releases_for_review_and_unmatched_ones_apart(monkey
     assert mas_releases.review_count() == 1
 
 
-def test_a_film_the_library_has_in_german_is_not_offered(monkeypatch) -> None:
-    class Prowlarr:
-        async def search(self, query, categories=None):
-            return [_candidate("Valiant One 2025 German DL 1080p BluRay x264-GRP", "a" * 40)] if categories and 2000 in categories else []
+def _library(monkeypatch, rows: dict) -> None:
+    from bankai.web import mas_owned
 
-        async def aclose(self):
-            pass
+    monkeypatch.setattr(mas_owned, "library", lambda: rows)
 
-    async def match(kind, title, year):
-        return {"tmdb_id": 7, "name": "Valiant One", "year": 2025, "poster_url": None, "german_title": None}
 
-    monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
-    monkeypatch.setattr(mas_releases, "_match", match)
-    monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": True})
-    monkeypatch.setattr(mas_releases, "_is_anime", lambda title: False)
+def _file(path="/m/Film/Film.mkv", *, gb=1.2, quality="1080p", codec="h264", hdr=None, german=True, season=None, episodes=(), seconds=7200):
+    return {"path": path, "root": "/m", "size": int(gb * 1e9), "duration": seconds, "codec": codec, "quality": quality, "hdr": hdr,
+            "german": german, "languages": ["ger"] if german else ["eng"], "season": season, "episodes": list(episodes)}
 
-    assert asyncio.run(mas_releases.discover())["added"] == 0
+
+def _waiting(**rows: str) -> None:
+    """Releases waiting: id -> name, all of film 7."""
+    mas_releases._write({"releases": {ident: {
+        "id": ident, "title": title, "size_bytes": 20 * 10**9, "status": "review", "kind": "movie", "key": "k", "seeders": 5,
+        "guess": {"title": "Film", "year": 2020}} for ident, title in rows.items()},
+        "matches": {"k": {"tmdb_id": 7, "name": "Film", "year": 2020, "german_title": None}}})
+
+
+def test_a_film_the_library_has_is_offered_with_how_it_compares(monkeypatch) -> None:
+    _waiting(uhd="Film 2020 German DL 2160p UHD BluRay x265-GRP")
+    _library(monkeypatch, {("movie", 7): [_file()]})
+    [card] = mas_releases.review()["titles"]
+    [release] = card["releases"]
+    assert card["place"] == "upgrade" and card["owned"]["quality"] == "1080p"
+    assert release["compare"]["verdict"] == "better" and release["compare"]["replace"]
+    assert "replaces" not in release["compare"]
+    assert mas_releases.upgrades() == {"movie:7": {"releases": 1, "title": release["title"]}}
+    # As good a copy there already: shown, not counted as news.
+    _library(monkeypatch, {("movie", 7): [_file(gb=19, quality="2160p", codec="hevc")]})
+    assert mas_releases.review()["titles"][0]["place"] == "owned"
+    assert mas_releases.review_count() == 0 and mas_releases.upgrades() == {}
+
+
+@pytest.mark.parametrize(
+    ("title", "gb", "held", "verdict", "place"),
+    [
+        ("Film 2020 German DL 1080p BluRay x264", 9, _file(), "better", "upgrade"),
+        ("Film 2020 German DL 1080p BluRay x265", 1.0, _file(), "same", "owned"),
+        ("Film 2020 German DL 1080p BluRay x264", 9, _file(gb=24, quality="2160p", codec="hevc", hdr="DV"), "worse", "owned"),
+        # A 1080p picture made larger is no 2160p one.
+        ("Film 2020 2160p Ai-Upscaled HDR HEVC MULTI", 9, _file(gb=15), "same", "owned"),
+        ("Film.2020.2160p.WEB-DL.HDR.GER.H265", 14, _file(gb=14, quality="2160p", codec="hevc"), "better", "upgrade"),
+        # No German there yet: worth it whatever the picture.
+        ("Film 2020 German DL 1080p BluRay x264", 9, _file(gb=9, german=False), "same", "upgrade"),
+    ],
+)
+def test_a_release_against_the_file_there(title, gb, held, verdict, place) -> None:
+    from bankai.web import mas_owned
+
+    found = mas_owned.compare("movie", {}, {"title": title, "size_bytes": gb * 1e9}, [held])
+    assert (found["verdict"], found["place"], found["replaces"]) == (verdict, place, [held["path"]])
+
+
+def test_a_show_is_compared_season_by_season_and_episode_by_episode() -> None:
+    from bankai.web import mas_owned
+
+    match = {"seasons": {"1": 3, "2": 3}}
+    held = [_file(f"/s/S01E0{n}.mkv", gb=1, season=1, episodes=[n], seconds=3000) for n in (1, 2, 3)]
+    held.append(_file("/s/S02E01.mkv", gb=1, season=2, episodes=[1], seconds=3000))
+
+    def compare(title, gb):
+        guess = mas_releases_guess(title)
+        return mas_owned.compare("show", match, {"title": title, "size_bytes": gb * 1e9, "guess": guess}, held)
+
+    whole = compare("Show S01 German DL 1080p x264", 3)
+    assert (whole["verdict"], whole["place"], whole["missing"], len(whole["replaces"])) == ("same", "owned", 0, 3)
+    part = compare("Show S02 German DL 1080p x264", 3)
+    assert (part["place"], part["missing"], part["replaces"]) == ("upgrade", 2, ["/s/S02E01.mkv"])
+    assert compare("Show S02E02 German DL 1080p x264", 1)["place"] == "new"
+    # Several seasons in one: owned, but nothing it could be put in the place of.
+    pack = compare("Show S01-S02 German DL 1080p x264", 9)
+    assert (pack["place"], pack["replaces"]) == ("upgrade", [])
+
+
+def mas_releases_guess(title: str) -> dict:
+    from bankai.web import direct
+
+    return direct.guess(title)
+
+
+def test_a_titles_releases_come_best_first_and_a_dead_one_last(monkeypatch) -> None:
+    from bankai.torrent import swarm
+
+    _waiting(dead="Film 2020 German DL 2160p DEAD", hd="Film 2020 German DL 1080p LIVE", uhd="Film 2020 German DL 2160p LIVE")
+    _library(monkeypatch, {})
+    monkeypatch.setattr(swarm, "verdict", lambda row: {"state": "dead" if "DEAD" in row["title"] else "unchecked"})
+    [card] = mas_releases.review()["titles"]
+    assert [release["id"] for release in card["releases"]] == ["uhd", "hd", "dead"]
+    assert card["place"] == "new" and mas_releases.review_count() == 1
+
+
+def test_a_title_being_downloaded_says_so_and_a_download_taken_back_waits_again(monkeypatch) -> None:
+    _waiting(one="Film 2020 German DL 1080p ONE", two="Film 2020 German DL 1080p TWO")
+    _library(monkeypatch, {})
+    mas_releases.mark_queued("one", "job1")
+    monkeypatch.setattr(mas_releases, "_job_state", lambda job_id: "running" if job_id == "job1" else None)
+    [card] = mas_releases.review()["titles"]
+    assert [row["title"] for row in card["downloading"]] == ["Film 2020 German DL 1080p ONE"]
+    assert [release["id"] for release in card["releases"]] == ["two"]
+    assert mas_releases.downloading("two") == [{"id": "one", "job_id": "job1"}]
+    assert mas_releases.put_back(["job1", ""]) == 1
+    [card] = mas_releases.review()["titles"]
+    assert len(card["releases"]) == 2 and card["downloading"] == []
 
 
 def test_a_release_listed_under_a_new_link_each_search_is_kept_once(monkeypatch) -> None:
@@ -135,22 +221,6 @@ def test_web_dl_is_no_german_dl() -> None:
     assert german_audio_named("Title 2019 German DL Subbed 1080p WEB-DL")
 
 
-def test_what_the_library_has_in_german_is_not_offered() -> None:
-    index = {
-        ("movies", "valiantone"): {"German": {(0, 0)}, "English": set()},
-        ("shows", "dark"): {"German": {(1, n) for n in range(1, 11)} | {(2, 1)}, "English": set()},
-    }
-    show = {"name": "Dark", "seasons": {"1": 10, "2": 8}}
-    assert mas_releases._owned(index, "movie", {"name": "Valiant One"}, {})
-    assert not mas_releases._owned(index, "movie", {"name": "Nobody Knows This"}, {})
-    # A season pack only when the library has the season whole; an episode when it has that one.
-    assert mas_releases._owned(index, "show", show, {"season": 1})
-    assert not mas_releases._owned(index, "show", show, {"season": 2})
-    assert mas_releases._owned(index, "show", show, {"season": 2, "episode": 1})
-    assert not mas_releases._owned(index, "show", show, {"season": 2, "episode": 2})
-    assert mas_releases._owned(index, "show", show, {"season": 2}, "Dark S02E01 German DL 1080p WEB x264-GRP")
-
-
 def test_below_1080p_or_no_resolution_is_not_offered():
     assert mas_releases.sharp("Film 2020 German DL 1080p BluRay x264")
     assert mas_releases.sharp("Film 2020 German DL 2160p UHD")
@@ -182,7 +252,6 @@ def test_an_anime_show_is_left_to_the_anime_library_but_an_anime_film_is_offered
     monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
     monkeypatch.setattr(mas_releases, "_match", match)
     monkeypatch.setattr(mas_releases, "_show_facts", facts)
-    monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": False})
     monkeypatch.setattr(mas_releases, "_is_anime", lambda title: False)
 
     asyncio.run(mas_releases.discover())

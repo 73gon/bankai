@@ -1072,6 +1072,8 @@ async def group_shows(
             **upgrade_counts(episodes),
             # Each file's check (see anime_verify), on its row as ``verify``.
             **anime_verify.annotate(episodes),
+            # Files whose video is another episode's too, on their rows as ``twice``.
+            **anime_verify.annotate_twice(episodes),
             "missing_available_count": sum(
                 1 for row in episodes
                 if row.get("missing") and not row.get("tba")

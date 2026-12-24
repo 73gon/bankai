@@ -118,7 +118,6 @@ def test_the_review_takes_what_the_sweep_found(monkeypatch) -> None:
     monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
     monkeypatch.setattr(avistaz, "configured", lambda site: False)
     monkeypatch.setattr(mas_releases, "_match", match)
-    monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": False})
     monkeypatch.setattr(mas_releases, "_is_anime", lambda title: False)
     assert asyncio.run(mas_releases.discover())["added"] == 1
     asyncio.run(mas_releases.discover())

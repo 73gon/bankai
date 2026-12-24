@@ -224,7 +224,6 @@ def test_review_takes_avistaz_s_word_for_german_audio(monkeypatch) -> None:
     monkeypatch.setattr(avistaz, "configured", lambda site: True)
     monkeypatch.setattr(avistaz, "mas_search", mas_search)
     monkeypatch.setattr(mas_releases, "_match", match)
-    monkeypatch.setattr(mas_releases, "_held", lambda kind, match, season: {"german": False})
     monkeypatch.setattr(mas_releases, "_is_anime", lambda title: False)
 
     assert asyncio.run(mas_releases.discover())["added"] == 1

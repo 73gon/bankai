@@ -342,7 +342,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
     async def queue_delete(job_id: str) -> dict:
         from bankai.cli import bgjobs
         from bankai.torrent import actions as torrent_actions
-        from bankai.web import torrent_ties
+        from bankai.web import mas_releases, torrent_ties
 
         # A download given up takes its torrent with it (web/torrent_ties): left
         # behind, a torrent no job reads sits in qBittorrent for good.
@@ -350,6 +350,7 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         if await asyncio.to_thread(webjobs.cancel_pending, job_id):
             # A job queued again still has its torrent from the attempt before.
             dropped = await torrent_ties.drop_torrent_of(queued_args or [])
+            await asyncio.to_thread(mas_releases.put_back, [job_id])
             return {"deleted": True, "pending": True, "torrent_removed": bool(dropped)}
         job = await asyncio.to_thread(bgjobs.get_job, job_id)
         if job is None:
@@ -367,6 +368,9 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
         ok = await asyncio.to_thread(job.delete)
         if not ok:
             raise HTTPException(status_code=500, detail="job could not be removed from disk")
+        if not finished:
+            # A release of the Movies & Shows review waits there again.
+            await asyncio.to_thread(mas_releases.put_back, [job_id])
         # A finished job already decided about its torrent (a torrent that was the user's stays).
         dropped = None if finished else await torrent_ties.drop_torrent_of(list(job.args or []), job_id=job.id, active=active)
         return {"deleted": ok, "pending": False, "torrent_removed": bool(dropped)}

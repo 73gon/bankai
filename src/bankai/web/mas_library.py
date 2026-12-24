@@ -120,6 +120,34 @@ def _english_subtitles(tracks: list[dict]) -> bool:
     return False
 
 
+def film_copies(files: list[dict]) -> int:
+    """How many files of a film are the film itself: a second one of about its size, wherever it is. Extras are
+    far smaller. Under two roots alone said nothing (a show's episodes shared out between two drives are no copies)."""
+    largest = max((row["size"] or 0 for row in files), default=0)
+    return sum((row["size"] or 0) >= 0.4 * largest for row in files)
+
+
+def episodes_twice(files: list[dict]) -> int:
+    """How many episodes a show has more than one file of."""
+    held: dict[tuple, int] = {}
+    for row in files:
+        if row.get("season_number") is None or row.get("episode") is None:
+            continue
+        for number in range(row["episode"], (row.get("episode_last") or row["episode"]) + 1):
+            key = (row["season_number"], number)
+            held[key] = held.get(key, 0) + 1
+    return sum(count > 1 for count in held.values())
+
+
+def _picture(film: dict) -> dict[str, Any]:
+    """A film's bitrate (as H.264's) and whether a better copy is worth looking for (mas_owned.low)."""
+    from bankai.web import file_probe, mas_owned
+
+    probe = file_probe.known(film["path"], film.get("size"), film.get("mtime")) or {}
+    rate = mas_owned.rate(film.get("size"), probe.get("duration"), probe.get("video_codec"))
+    return {"bitrate": rate, "low_quality": mas_owned.low(film.get("quality"), rate)}
+
+
 def episode_strip(rows: list[dict]) -> list[dict]:
     """Each season's episodes in order, a letter each, for the library's episode bar.
 
@@ -316,9 +344,11 @@ async def movies(roots: list[str | Path], *, rescan: bool = False) -> list[dict]
             "file_count": len(files),
             # The film's own file, the largest: extras and samples say nothing of it.
             "quality": film["quality"],
+            **_picture(film),
+            "copies": film_copies(files),
             "german": any(known) if known else None,
             "size": sum(row["size"] for row in files),
-            # The roots it was found under; two means it is stored twice.
+            # The roots it was found under.
             "roots": sorted({row["root"] for row in files}),
             "files": sorted(files, key=lambda row: row["rel_path"]),
         }
@@ -356,6 +386,7 @@ async def shows(
                 info = await show_info(int(tmdb_id))
         roster = [Episode(**row) for row in info.get("episodes") or []]
         files = bucket["files"]
+        twice = episodes_twice(files)
         merged = merge_episodes(
             files,
             roster,
@@ -386,6 +417,7 @@ async def shows(
             ),
             "size": sum(row["size"] for row in files),
             "roots": sorted({row["root"] for row in files}),
+            "twice": twice,
             **merged,
             # Episodes on disk by their audio: German, English only, not read yet.
             "german_count": sum(row.get("german") is True for row in held),

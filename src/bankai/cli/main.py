@@ -2585,6 +2585,7 @@ def direct_download(
     also_named: list[str] = typer.Option([], "--also-named", help="Other names the library may file it under"),
     _follow: int | None = typer.Option(None, "--follow", help="The followed show (TMDB id) it is for"),
     replace_path: list[str] = typer.Option([], "--replace-path", help="A library file this release replaces (Replace with magnet link)"),
+    keep_old: bool = typer.Option(False, "--keep-old", help="Check the new file first and keep the replaced one for a week"),
 ) -> None:
     """Download a release found on Prowlarr and file it as it is: no dub, sync or review."""
     from bankai.processor.direct import download_direct
@@ -2614,6 +2615,7 @@ def direct_download(
                 only=only,
                 names=tuple(also_named),
                 replace_paths=tuple(Path(path) for path in replace_path),
+                keep_old=keep_old,
             )
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"

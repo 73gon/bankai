@@ -1595,6 +1595,10 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
                     moved = await asyncio.to_thread(_archive_jobs)
                     tidied = await asyncio.to_thread(tidy_failed_anime)
                     resumed = await asyncio.to_thread(resume_cut_off_downloads, await _torrents_held())
+                    # Files a better release replaced, a week later (web.kept_files).
+                    from bankai.web import kept_files
+
+                    await asyncio.to_thread(kept_files.tidy)
                     _pass_result("job_archive", {**tidied, **resumed})
                 if moved:
                     log.info("Archived %d finished job(s) nobody needs any more", moved)

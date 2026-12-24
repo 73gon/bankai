@@ -171,6 +171,30 @@ def publishing_args(
     return [*args, "--publish"]
 
 
+async def give_up(job_id: str) -> bool:
+    """Take a download that has not finished out of the queue, its torrent with it. False: it is done, or gone."""
+    import asyncio
+
+    from bankai.cli import bgjobs
+    from bankai.torrent import actions
+    from bankai.web import jobs as webjobs
+
+    args = await asyncio.to_thread(webjobs.pending_args, job_id)
+    if await asyncio.to_thread(webjobs.cancel_pending, job_id):
+        await drop_torrent_of(args or [])
+        return True
+    job = await asyncio.to_thread(bgjobs.get_job, job_id)
+    if job is None or job.status == "done":
+        return False
+    active = await asyncio.to_thread(actions.get_active_torrent, job_id)
+    if job.status == "running":
+        await asyncio.to_thread(job.cancel)
+    if not await asyncio.to_thread(job.delete):
+        return False
+    await drop_torrent_of(list(job.args or []), job_id=job_id, active=active)
+    return True
+
+
 async def drop_torrent_of(args: list[str], *, job_id: str | None = None, active: str | None = None) -> str | None:
     """Remove the torrent of a job deleted from the queue, unless something else still needs it.
 

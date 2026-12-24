@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { usePolled } from '@/lib/polling';
 import { Film, Tv, Search, ExternalLink, HardDrive, Magnet, Link2, Undo2, Image, Trash2, X } from 'lucide-react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
@@ -253,6 +254,27 @@ function followHint(show: MasShow): { label: string; title: string } | null {
   return null;
 }
 
+/** What the library holds more than once of a title: "2 copies", "3 episodes twice". */
+function copiesText(row: Row): string | null {
+  if (isShow(row)) return row.twice ? `${row.twice} episode${row.twice === 1 ? '' : 's'} twice` : null;
+  return (row.copies ?? 1) > 1 ? `${row.copies} copies` : null;
+}
+
+function LowTag({ row }: { row: Row }) {
+  if (isShow(row) || !row.low_quality) return null;
+  return <StatusTag variant='muted' title={row.bitrate ? `About ${row.bitrate} Mbit/s (as H.264): little for a ${row.quality ?? ''} film` : 'Below 1080p'}>Low quality</StatusTag>;
+}
+
+/** A better release waits in the review: a click opens it there. */
+function BetterTag({ row, better }: { row: Row; better?: { releases: number; title: string } }) {
+  if (!better) return null;
+  return (
+    <Link to={`/mas/review?q=${encodeURIComponent(row.title)}`} onClick={(event) => event.stopPropagation()} title={`Better release in the review: ${better.title}`} className='rounded-sm focus-ring'>
+      <StatusTag variant='success'>Better one found</StatusTag>
+    </Link>
+  );
+}
+
 function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; following?: boolean }) {
   const show = isShow(row) ? row : null;
   const tone = show ? COMPLETION[show.completion_state] ?? COMPLETION.unknown : null;
@@ -267,8 +289,8 @@ function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; f
         ? <StatusTag variant='torrent' className={CORNER_TAG}>Following</StatusTag>
         : !row.tmdb_id ? <StatusTag variant='muted' className={CORNER_TAG}>Not matched</StatusTag>
         : <TextArtTag art={row.artwork_text} className={CORNER_TAG} />}
-      // Two roots means the same title is stored twice over (a followed show keeps German and English apart).
-      topRight={row.roots.length > 1 && !following ? <StatusTag variant='warning' className={CORNER_TAG}>{row.roots.length} copies</StatusTag> : null}
+      // More than one file of the film, or of an episode (a followed show keeps German and English apart).
+      topRight={copiesText(row) && !following ? <StatusTag variant='warning' className={CORNER_TAG}>{copiesText(row)}</StatusTag> : null}
     >
       <div className='flex items-center justify-between gap-2'>
         {show ? (
@@ -363,7 +385,10 @@ export default function MasLibrary() {
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   // Only the titles to sort out: not matched to TMDB, or stored twice.
-  const [only, setOnly] = useState<'unmatched' | 'duplicates' | 'text-art' | null>(null);
+  const [only, setOnly] = useState<'unmatched' | 'duplicates' | 'text-art' | 'low' | 'better' | null>(null);
+  // Titles the review has a better release of (web/mas_owned.py).
+  const [better] = usePolled(() => api.masUpgrades(), 300_000);
+  const betterOf = (row: Row) => (row.tmdb_id ? better?.[`${isShow(row) ? 'show' : 'movie'}:${row.tmdb_id}`] : undefined);
   const [tab, setTab] = useState<'movies' | 'shows'>(() => (Number(new URLSearchParams(window.location.search).get('follow')) ? 'shows' : 'movies'));
   const [movieSort, setMovieSort] = useState<SortState<MovieSort> | null>(null);
   const [showSort, setShowSort] = useState<SortState<ShowSort> | null>(null);
@@ -496,22 +521,27 @@ export default function MasLibrary() {
   // No clean picture with the title for its poster or thumb (web/artwork_pick.py).
   const isTextless = (row: Row) => missingTextArt(row.artwork_text).length > 0;
   // A followed show keeps German and English apart on purpose: that is not a duplicate.
-  const isDuplicate = (row: Row) => row.roots.length > 1 && !(isShow(row) && row.tmdb_id && followed.has(row.tmdb_id));
+  const isDuplicate = (row: Row) => copiesText(row) !== null && !(isShow(row) && row.tmdb_id && followed.has(row.tmdb_id));
+  const isLow = (row: Row) => !isShow(row) && Boolean(row.low_quality);
   function onlyRows<T extends Row>(rows: T[]): T[] {
     if (only === 'unmatched') return rows.filter(isUnmatched);
     if (only === 'duplicates') return rows.filter(isDuplicate);
     if (only === 'text-art') return rows.filter(isTextless);
+    if (only === 'low') return rows.filter(isLow);
+    if (only === 'better') return rows.filter((row) => betterOf(row));
     return rows;
   }
   const tabRows: Row[] = tab === 'movies' ? visibleMovies : visibleShows;
   const unmatchedCount = tabRows.filter(isUnmatched).length;
   const duplicateCount = tabRows.filter(isDuplicate).length;
   const textlessCount = tabRows.filter(isTextless).length;
+  const lowCount = tabRows.filter(isLow).length;
+  const betterCount = tabRows.filter((row) => betterOf(row)).length;
   // A filter with nothing left in it lets go, rather than show an empty list.
   useEffect(() => {
     if ((only === 'unmatched' && unmatchedCount === 0) || (only === 'duplicates' && duplicateCount === 0)
-      || (only === 'text-art' && textlessCount === 0)) setOnly(null);
-  }, [only, unmatchedCount, duplicateCount, textlessCount]);
+      || (only === 'text-art' && textlessCount === 0) || (only === 'low' && lowCount === 0) || (only === 'better' && betterCount === 0)) setOnly(null);
+  }, [only, unmatchedCount, duplicateCount, textlessCount, lowCount, betterCount]);
 
   function rowProps(row: Row) {
     return {
@@ -555,7 +585,9 @@ export default function MasLibrary() {
             <TableCell className='align-middle'>
               <div className='flex items-center gap-1.5 whitespace-nowrap'>
                 <Dub german={row.german} />
-                {row.roots.length > 1 && <StatusTag variant='warning'>{row.roots.length} copies</StatusTag>}
+                {copiesText(row) && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
+                <LowTag row={row} />
+                <BetterTag row={row} better={betterOf(row)} />
                 {!row.tmdb_id && <StatusTag variant='muted'>Not matched</StatusTag>}
                 <TextArtTag art={row.artwork_text} />
               </div>
@@ -596,7 +628,8 @@ export default function MasLibrary() {
                   <span className={cn('size-1.5 rounded-full', tone.className)} />
                   <span className='text-xs text-muted-foreground'>{tone.label}</span>
                   {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
-                  {row.roots.length > 1 && !isFollowed && <StatusTag variant='warning'>{row.roots.length} copies</StatusTag>}
+                  {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
+                  <BetterTag row={row} better={betterOf(row)} />
                   {!row.tmdb_id && !row.key.startsWith('follow:') && <StatusTag variant='muted'>Not matched</StatusTag>}
                   <TextArtTag art={row.artwork_text} />
                 </div>
@@ -674,8 +707,11 @@ export default function MasLibrary() {
                     ? `${activeShow.downloaded_count}/${activeShow.total_count} episodes${activeShow.season_count ? ` · ${activeShow.season_count} seasons` : ''} · ${formatSize(active.size)}`
                     : `${(active as MasMovie).file_count} file${(active as MasMovie).file_count === 1 ? '' : 's'} · ${formatSize(active.size)}`}
                 </p>
-                {active.roots.length > 1 && !(active.tmdb_id && followed.has(active.tmdb_id)) && (
-                  <p className='text-xs text-warning'>Stored under {active.roots.length} roots — likely a duplicate.</p>
+                {isDuplicate(active) && (
+                  <p className='text-xs text-warning'>Stored more than once: {copiesText(active)}.</p>
+                )}
+                {(isLow(active) || betterOf(active)) && (
+                  <div className='flex flex-wrap gap-1.5'><LowTag row={active} /><BetterTag row={active} better={betterOf(active)} /></div>
                 )}
                 {/* Several folders taken for one title: match one of them to another, and it
                     becomes a card of its own (the rest stay as they are). */}
@@ -968,8 +1004,18 @@ export default function MasLibrary() {
             </Button>
           )}
           {duplicateCount > 0 && (
-            <Button size='sm' variant={only === 'duplicates' ? 'secondary' : 'ghost'} aria-pressed={only === 'duplicates'} onClick={() => setOnly(only === 'duplicates' ? null : 'duplicates')} title='Only the titles stored under more than one root'>
+            <Button size='sm' variant={only === 'duplicates' ? 'secondary' : 'ghost'} aria-pressed={only === 'duplicates'} onClick={() => setOnly(only === 'duplicates' ? null : 'duplicates')} title='Only films, or shows with episodes, stored more than once'>
               Duplicates <span className='font-mono tabular-nums text-muted-foreground'>{duplicateCount}</span>
+            </Button>
+          )}
+          {lowCount > 0 && (
+            <Button size='sm' variant={only === 'low' ? 'secondary' : 'ghost'} aria-pressed={only === 'low'} onClick={() => setOnly(only === 'low' ? null : 'low')} title='Films below 1080p, or with a low bitrate for their size'>
+              Low quality <span className='font-mono tabular-nums text-muted-foreground'>{lowCount}</span>
+            </Button>
+          )}
+          {betterCount > 0 && (
+            <Button size='sm' variant={only === 'better' ? 'secondary' : 'ghost'} aria-pressed={only === 'better'} onClick={() => setOnly(only === 'better' ? null : 'better')} title='Titles the review has a better release of'>
+              Better one found <span className='font-mono tabular-nums text-muted-foreground'>{betterCount}</span>
             </Button>
           )}
           {textlessCount > 0 && (

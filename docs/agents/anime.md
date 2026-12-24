@@ -265,3 +265,11 @@ Before: Overlord's four seasons counted 13 episodes.
 80dvh, except alert dialogs (their own slot), `size='sm'` and dialogs marked `data-confirm` (a question and its buttons:
 the cleanup, age-rating, delete and discard confirmations). Larger ones keep their size. Inner lists should grow with it
 (`MagnetReplaceDialog`'s file list: `flex-1`, not `max-h-56`).
+
+## The same video filed as two episodes (Dec 2026)
+
+`fingerprints.twice()` (path -> the other files that are the same picture, kept in `fingerprints_twice.json`, brought up
+to date by the fingerprint pass; `duplicates()` over the whole library is too slow for a page) goes onto the library's
+episode rows as `twice` (`anime_verify.annotate_twice`): with which episodes, and which one is filed wrongly, from
+what the episode check saw in either file. These are wrong files, not spare ones: SPY x FAMILY S01E01-12 were season 2's.
+Never delete "the duplicate" without looking at `wrong`.

@@ -50,8 +50,8 @@ and it is no anime show (TMDB's Animation from Japan, `anime_show`, kept in the 
 and it is no anime (a bracketed group or an anime streaming site, and a name AniList knows -- the anime
 automation's). Each is matched to TMDB by the title and year its name gives (`_match`: TMDB's names, the German
 one too, compared without umlauts; a name with its German subtitle -- "Bridget Jones Verrueckt nach ihm" -- by
-its first words and the year), the match kept per name in `mas_releases.json` (`matches`). A film the library
-has in German is left out; a show's season says how many of its episodes the library has. Nothing downloads on
+its first words and the year), the match kept per name in `mas_releases.json` (`matches`). What the library has already is offered
+all the same, marked (below). Nothing downloads on
 its own: Download (`POST /api/mas/review/{id}/download`) is a `direct-download` "by language" (each file by its
 own audio into the German or English folder), named as TMDB names the title; Remove (`/discard`) offers it no
 more; an unmatched release is linked by hand (`/link`, TMDB search; the name is matched so from then on),
@@ -88,6 +88,23 @@ and from Nov 17 to Dec 23 2026 hardly a followed Pirate Bay upload was found Ger
 is asked before 12 h (`DESCRIBE_AFTER`), and None is asked again after 26 h. MediaInfo's audio tracks decide over loose
 words. `german_candidates` feeds `mas_releases.discover` and, for anime, `anime_german._swept`. Store `german_sweep.json`,
 one pass at a time in any process (`german_sweep.lock`).
+
+**What the library has, and Replace** (Dec 24 2026, the user: "sometimes I want to replace the existing one").
+`web/mas_owned.py` reads the library's files from `library.db` **by TMDB id** (folder names differ from TMDB's: "Dune
+Part One") and compares each release by its name and size: picture class, HDR, bitrate weighed by codec; an "AI
+upscaled" 2160p counts as 1080p. Each release gets `compare` (`place` new / upgrade / owned, `verdict` better / same /
+worse); the page lists a row per title, its releases best first (`mas_owned.order`: one that can be downloaded before
+a better picture nobody seeds). Films below 1080p or with few bits are "Low quality" in the library (`low`).
+
+- **Replace** (`POST .../download?replace=true`) downloads into the old file's own folder with `--replace-path` and
+  `--keep-old`: `processor/direct.unfit` wants readable tracks, German audio and the old file's length (0.93-1.4 of
+  it), else the old one stays and the job fails saying why. The swap is `web/kept_files.py`: the new file is brought to
+  `<libraries>/.bankai-replaced/incoming` first, then renames; the old video and its subtitles are kept 7 days
+  (`kept_files.json`, "Replaced" on the review page puts one back), deleted by the `job_archive` pass. A plain
+  download of a film the library has answers 409. Replace with magnet link still deletes at once.
+- **Instead** (`instead=true`): another release of the title still downloading is given up
+  (`torrent_ties.give_up`). A review download deleted from the queue before it is done waits in the review again
+  (`mas_releases.put_back`).
 
 ## 15f. Followed shows (English, from torrents)
 

@@ -631,13 +631,18 @@ def held(kind: str, title: str, year: int | None, names: tuple[str, ...] = ()) -
     return out
 
 
-def remove_with_sidecars(path: Path, *, stop: Path) -> list[Path]:
-    """Delete a video and the files named after it (.nfo, -thumb.jpg, .srt), then folders left empty up to ``stop``."""
+def remove_with_sidecars(path: Path, *, stop: Path, keep: Path | None = None) -> list[Path]:
+    """Delete a video and the files named after it (.nfo, -thumb.jpg, .srt), then folders left empty up to ``stop``.
+
+    ``keep``: the file that took its place. Of the same name but for its suffix (an .mkv for an .mp4), it and
+    what came with it carry the old one's stem too, and were deleted with it: then the old video alone goes."""
     removed: list[Path] = []
     stem = path.stem
     try:
         siblings = list(path.parent.iterdir())
     except OSError:
+        siblings = [path]
+    if keep is not None and keep != path and keep.parent == path.parent and keep.stem == stem:
         siblings = [path]
     for sibling in siblings:
         if sibling.is_file() and (sibling == path or sibling.name.startswith((stem + ".", stem + "-"))):

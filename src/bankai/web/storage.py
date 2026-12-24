@@ -306,6 +306,15 @@ def scan() -> dict[str, Any]:
         area.update(_walk(resolved, seen, parts_of))
         areas.append(area)
         volumes.setdefault(str(volume), {"path": str(volume)})
+    # Files a better release took the place of, kept a week beside the libraries (web.kept_files).
+    from bankai.web import kept_files
+
+    for place in sorted({kept_files.folder(Path(area["path"])) for area in areas if area["key"].split(":")[0] in {"movies", "shows"}}):
+        if place.is_dir():
+            volume = str(_volume_root(place))
+            area = {"key": f"kept:{place}", "label": "Replaced files (kept a week)", "path": str(place), "volume": volume}
+            area.update(_walk(place, seen))
+            areas.append(area)
     # The recycle bin of each Windows drive a library is on: deleted files still taking room.
     for volume in list(volumes):
         bin_path = Path(volume) / "$RECYCLE.BIN"

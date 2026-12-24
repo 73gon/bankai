@@ -6,8 +6,10 @@ hand). This pass asks Prowlarr for releases that carry German audio themselves (
 "German AC3" -- `pipeline.german_audio_named`, never "German Subbed"), matches each to TMDB by the
 title and year its name gives, and keeps it for review. Nothing is downloaded until the user says so
 (Download: a direct download into the library's German folder). A release no TMDB title answers for
-waits under Unmatched, to be linked by hand, downloaded or removed. A film the library has in German
-already is left out; a show's season says how much of it the library has.
+waits under Unmatched, to be linked by hand, downloaded or removed. What the library has already is offered
+all the same, marked with what is there and how the release compares (``mas_owned``): a better copy is taken in
+its place by Replace. One card per title, its releases best first; a title being downloaded says so, and another
+release of it can be taken instead.
 
 State: `mas_releases.json` -- releases by id (the info hash, else a hash of name and size), each with its
 status (review, queued, discarded), and `matches`: the TMDB title each guessed name was matched to
@@ -241,80 +243,24 @@ async def _match(kind: str, title: str, year: int | None) -> dict[str, Any] | No
     return None
 
 
-def _held(kind: str, match: dict[str, Any], season: int | None) -> dict[str, Any]:
-    """What the library has of the title in German: a film's file, or a season's episodes."""
+def release_episodes(row: dict[str, Any]) -> tuple[int | None, set[int] | None]:
+    """The season a show's release is of, and its episodes (None: the whole season). (None, None): several
+    seasons, or its name says none."""
     from bankai.web import direct
 
-    names = tuple(name for name in (match.get("german_title"),) if name)
-    held = direct.held(kind, match["name"], match.get("year"), names)
-    german = held.get("German") or {}
-    if kind == "movie":
-        return {"german": bool(german)}
-    episodes = sorted(episode for (number, episode) in german if season is None or number == season)
-    return {"german_episodes": len(episodes)}
+    guess = row.get("guess") or {}
+    season = guess.get("season")
+    numbers = direct.file_episode(row["title"])
+    if numbers is not None:
+        return numbers[0], set(range(numbers[1], (numbers[2] or numbers[1]) + 1))
+    if season is None or _SEVERAL_SEASONS.search(row["title"]):
+        return None, None
+    return int(season), {int(guess["episode"])} if guess.get("episode") is not None else None
 
 
-_LIBRARY: list[Any] = [None, None]  # (library_walk generation, index)
-
-
-def _library() -> dict[tuple[str, str], dict[str, set[tuple[int, int]]]]:
-    """What the Movies & Shows roots hold, from the library's held tree (no read of the disk: the review must
-    not wait on G: while torrents write to it): per (library, folder key) the German and English (season,
-    episode)s -- (0, 0) a film. A file in an English folder carrying German counts as German."""
-    from bankai.web import direct, library_walk
-
-    generation = library_walk.generation()
-    if _LIBRARY[0] == generation and _LIBRARY[1] is not None:
-        return _LIBRARY[1]
-    index: dict[tuple[str, str], dict[str, set[tuple[int, int]]]] = {}
-    for target in direct.targets():
-        if target["library"] not in ("movies", "shows") or not target["exists"]:
-            continue
-        for row in library_walk.files([target["root"]]):
-            if re.search(r"\bsample\b", row["name"], re.I) or row["name"].startswith("."):
-                continue
-            folder = direct._key(re.sub(r"\s*\((19|20)\d\d\)\s*$", "", row["series"]))
-            if target["library"] == "movies":
-                keys = {(0, 0)}
-            else:
-                numbers = direct.file_episode(row["name"])
-                if numbers is None:
-                    continue
-                season, first, last = numbers
-                keys = {(season, episode) for episode in range(first, (last or first) + 1)}
-            language = target["language"]
-            if language == "English" and direct.has_german(Path(row["path"]), probe=False):
-                language = "German"
-            index.setdefault((target["library"], folder), {"German": set(), "English": set()})[language] |= keys
-    _LIBRARY[:] = [generation, index]
-    return index
-
-
-def _owned(index: dict, kind: str, match: dict[str, Any], guess: dict[str, Any], title: str = "") -> bool:
-    """Whether the library has this release's film, episode or whole season in German already."""
-    from bankai.web import direct
-
-    library = "movies" if kind == "movie" else "shows"
-    german: set[tuple[int, int]] = set()
-    for name in (match.get("name"), match.get("german_title")):
-        if name:
-            german |= (index.get((library, _key(name))) or {}).get("German", set())
-    if kind == "movie":
-        return (0, 0) in german
-    season, episode = guess.get("season"), guess.get("episode")
-    numbers = direct.file_episode(title) if title and episode is None else None
-    if numbers is not None and numbers[0] == season:
-        episode = numbers[1]
-    if season is None:
-        return False
-    if episode is not None:
-        return (int(season), int(episode)) in german
-    total = (match.get("seasons") or {}).get(str(season))
-    return bool(total) and sum(1 for number, _ in german if number == int(season)) >= int(total)
-
-
-def _key(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", name.casefold())
+# "S01-S08", "S01-08", "Seasons 1-5", "Staffel 1 bis 3".
+_SEVERAL_SEASONS = re.compile(
+    r"\bS\d{1,2}[ ._]?-[ ._]?S?\d{1,2}\b|\b(?:seasons?|staffeln?)[ ._]?\d{1,2}[ ._]?(?:-|to|bis)[ ._]?\d{1,2}\b", re.I)
 
 
 def anime_show(record: dict) -> bool:
@@ -445,20 +391,11 @@ async def discover() -> dict[str, int]:
                 continue
         match = data["matches"][key]
         if match is not None and row["kind"] == "show" and ("seasons" not in match or "anime" not in match):
-            # Episodes per season, so a pack of a season the library has whole is not offered.
+            # Episodes per season: how much of one the library lacks, and how large a pack's episodes are.
             match.update(await _show_facts(int(match["tmdb_id"])))
-        held: dict[str, Any] = {}
-        if match is not None:
-            matched += 1
-            try:
-                held = await asyncio.to_thread(_held, row["kind"], match, guess.get("season"))
-            except Exception:
-                held = {}
-            # A film the library has in German already is no news.
-            if row["kind"] == "movie" and held.get("german"):
-                continue
+        matched += match is not None
         status = "discarded" if plain_name(row["title"]) in removed else "review"
-        data["releases"][ident] = {**row, "key": key, "held": held, "status": status, "found_at": now, "seen_at": now}
+        data["releases"][ident] = {**row, "key": key, "status": status, "found_at": now, "seen_at": now}
         added += 1
     # Shows matched before their seasons (or whether they are anime) were kept: asked once.
     for key, match in data["matches"].items():
@@ -484,27 +421,42 @@ async def discover() -> dict[str, int]:
     return {"found": len(seen), "added": added, "matched": matched, "anime": len(anime)}
 
 
+def _job_state(job_id: str | None) -> str | None:
+    """What became of a queued release's job: "waiting", "running", "failed" -- None once done or gone."""
+    from bankai.web import jobs as webjobs
+
+    if not job_id:
+        return None
+    if any(job.id == job_id for job in webjobs.list_pending()):
+        return "waiting"
+    job = bgjobs.get_job(job_id)
+    if job is None or job.status == "done":
+        return None
+    return "running" if job.status == "running" else "failed"
+
+
 def review() -> dict[str, Any]:
-    """What waits: a card per title (TMDB's), the releases of it under it; and the unmatched releases."""
+    """What waits: a card per title (TMDB's), the releases of it under it; and the unmatched releases.
+
+    Each release says how it compares with what the library has (``mas_owned.compare``); a card's ``place`` is
+    its best release's: "new", "upgrade" or "owned". ``downloading``: the title's releases in the queue."""
     from bankai.torrent import swarm
+    from bankai.web import mas_owned
 
     data = load()
-    try:
-        index = _library()
-    except Exception:
-        index = {}
+    held = mas_owned.library()
     cards: dict[str, dict[str, Any]] = {}
     unmatched: list[dict[str, Any]] = []
+    queued: dict[str, list[dict[str, Any]]] = {}
     removed = set(data["discarded_names"])
-    for _ident, row in data["releases"].items():
+    for ident, row in data["releases"].items():
+        match = data["matches"].get(row.get("key") or "")
+        if row.get("status") == "queued" and match is not None:
+            queued.setdefault(f"{row['kind']}:{match['tmdb_id']}", []).append({"id": ident, **row})
         # Downloaded ones are the queue's now; a removed one's copies stay removed.
         if row.get("status") != "review" or not sharp(row["title"]) or plain_name(row["title"]) in removed:
             continue
-        match = data["matches"].get(row.get("key") or "")
         if _for_anime(row, match):
-            continue
-        # What the library has in German since it was found (downloaded from here, or otherwise).
-        if match is not None and _owned(index, row["kind"], match, row.get("guess") or {}, row["title"]):
             continue
         release = {key: row.get(key) for key in (
             "id", "title", "indexer", "size_bytes", "seeders", "leechers", "published", "resolution", "info_url",
@@ -513,18 +465,27 @@ def review() -> dict[str, Any]:
         swarm.dress(release, row)
         release["season"] = (row.get("guess") or {}).get("season")
         release["guess"] = row.get("guess")
-        # As the pass found it: a show's season, how many of its episodes the library has in German.
-        release["held"] = row.get("held") or {}
         if match is None:
             unmatched.append({**release, "kind": row["kind"]})
             continue
+        found = mas_owned.compare(row["kind"], match, row, held.get((row["kind"], int(match["tmdb_id"]))) or [])
+        # The files a Replace would take the place of are the server's business.
+        release["compare"] = {**{key: value for key, value in found.items() if key != "replaces"}, "replace": bool(found["replaces"])}
         card = cards.setdefault(f"{row['kind']}:{match['tmdb_id']}", {
             "key": f"{row['kind']}:{match['tmdb_id']}", "kind": row["kind"], **match, "releases": [],
         })
         card["releases"].append(release)
-    for card in cards.values():
-        card["releases"].sort(key=lambda release: (-(release.get("seeders") or 0), release["title"]))
+    for key, card in cards.items():
+        card["releases"].sort(key=mas_owned.order)
         card["found_at"] = max(release.get("found_at") or 0 for release in card["releases"])
+        places = {release["compare"]["place"] for release in card["releases"]}
+        card["place"] = next(place for place in ("new", "upgrade", "owned") if place in places)
+        card["owned"] = mas_owned.summary(held.get((card["kind"], int(card["tmdb_id"]))) or [])
+        card["downloading"] = [
+            {"id": row["id"], "title": row["title"], "state": state,
+             "season": release_episodes(row)[0] if row["kind"] == "show" else None, "swarm": swarm.verdict(row)}
+            for row in queued.get(key) or [] if (state := _job_state(row.get("job_id")))
+        ]
     unmatched.sort(key=lambda release: -(release.get("found_at") or 0))
     return {
         "titles": sorted(cards.values(), key=lambda card: -card["found_at"]),
@@ -532,17 +493,39 @@ def review() -> dict[str, Any]:
     }
 
 
+def upgrades() -> dict[str, dict[str, Any]]:
+    """Library titles with a better release waiting: "movie:603" -> {releases, title}, for the library's page."""
+    out = {}
+    for card in review()["titles"]:
+        better = [release for release in card["releases"]
+                  if release["compare"]["verdict"] == "better" and release["swarm"]["state"] != "dead" and release["seeders"]]
+        if better:
+            out[card["key"]] = {"releases": len(better), "title": better[0]["title"]}
+    return out
+
+
 def review_count() -> int:
+    """Releases waiting that are news: of titles the library lacks, or better than what it has."""
     from bankai.torrent import swarm
+    from bankai.web import mas_owned
 
     data = load()
+    held = mas_owned.library()
     removed = set(data["discarded_names"])
-    return sum(
-        1
-        for row in data["releases"].values()
-        if row.get("status") == "review" and sharp(row["title"]) and plain_name(row["title"]) not in removed
-        and not _for_anime(row, data["matches"].get(row.get("key") or "")) and not swarm.dead(row)
-    )
+    titles = set()
+    for ident, row in data["releases"].items():
+        if row.get("status") != "review" or not sharp(row["title"]) or plain_name(row["title"]) in removed:
+            continue
+        match = data["matches"].get(row.get("key") or "")
+        if _for_anime(row, match) or swarm.dead(row):
+            continue
+        if match is None:
+            titles.add(ident)
+            continue
+        key = (row["kind"], int(match["tmdb_id"]))
+        if key not in titles and mas_owned.compare(row["kind"], match, row, held.get(key) or [])["place"] != "owned":
+            titles.add(key)
+    return len(titles)
 
 
 def _set(ids: list[str], **changes: Any) -> int:
@@ -606,3 +589,47 @@ def release(ident: str) -> dict[str, Any] | None:
 
 def mark_queued(ident: str, job_id: str | None) -> None:
     _set([ident], status="queued", job_id=job_id)
+
+
+def compared(row: dict[str, Any]) -> dict[str, Any]:
+    """How one release (``release``) compares with the library, with the files a Replace takes the place of."""
+    from bankai.web import mas_owned
+
+    match = row.get("match")
+    held = mas_owned.library().get((row["kind"], int(match["tmdb_id"]))) if match else None
+    return mas_owned.compare(row["kind"], match or {}, row, held or [])
+
+
+def downloading(ident: str) -> list[dict[str, Any]]:
+    """The other releases of this one's title whose jobs have not ended: [{id, job_id}]. A show's of the same season."""
+    data = load()
+    row = data["releases"].get(ident) or {}
+    match = data["matches"].get(row.get("key") or "")
+    if match is None:
+        return []
+    season = release_episodes(row)[0] if row["kind"] == "show" else None
+    out = []
+    for other_id, other in data["releases"].items():
+        theirs = data["matches"].get(other.get("key") or "") or {}
+        if other_id == ident or other.get("status") != "queued" or other["kind"] != row["kind"] or theirs.get("tmdb_id") != match["tmdb_id"]:
+            continue
+        if row["kind"] == "show" and release_episodes(other)[0] != season:
+            continue
+        if _job_state(other.get("job_id")):
+            out.append({"id": other_id, "job_id": other["job_id"]})
+    return out
+
+
+def put_back(job_ids: list[str]) -> int:
+    """The releases these jobs were downloading wait in the review again: their downloads were taken back."""
+    wanted = {job_id for job_id in job_ids if job_id}
+    if not wanted:
+        return 0
+    with _LOCK:
+        data = _read()
+        rows = [row for row in data["releases"].values() if row.get("status") == "queued" and row.get("job_id") in wanted]
+        for row in rows:
+            row.update(status="review", job_id=None, seen_at=time.time())
+        if rows:
+            _write(data)
+    return len(rows)

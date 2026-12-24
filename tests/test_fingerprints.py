@@ -91,3 +91,34 @@ def test_an_unreadable_file_is_not_tried_again_until_it_changes(monkeypatch):
     assert fingerprints.waiting(inventory) == []
     inventory["/g/bad.mkv"] = {"size": 11, "mtime": 9}
     assert fingerprints.waiting(inventory) == ["/g/bad.mkv"]
+
+
+def test_the_same_video_is_kept_by_path_and_brought_up_to_date(monkeypatch):
+    a = _print(1)
+    data = {"files": {"/x/S01E01.mkv": a, "/x/S02E01.mkv": a, "/x/S01E02.mkv": _print(5)}, "gone": {}, "moved": {}}
+    monkeypatch.setattr(fingerprints, "load", lambda: data)
+    fingerprints.note_twice([])
+    assert fingerprints.twice() == {"/x/S01E01.mkv": ["/x/S02E01.mkv"], "/x/S02E01.mkv": ["/x/S01E01.mkv"]}
+    data["files"]["/x/S01E02.mkv"] = a
+    fingerprints.note_twice(["/x/S01E02.mkv"])
+    assert fingerprints.twice()["/x/S01E02.mkv"] == ["/x/S01E01.mkv", "/x/S02E01.mkv"]
+    # The right episode came in for the wrong one.
+    data["files"]["/x/S01E02.mkv"] = _print(5)
+    del data["files"]["/x/S02E01.mkv"]
+    fingerprints.note_twice(["/x/S01E02.mkv"])
+    assert fingerprints.twice() == {}
+
+
+def test_the_episode_check_says_which_of_two_is_filed_wrongly(monkeypatch):
+    from bankai.web import anime_files, anime_verify
+
+    monkeypatch.setattr(anime_files, "key", lambda path: str(path))
+    monkeypatch.setattr(fingerprints, "twice", lambda: {"/S01E05.mkv": ["/S02E05.mkv"], "/S02E05.mkv": ["/S01E05.mkv"], "/S03E01.mkv": ["/S03E02.mkv"]})
+    monkeypatch.setattr(anime_verify, "results", lambda: {
+        "/S01E05.mkv": {"picture": {"is": [2, 5], "state": "wrong"}}, "/S02E05.mkv": {"picture": {"is": [2, 5], "state": "ok"}}})
+    rows = [{"path": "/S01E05.mkv", "anilist_id": 1, "anilist_episode": 5}, {"path": "/S02E05.mkv", "anilist_id": 2, "anilist_episode": 5},
+            {"path": "/S03E01.mkv", "anilist_id": 3, "anilist_episode": 1}, {"path": "/S03E03.mkv", "anilist_id": 3, "anilist_episode": 3}]
+    assert anime_verify.annotate_twice(rows) == {"twice_count": 3, "twice_wrong": 1}
+    assert rows[0]["twice"] == {"with": ["S02E05"], "wrong": True, "sure": True}
+    assert rows[1]["twice"]["wrong"] is False
+    assert rows[2]["twice"]["wrong"] is None and "twice" not in rows[3]

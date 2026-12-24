@@ -1,5 +1,5 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowRight, CircleArrowUp, ExternalLink, Search, Download, FileVideo, Images, Trash2, Ban, Link2, Network, Pencil, RotateCcw, TextCursorInput, Split, Unlink, X, Magnet, ShieldCheck, ImageOff } from 'lucide-react';
+import { ArrowRight, CircleArrowUp, Copy, ExternalLink, Search, Download, FileVideo, Images, Trash2, Ban, Link2, Network, Pencil, RotateCcw, TextCursorInput, Split, Unlink, X, Magnet, ShieldCheck, ImageOff } from 'lucide-react';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeLibraryEntry, type AnimeLibraryShow, type AnimeLibraryEpisode, type AnimeEntry, type AnimeBulkKind, type AnimeBulkShow, type HevcUpgradePlan, type MissingRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -155,6 +155,7 @@ function StateTags({ show }: { show: AnimeLibraryShow }) {
       {(show.no_german_count ?? 0) > 0 && <StatusTag variant='warning' title='Episodes on disk with neither German subtitles nor a German dub'>{show.no_german_count} without German</StatusTag>}
       {(show.verify_wrong ?? 0) > 0 && <StatusTag variant='destructive' title='The episode check found files whose picture is another episode than the one they are filed as. Open the show to see which.'>{show.verify_wrong} wrong episode{show.verify_wrong === 1 ? '' : 's'}</StatusTag>}
       {(show.verify_length ?? 0) > 0 && <StatusTag variant='warning' title='The episode check found files whose length does not fit their episode: half of one, two in one, a recap. Open the show to see which.'>{show.verify_length} length off</StatusTag>}
+      {(show.twice_count ?? 0) > 0 && <StatusTag variant='warning' title='Files whose video is also filed as another episode. Open the show to see which one is wrong.'>Same video twice</StatusTag>}
       {show.staged_count > 0 && <StatusTag variant='warning'>{show.staged_count} staged</StatusTag>}
       {show.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
       {isUnmatched(show) && <StatusTag variant='warning' title='No AniList entry is known for these files: match it from its details'>Unmatched</StatusTag>}
@@ -176,6 +177,22 @@ function UpgradeTag({ show }: { show: AnimeLibraryShow }) {
       {upgrading > 0 && <StatusTag variant='transfer' title='HEVC versions of these episodes are downloading; the AVC files go once they land'>Upgrading {upgrading}</StatusTag>}
       {available > 0 && <StatusTag variant='info' title={'An Erai-raws HEVC release with German subtitles exists for ' + available + ' AVC episode(s)' + when + '. Open the show and choose Upgrade to HEVC.'}>Upgrade for {available}</StatusTag>}
     </>
+  );
+}
+
+/** Files whose video is another episode's too: one of the two is filed under the wrong number. */
+function TwiceTag({ twice }: { twice?: AnimeLibraryEpisode['twice'] }) {
+  if (!twice) return null;
+  const others = twice.with.join(', ');
+  const title = twice.wrong === true
+    ? `The same video as ${others}, which ${twice.sure ? 'is' : 'is probably'} right: this episode is the wrong file, and its own is missing.`
+    : twice.wrong === false
+      ? `The same video is also filed as ${others}. This one ${twice.sure ? 'is' : 'is probably'} right: keep it.`
+      : `The same video as ${others}. Which of them is right is not known: do not delete either yet.`;
+  return (
+    <StatusTag variant={twice.wrong === true ? 'destructive' : twice.wrong === false ? 'muted' : 'warning'} title={title}>
+      {twice.wrong === true ? `${twice.sure ? 'Is' : 'Probably'} ${others}` : `Same video as ${others}`}
+    </StatusTag>
   );
 }
 
@@ -379,6 +396,8 @@ export default function AnimeLibrary() {
   const [onlyUnmatched, setOnlyUnmatched] = useState(() => storedFilters().onlyUnmatched);
   // Only the shows whose poster or thumb has no clean picture with the title on it.
   const [onlyTextless, setOnlyTextless] = useState(false);
+  // Only the shows with one video filed as two episodes.
+  const [onlyTwice, setOnlyTwice] = useState(false);
   const { view, setView, wide, split } = useLibraryView('anime');
   const [sort, setSort] = useState<SortState<LibrarySortKey> | null>(() => storedFilters().sort);
   const [selected, setSelected] = useState<string | null>(null);
@@ -1000,6 +1019,7 @@ export default function AnimeLibrary() {
     const matched = shows.filter((show) =>
       (!onlyBlacklisted || show.blacklisted)
       && (!onlyUnmatched || isUnmatched(show))
+      && (!onlyTwice || (show.twice_count ?? 0) > 0)
       && (!onlyTextless || missingTextArt(show.artwork_text).length > 0)
       && show.title.toLocaleLowerCase().includes(needle));
     if (!sort) return matched;
@@ -1013,7 +1033,7 @@ export default function AnimeLibrary() {
       }
       return (a === b ? 0 : a < b ? -1 : 1) * factor;
     });
-  }, [shows, needle, sort, onlyBlacklisted, onlyUnmatched, onlyTextless]);
+  }, [shows, needle, sort, onlyBlacklisted, onlyUnmatched, onlyTextless, onlyTwice]);
   const blacklistedCount = useMemo(() => shows.filter((show) => show.blacklisted).length, [shows]);
   // What the bulk buttons offer: the shows' "Upgrade for N" and "N available", blacklisted ones left out.
   const bulkCounts = useMemo(() => shows.reduce((acc, show) => (show.blacklisted || isUnmatched(show) ? acc : {
@@ -1028,6 +1048,7 @@ export default function AnimeLibrary() {
     : bulkPicked.size;
   const unmatchedCount = useMemo(() => shows.filter((show) => isUnmatched(show)).length, [shows]);
   const textlessCount = useMemo(() => shows.filter((show) => missingTextArt(show.artwork_text).length > 0).length, [shows]);
+  const twiceShows = useMemo(() => shows.filter((show) => (show.twice_count ?? 0) > 0).length, [shows]);
   const totals = useMemo(() => visible.reduce((acc, show) => ({
     size: acc.size + show.size,
     episodes: acc.episodes + show.episode_count,
@@ -1410,6 +1431,7 @@ export default function AnimeLibrary() {
                               <Button size='sm' variant='secondary' onClick={() => void transfer(entry)} disabled={transferring === entry.path || entry.transfer_status === 'transferring'}><ArrowRight data-icon='inline-start' /> {entry.transfer_status === 'transferring' ? 'Transferring' : 'Transfer'}</Button>
                             ) : <StatusTag variant='success'>In library</StatusTag>}
                             <VerifyTag verify={entry.verify} />
+                            <TwiceTag twice={entry.twice} />
                             <Button
                               size='icon-sm'
                               variant='ghost'
@@ -2173,6 +2195,16 @@ export default function AnimeLibrary() {
               <Link2 data-icon='inline-start' /> Unmatched ({unmatchedCount})
             </Button>
           )}
+          {(twiceShows > 0 || onlyTwice) && (
+            <Button
+              variant={onlyTwice ? 'primary' : 'secondary'}
+              aria-pressed={onlyTwice}
+              onClick={() => setOnlyTwice((current) => !current)}
+              title='Shows with one video filed as two episodes: one of the two is the wrong file'
+            >
+              <Copy data-icon='inline-start' /> Same video twice ({twiceShows})
+            </Button>
+          )}
           {(textlessCount > 0 || onlyTextless) && (
             <Button
               variant={onlyTextless ? 'primary' : 'secondary'}
@@ -2238,7 +2270,9 @@ export default function AnimeLibrary() {
               : <TextArtTag art={show.artwork_text} className={CORNER_TAG} />}
             topRight={isUnmatched(show)
               ? <StatusTag variant='warning' className={CORNER_TAG} title='No AniList entry is known for these files: match it from its details'>Unmatched</StatusTag>
-              : null}
+              : (show.twice_count ?? 0) > 0
+                ? <StatusTag variant='warning' className={CORNER_TAG} title='One video is filed as two episodes. Open the show to see which one is wrong.'>Same video twice</StatusTag>
+                : null}
             // The completion colour, as the rule between the cover and what is written under it.
             rule={COMPLETION[show.completion_state] ?? COMPLETION.unknown}
           >

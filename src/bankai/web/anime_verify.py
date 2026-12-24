@@ -821,6 +821,36 @@ def issues(rows: dict[str, list[tuple[int, int]]], found: dict[str, dict]) -> di
     return out
 
 
+def _code(path: str) -> str:
+    match = re.search(r"S(\d+)E(\d+)", Path(path).name, re.I)
+    return f"S{int(match[1]):02d}E{int(match[2]):02d}" if match else Path(path).stem
+
+
+def annotate_twice(episodes: list[dict]) -> dict[str, int]:
+    """Episode rows whose video is also filed as another episode (``fingerprints.twice``), on the row as ``twice``:
+    ``with``: the other files' episodes; ``wrong``: True for the one filed wrongly, False for the one that is
+    right, None where the episode check cannot tell; ``sure``: the check is sure of what the video shows."""
+    from bankai.web import anime_files, fingerprints
+
+    same = fingerprints.twice()
+    rows = [row for row in episodes if row.get("path") and not row.get("missing") and str(row["path"]) in same]
+    if not rows:
+        return {"twice_count": 0, "twice_wrong": 0}
+    found = results()
+    wrong = 0
+    for row in rows:
+        path = str(row["path"])
+        # What the video shows, as the check of any of its files says; each file was checked for its own episode.
+        says = {tuple(shown) for member in (path, *same[path])
+                if (shown := ((found.get(anime_files.key(member)) or {}).get("picture") or {}).get("is"))}
+        states = {((found.get(anime_files.key(member)) or {}).get("picture") or {}).get("state") for member in (path, *same[path])}
+        own = (row.get("anilist_id"), row.get("anilist_episode"))
+        is_wrong = own != next(iter(says)) if len(says) == 1 else None
+        row["twice"] = {"with": [_code(other) for other in same[path]], "wrong": is_wrong, "sure": is_wrong is not None and "ok" in states}
+        wrong += is_wrong is True
+    return {"twice_count": len(rows), "twice_wrong": wrong}
+
+
 def annotate(episodes: list[dict]) -> dict[str, int]:
     """The library's episode rows of one show with their verdicts (``verify``), and its counts."""
     from bankai.web import anime_files

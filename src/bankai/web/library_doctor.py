@@ -7,7 +7,7 @@ anime and Movies & Shows library snapshots, the track inventory and ``fingerprin
 - **wrong** files that are not the episode they are filed as, **length** episodes far off their runtime
   (``anime_verify``);
 - **unreadable** files ffprobe cannot read (the track inventory);
-- **duplicate** the same picture held twice or more (``fingerprints``), **twice** a title under two roots;
+- **duplicate** the same picture held twice or more (``fingerprints``), **twice** a film, or episodes of a show, with more than one file;
 - **unmatched** a show or film with no AniList / TMDB title;
 - **missing** missing episodes a release was found for, **upgrade** episodes with a smaller HEVC release;
 - **unknown_audio** audio tracks that name no language.
@@ -107,8 +107,10 @@ def report(anime: list[dict], mas: dict[str, list[dict]], inventory: dict[str, d
             key = (scope, str(card["key"]))
             if not card.get("tmdb_id"):
                 titles.note(key, "unmatched", 1, "No TMDB title")
-            if len(card.get("roots") or []) > 1:
-                titles.note(key, "twice", len(card["roots"]), f"Under {len(card['roots'])} roots: {', '.join(card['roots'])}")
+            if scope == "movies" and int(card.get("copies") or 0) > 1:
+                titles.note(key, "twice", card["copies"], f"{card['copies']} files of this film")
+            elif scope == "shows" and card.get("twice"):
+                titles.note(key, "twice", card["twice"], f"{_plural(card['twice'], 'episode')} with more than one file")
 
     unknown: dict[tuple[str, str], int] = defaultdict(int)
     for path, entry in inventory.items():
