@@ -1,24 +1,13 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Search as SearchIcon, Loader2, Plus, Link2, UserRound } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type DiscoverItem, type DiscoverSearchBy, type PagedDiscover, type PersonSuggestion, type SearchResult, type EpisodeItem } from '@/lib/api';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
-import { Button } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { Popover, PopoverContent } from '@zonsh/ui';
-import { StatusTag } from '@/components/status-tag';
+import { Link } from 'react-router-dom';
+import { NativeSelect, NativeSelectOption, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { FindBar, FindGrid, FindPager, Quiet, useAskedQuery } from '@/components/find/find-bar';
+import { PageSize } from '@/components/find/page-size';
+import { TitleDialog } from '@/components/find/title-dialog';
 import { PosterCard } from '@/components/poster-card';
-import { Skeleton } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Switch } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { Separator } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { linkAsResult, MovieSourceList, OwnMovieSource, queueGermanMovie, siteLabel, validStreamUrl } from '@/components/german-movie-source';
-import { FollowPanel, MovieTorrentPanel } from '@/components/EnglishTorrent';
-import { CATALOG_PAGE_SIZES, loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
+import { api, type DiscoverItem, type DiscoverSearchBy, type PagedDiscover, type PersonSuggestion } from '@/lib/api';
+import { loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
+import { toast } from '@/lib/toast';
 
 const SEARCH_HIDE_LIBRARY_KEY = 'bankai:search-hide-library';
 const searchPageCache = new Map<string, PagedDiscover>();
@@ -37,34 +26,9 @@ const FAMOUS_STUDIOS = [
   'A24',
   'Studio Ghibli',
 ] as const;
-const STUDIO_ITEMS = FAMOUS_STUDIOS.map((studio) => ({ value: studio, label: studio }));
-const PAGE_SIZE_ITEMS = CATALOG_PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} per page` }));
 
 function searchCacheKey(query: string, kind: string, by: string, page: number, pageSize: number) {
   return `${kind}:${by}:${query.toLocaleLowerCase()}:${page}:${pageSize}`;
-}
-
-// Parse "S02E01" / "Staffel 2" / "Season 2" out of a source title or URL.
-function parseSeason(s: string): number | null {
-  const m = s.match(/s(\d{1,2})\s*e\d{1,3}/i) || s.match(/\bstaffel\s*(\d+)/i) || s.match(/\bseason\s*(\d+)/i);
-  return m ? Number(m[1]) : null;
-}
-
-// Strip a trailing year and any season/episode marker to get the series name.
-function cleanSeriesTitle(s: string): string {
-  return s
-    .replace(/\s*[\(\[]?\b(19|20)\d{2}\b[\)\]]?/g, '')
-    .replace(/\s*[-–:]?\s*(s\d{1,2}\s*e\d{1,3}|staffel\s*\d+|season\s*\d+).*$/i, '')
-    .trim();
-}
-
-function uniqueShowSources(results: SearchResult[]): SearchResult[] {
-  const seen = new Set<string>();
-  return results.filter((result) => {
-    if (seen.has(result.site)) return false;
-    seen.add(result.site);
-    return true;
-  });
 }
 
 export default function Search() {
@@ -88,34 +52,21 @@ export default function Search() {
   const [configured, setConfigured] = useState(true);
   const debounce = useRef<number | undefined>(undefined);
   const personDebounce = useRef<number | undefined>(undefined);
-  // The person suggestions open under the search field rather than a trigger.
-  const searchAnchor = useRef<HTMLDivElement>(null);
   const [personSuggestions, setPersonSuggestions] = useState<PersonSuggestion[]>([]);
   const [personSuggesting, setPersonSuggesting] = useState(false);
   const [personSuggestionsOpen, setPersonSuggestionsOpen] = useState(false);
   const [personSelection, setPersonSelection] = useState<string | null>(null);
   const [activePersonIndex, setActivePersonIndex] = useState(-1);
 
-  // selected TMDB title -> resolve German name -> matching stream sources
   const [selected, setSelected] = useState<DiscoverItem | null>(null);
-  const [german, setGerman] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filmResults, setFilmResults] = useState<SearchResult[]>([]);
-  const [loadingFilm, setLoadingFilm] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [directMovieUrl, setDirectMovieUrl] = useState('');
 
-  // show episode picking
-  const [picked, setPicked] = useState<SearchResult | null>(null);
-  const [season, setSeason] = useState('1');
-  const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
-  const [selectedEps, setSelectedEps] = useState<Set<number>>(new Set());
-  const [loadingEps, setLoadingEps] = useState(false);
-  // seasons detected from the source results + resolved series name
-  const [showSeasons, setShowSeasons] = useState<number[]>([]);
-  const [seriesTitle, setSeriesTitle] = useState('');
-  const [customMode, setCustomMode] = useState(false);
-  const [customUrls, setCustomUrls] = useState<Record<number, string>>({});
+  // Handed over by the palette: a title, wherever the page was left.
+  useAskedQuery((query) => {
+    setKind('all');
+    setSearchBy('title');
+    setPage(0);
+    setQ(query);
+  });
 
   // Live filter from TMDB as the user types (debounced).
   useEffect(() => {
@@ -263,654 +214,109 @@ export default function Search() {
     }
   }
 
-  async function openTitle(item: DiscoverItem) {
-    setSelected(item);
-    setGerman(null);
-    setFilmResults([]);
-    setPicked(null);
-    setShowSeasons([]);
-    setSeriesTitle('');
-    setEpisodes([]);
-    setSelectedEps(new Set());
-    setCustomMode(false);
-    setCustomUrls({});
-    setDirectMovieUrl('');
-    setLoadingFilm(true);
-    try {
-      let name = item.name;
-      if (item.tmdb_id) {
-        const g = await api.discoverGerman(item.tmdb_id, item.kind);
-        setSelected((current) =>
-          current
-            ? {
-                ...current,
-                name: g.english || current.name,
-                year: g.year || current.year,
-                release_date: g.release_date || current.release_date,
-              }
-            : current,
-        );
-        if (g.german) {
-          name = g.german;
-          setGerman(g.german);
-        }
-      }
-      setSearchTerm(name);
-      const r = await api.search(name, item.kind === 'movie' ? 'movie' : 'show');
-      setFilmResults(r.results);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setLoadingFilm(false);
+  function change(next: { kind?: typeof kind; by?: DiscoverSearchBy }) {
+    if (next.kind) {
+      setKind(next.kind);
+      if (next.kind !== 'movie') setSearchBy('title');
     }
+    if (next.by) {
+      setSearchBy(next.by);
+      setPersonSelection(null);
+    }
+    setPersonSuggestions([]);
+    setPersonSuggestionsOpen(false);
+    setItems([]);
+    setPage(0);
   }
 
-  async function reSearch() {
-    if (!selected) return;
-    const term = searchTerm.trim();
-    if (!term) return;
-    setPicked(null);
-    setCustomMode(false);
-    setCustomUrls({});
-    // A pasted stream link is used directly instead of searching.
-    const link = selected.kind === 'movie' ? linkAsResult(term, selected) : null;
-    if (link) {
-      setFilmResults([link]);
-      return;
-    }
-    setLoadingFilm(true);
-    try {
-      const r = await api.search(term, selected.kind === 'movie' ? 'movie' : 'show');
-      setFilmResults(r.results);
-      if (r.results.length === 0) toast.info('No German stream source matched that term');
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setLoadingFilm(false);
-    }
-  }
-
-  async function queueMovie(r: SearchResult) {
-    if (!selected) return;
-    setBusy(r.url);
-    if (await queueGermanMovie(selected, german, r)) setSelected(null);
-    setBusy(null);
-  }
-
-  async function loadEpisodes(r: SearchResult, s: string, showName?: string, preselectAll = false) {
-    setPicked(r);
-    setLoadingEps(true);
-    if (!preselectAll) setSelectedEps(new Set());
-    try {
-      const name = (showName || cleanSeriesTitle(r.title) || r.title).trim();
-      const res = await api.episodes(name, Number(s) || 1, r.site);
-      setEpisodes(res.episodes);
-      if (preselectAll) setSelectedEps(new Set(res.episodes.map((e) => e.episode)));
-    } catch (e: any) {
-      toast.error(e.message);
-      setEpisodes([]);
-    } finally {
-      setLoadingEps(false);
-    }
-  }
-
-  // When source results arrive for a show, auto-detect the season(s),
-  // resolve the series name, and preselect every episode of the first
-  // season so the user only has to confirm (or deselect a few).
-  useEffect(() => {
-    if (!selected || selected.kind !== 'show' || filmResults.length === 0) return;
-    const seasons = new Set<number>();
-    for (const r of filmResults) {
-      const s = parseSeason(r.title) ?? parseSeason(r.url);
-      if (s) seasons.add(s);
-    }
-    const list = Array.from(seasons).sort((a, b) => a - b);
-    setShowSeasons(list);
-    const series = filmResults[0];
-    const cleaned = cleanSeriesTitle(series.title) || searchTerm || series.title;
-    setSeriesTitle(cleaned);
-    const firstSeason = list[0] ?? 1;
-    setSeason(String(firstSeason));
-    setCustomMode(false);
-    setCustomUrls({});
-    loadEpisodes(series, String(firstSeason), cleaned, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filmResults, selected]);
-
-  function pickSeason(s: number) {
-    setSeason(String(s));
-    setCustomUrls({});
-    if (picked) loadEpisodes(picked, String(s), seriesTitle, !customMode);
-  }
-
-  function selectCustomSource() {
-    setCustomMode(true);
-    setSelectedEps(new Set(Object.entries(customUrls).filter(([, url]) => url.trim()).map(([episode]) => Number(episode))));
-    const source = picked ?? uniqueShowSources(filmResults)[0];
-    if (!episodes.length && source) {
-      const cleaned = cleanSeriesTitle(source.title) || searchTerm || source.title;
-      setSeriesTitle(cleaned);
-      loadEpisodes(source, season, cleaned, false);
-    }
-  }
-
-  function setCustomEpisodeUrl(episode: number, url: string) {
-    setCustomUrls((current) => ({ ...current, [episode]: url }));
-    setSelectedEps((current) => {
-      const next = new Set(current);
-      url.trim() ? next.add(episode) : next.delete(episode);
-      return next;
-    });
-  }
-
-  async function queueShow() {
-    if (!picked) return;
-    const selectedEpisodes = Array.from(selectedEps).sort((a, b) => a - b);
-    if (customMode) {
-      if (selectedEpisodes.length === 0) {
-        toast.error('Paste at least one episode mirror link.');
-        return;
-      }
-      const invalid = selectedEpisodes.find((episode) => !validStreamUrl(customUrls[episode] || ''));
-      if (invalid != null) {
-        toast.error(`Episode ${invalid} needs a valid http(s) mirror link.`);
-        return;
-      }
-    }
-    setBusy(customMode ? 'custom' : picked.url);
-    try {
-      const show = (seriesTitle || picked.title).trim();
-      await api.queueShow({
-        show,
-        season: Number(season) || 1,
-        episodes: customMode ? undefined : selectedEpisodes.length ? selectedEpisodes : undefined,
-        site: customMode ? undefined : picked.site,
-        custom_episodes: customMode
-          ? selectedEpisodes.map((episode) => ({
-              episode,
-              title: episodes.find((item) => item.episode === episode)?.title || undefined,
-              url: customUrls[episode].trim(),
-            }))
-          : undefined,
-      });
-      toast.success(`Queued ${show} S${season} (${customMode ? selectedEpisodes.length : selectedEps.size || 'all'})`);
-      setSelected(null);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
+  const suggesting = searchBy === 'person' && personSuggestionsOpen;
+  const typed = q.trim().length >= 2;
   return (
-    <div className='space-y-6'>
-
-      <div className='flex flex-wrap items-center gap-3'>
-        <Tabs
-          className='w-auto'
-          value={kind}
-          onValueChange={(v) => {
-            setKind(v as 'all' | 'movie' | 'show');
-            if (v !== 'movie') setSearchBy('title');
-            setItems([]);
-            setSelected(null);
-            setPage(0);
-          }}
+    <div className='flex min-h-full flex-col'>
+      <div className='relative z-20'>
+        <FindBar
+          value={q}
+          onChange={(value) => { setQ(value); setPersonSelection(null); setPage(0); }}
+          busy={loading}
+          label='Search films and shows'
+          placeholder={searchBy === 'person' ? 'Actor or director' : searchBy === 'studio' ? 'Studio' : kind === 'movie' ? 'Film, and its year' : kind === 'show' ? 'Show' : 'Film or show'}
+          onKeyDown={handlePersonKeyDown}
+          input={searchBy === 'person' ? {
+            role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': suggesting, 'aria-controls': 'person-suggestions',
+            'aria-activedescendant': activePersonIndex >= 0 ? `person-suggestion-${activePersonIndex}` : undefined,
+            onBlur: () => setPersonSuggestionsOpen(false),
+            onFocus: () => { if (personSuggestions.length > 0) setPersonSuggestionsOpen(true); },
+          } : undefined}
+          scope={(
+            <ToggleGroup aria-label='Films or shows' value={[kind]} onValueChange={(values) => values[0] && change({ kind: values[0] as typeof kind })}>
+              <ToggleGroupItem value='all'>All</ToggleGroupItem>
+              <ToggleGroupItem value='movie'>Films</ToggleGroupItem>
+              <ToggleGroupItem value='show'>Shows</ToggleGroupItem>
+            </ToggleGroup>
+          )}
         >
-          <TabsList>
-            <TabsTab value='all'>All</TabsTab>
-            <TabsTab value='movie'>Movie</TabsTab>
-            <TabsTab value='show'>Show</TabsTab>
-          </TabsList>
-        </Tabs>
-        {kind === 'movie' && (
-          <>
-            <Separator orientation='vertical' className='h-7' />
-            <Tabs
-              className='w-auto'
-              value={searchBy}
-              onValueChange={(value) => {
-                setSearchBy(value as DiscoverSearchBy);
-                setPersonSelection(null);
-                setPersonSuggestions([]);
-                setPersonSuggestionsOpen(false);
-                setItems([]);
-                setSelected(null);
-                setPage(0);
-              }}
-              aria-label='Search movies by'
-            >
-              <TabsList>
-                <TabsTab value='title'>Title</TabsTab>
-                <TabsTab value='person'>Person</TabsTab>
-                <TabsTab value='studio'>Studio</TabsTab>
-              </TabsList>
-            </Tabs>
-          </>
-        )}
-        <Popover
-          open={searchBy === 'person' && personSuggestionsOpen}
-          onOpenChange={(open) => {
-            setPersonSuggestionsOpen(open);
-            if (!open) setActivePersonIndex(-1);
-          }}
-        >
-          <div ref={searchAnchor} className='min-w-60 flex-1'>
-            <InputGroup>
-              <InputGroupAddon><SearchIcon className='h-4 w-4' /></InputGroupAddon>
-              <InputGroupInput
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setPersonSelection(null);
-                  setPage(0);
-                }}
-                onFocus={() => {
-                  if (searchBy === 'person' && personSuggestions.length > 0) setPersonSuggestionsOpen(true);
-                }}
-                onKeyDown={handlePersonKeyDown}
-                role={searchBy === 'person' ? 'combobox' : undefined}
-                aria-autocomplete={searchBy === 'person' ? 'list' : undefined}
-                aria-expanded={searchBy === 'person' ? personSuggestionsOpen : undefined}
-                aria-controls={searchBy === 'person' ? 'person-suggestions' : undefined}
-                aria-activedescendant={activePersonIndex >= 0 ? `person-suggestion-${activePersonIndex}` : undefined}
-                placeholder={
-                  kind === 'all'
-                    ? 'Start typing a movie or show…'
-                    : kind === 'show'
-                    ? 'Start typing a show…'
-                    : searchBy === 'person'
-                      ? 'Start typing a person’s name…'
-                      : searchBy === 'studio'
-                        ? 'Type a studio or production company…'
-                        : 'Start typing a movie…'
-                }
-                autoFocus
-              />
-            </InputGroup>
+          {kind === 'movie' && (
+            <ToggleGroup aria-label='Search films by' value={[searchBy]} onValueChange={(values) => values[0] && change({ by: values[0] as DiscoverSearchBy })}>
+              <ToggleGroupItem value='title'>Title</ToggleGroupItem>
+              <ToggleGroupItem value='person'>Person</ToggleGroupItem>
+              <ToggleGroupItem value='studio'>Studio</ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          {kind === 'movie' && searchBy === 'studio' && (
+            <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={(FAMOUS_STUDIOS as readonly string[]).includes(q) ? q : ''} onChange={(event) => { if (event.target.value) { setQ(event.target.value); setPage(0); } }} aria-label='A studio'>
+              <NativeSelectOption value=''>Studios</NativeSelectOption>
+              {FAMOUS_STUDIOS.map((studio) => <NativeSelectOption key={studio} value={studio}>{studio}</NativeSelectOption>)}
+            </NativeSelect>
+          )}
+          <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-[13px] text-foreground-soft'>
+            <Switch checked={hideLibrary} onCheckedChange={(checked) => setHideLibrary(checked)} aria-label='Leave out what the library has' />
+            Only new to the library
+          </label>
+          {typed && !loading && total != null && <span className='ml-auto font-mono text-[12.5px] text-muted-foreground'>{total.toLocaleString('en')} found</span>}
+        </FindBar>
+        {suggesting && (
+          <div id='person-suggestions' role='listbox' aria-label='People' className='absolute left-0 top-12 mt-px w-80 rounded-[4px] border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.55)]'>
+            {personSuggesting && personSuggestions.length === 0 && <span className='flex px-3 py-1.5'><Spinner className='size-4' /></span>}
+            {personSuggestions.map((suggestion, index) => (
+              <button
+                key={`${suggestion.tmdb_id ?? 'name'}-${suggestion.name}`}
+                id={`person-suggestion-${index}`}
+                type='button'
+                role='option'
+                aria-selected={index === activePersonIndex}
+                tabIndex={-1}
+                // Before the field's blur closes the list.
+                onMouseDown={(event) => { event.preventDefault(); selectPerson(suggestion); }}
+                onMouseEnter={() => setActivePersonIndex(index)}
+                className={cn('block w-full cursor-pointer truncate px-3 py-1.5 text-left', index === activePersonIndex && 'bg-lifted')}
+              >
+                {suggestion.name}
+              </button>
+            ))}
           </div>
-          <PopoverContent
-            className='w-(--anchor-width) max-w-none gap-0 p-1'
-            align='start'
-            sideOffset={4}
-            positioner={{ anchor: searchAnchor }}
-            initialFocus={false}
-            finalFocus={false}
-          >
-            {personSuggesting && personSuggestions.length === 0 ? (
-              <div className='flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground'>
-                <Loader2 className='size-4 animate-spin' aria-hidden='true' /> Finding people…
-              </div>
-            ) : (
-              <div id='person-suggestions' role='listbox' aria-label='Person suggestions' className='flex flex-col gap-1'>
-                {personSuggestions.map((suggestion, index) => (
-                  <Button
-                    key={`${suggestion.tmdb_id ?? 'name'}-${suggestion.name}`}
-                    id={`person-suggestion-${index}`}
-                    role='option'
-                    aria-selected={index === activePersonIndex}
-                    variant={index === activePersonIndex ? 'secondary' : 'ghost'}
-                    size='sm'
-                    className='w-full justify-start'
-                    onMouseEnter={() => setActivePersonIndex(index)}
-                    onClick={() => selectPerson(suggestion)}
-                  >
-                    <UserRound data-icon='inline-start' />
-                    {suggestion.name}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
-        {kind === 'movie' && searchBy === 'studio' && (
-          <Select
-            items={STUDIO_ITEMS}
-            value={FAMOUS_STUDIOS.includes(q as (typeof FAMOUS_STUDIOS)[number]) ? q : null}
-            onValueChange={(value) => {
-              if (value == null) return;
-              setQ(value);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger className='w-48' aria-label='Choose a famous studio'>
-              <SelectValue placeholder='Famous studios' />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {FAMOUS_STUDIOS.map((studio) => (
-                  <SelectItem key={studio} value={studio}>{studio}</SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
         )}
-        <label className='flex items-center gap-2 whitespace-nowrap text-sm text-foreground'>
-          <Switch checked={hideLibrary} onCheckedChange={(checked) => setHideLibrary(checked)} aria-label='Hide movies already in library' />
-          Hide library titles
-        </label>
       </div>
 
       {!configured ? (
-        <Empty>
-          <EmptyMedia><SearchIcon /></EmptyMedia>
-          <EmptyTitle>TMDB key not configured</EmptyTitle>
-          <EmptyDescription>Add your TMDB API key in Settings to search.</EmptyDescription>
-        </Empty>
-      ) : loading ? (
-        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-          {Array.from({ length: 12 }).map((_, i) => (
-            <Skeleton key={i} shape='item' className='aspect-[2/3] rounded-control' />
-          ))}
-        </div>
-      ) : q.trim().length < 2 ? (
-        <Empty>
-          <EmptyMedia><SearchIcon /></EmptyMedia>
-          <EmptyTitle>Type to search</EmptyTitle>
-          <EmptyDescription>Results appear as you type.</EmptyDescription>
-        </Empty>
+        <Quiet>No TMDB key. <Link to='/settings' className='text-foreground underline underline-offset-4'>Settings</Link></Quiet>
+      ) : !typed ? null : loading && items.length === 0 ? (
+        <FindGrid>{Array.from({ length: 20 }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
       ) : visibleItems.length === 0 ? (
-        <Empty>
-          <EmptyMedia><SearchIcon /></EmptyMedia>
-          <EmptyTitle>No results</EmptyTitle>
-          <EmptyDescription>{searchBy === 'person' ? 'Choose a suggested person or keep typing.' : searchBy === 'studio' ? 'Try the company’s full name.' : 'Try a different title.'}</EmptyDescription>
-        </Empty>
+        <Quiet>{hideLibrary && items.length > 0 ? `All ${items.length} are in the library.` : 'Nothing found.'}</Quiet>
       ) : (
-        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-          {visibleItems.map((it, index) => (
-            <PosterCard
-              key={`${it.kind}-${it.tmdb_id}-${it.name}`}
-              item={it}
-              onClick={() => openTitle(it)}
-              priority={index === 0}
-              eager={index < 6}
-              showKind={kind === 'all'}
-            />
+        <FindGrid>
+          {visibleItems.map((item, index) => (
+            <PosterCard key={`${item.kind}-${item.tmdb_id}-${item.name}`} item={item} onClick={() => setSelected(item)} priority={index === 0} eager={index < 12} showKind={kind === 'all'} />
           ))}
-        </div>
+        </FindGrid>
       )}
 
-      {!loading && q.trim().length >= 2 && (
-        <div className='flex items-center justify-center gap-3'>
-          <Button variant='secondary' disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>
-            Previous
-          </Button>
-          <span className='font-mono text-sm tabular-nums text-foreground'>
-            Page {page + 1}{totalPages ? ` of ${totalPages}` : ''}
-          </span>
-          <Select
-            items={PAGE_SIZE_ITEMS}
-            value={String(pageSize)}
-            onValueChange={(value) => {
-              if (!value) return;
-              const next = Number(value) as CatalogPageSize;
-              setPageSize(next);
-              saveCatalogPageSize(next);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger className='w-36 min-w-0' aria-label='Entries per page'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CATALOG_PAGE_SIZES.map((size) => (
-                <SelectItem key={size} value={String(size)}>{size} per page</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button variant='secondary' disabled={!hasNext} onClick={() => setPage((value) => value + 1)}>
-            Next
-          </Button>
-        </div>
+      {typed && !loading && visibleItems.length > 0 && (
+        <FindPager page={page} pages={totalPages} hasNext={hasNext} onPage={setPage}>
+          <PageSize value={pageSize} onChange={(size) => { setPageSize(size); saveCatalogPageSize(size); setPage(0); }} />
+        </FindPager>
       )}
-
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent size='lg' className='max-h-[90vh] max-w-3xl overflow-y-auto'>
-          <DialogHeader>
-            <DialogTitle className='flex flex-wrap items-center gap-2'>
-              {selected?.name}
-              {selected?.year && <span className='font-mono text-sm font-normal tabular-nums text-muted-foreground'>({selected.year})</span>}
-              {german && german !== selected?.name && <StatusTag variant='accent'>DE: {german}</StatusTag>}
-            </DialogTitle>
-            <DialogDescription>
-              {loadingFilm ? 'Searching German stream sources…' : 'Pick a matching result or use your own German source link below.'}
-            </DialogDescription>
-          </DialogHeader>
-
-          {/* Two ways to get a title: the German dub fused onto an English picture, or a torrent as it is. */}
-          <Tabs defaultValue='dub' key={selected ? `${selected.kind}-${selected.tmdb_id}` : 'none'} className='flex flex-col gap-4'>
-          <TabsList>
-            <TabsTab value='dub'>German dub</TabsTab>
-            <TabsTab value='torrent' disabled={!selected?.tmdb_id}>Torrent</TabsTab>
-          </TabsList>
-          <TabsPanel value='torrent'>
-            {selected?.tmdb_id && (selected.kind === 'movie'
-              ? <MovieTorrentPanel tmdbId={selected.tmdb_id} />
-              : <FollowPanel tmdbId={selected.tmdb_id} />)}
-          </TabsPanel>
-          <TabsPanel value='dub' className='flex flex-col gap-4'>
-
-          <div className='flex flex-col gap-1'>
-            <label className='text-xs text-muted-foreground'>Search German source title</label>
-            <div className='flex gap-2'>
-              <Input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && reSearch()}
-                placeholder='Search the German movie title…'
-                className='flex-1'
-              />
-              <Button variant='secondary' onClick={reSearch} disabled={loadingFilm || !searchTerm.trim()}>
-                {loadingFilm ? <Loader2 className='h-4 w-4 animate-spin' /> : <SearchIcon className='h-4 w-4' />}
-                Search
-              </Button>
-            </div>
-          </div>
-
-          {loadingFilm ? (
-            <div className='space-y-2'>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} shape='item' className='h-14' />
-              ))}
-            </div>
-          ) : filmResults.length === 0 && selected?.kind === 'movie' ? (
-            <Empty className='py-8 md:py-10'>
-              <EmptyMedia><SearchIcon /></EmptyMedia>
-              <EmptyTitle>No German source match</EmptyTitle>
-              <EmptyDescription>Try another title or use the direct German source field below.</EmptyDescription>
-            </Empty>
-          ) : selected?.kind === 'movie' ? (
-            <MovieSourceList results={filmResults} busyUrl={busy} onQueue={queueMovie} />
-          ) : (
-            // Show flow: choose a scraper source or provide one mirror URL per episode.
-            <div className='space-y-3 rounded-control p-1'>
-              <div className='space-y-1.5'>
-                <span className='eyebrow text-[11px]'>Source matches</span>
-                <div className='grid gap-2 py-0.5 sm:grid-cols-3'>
-                  {uniqueShowSources(filmResults).map((r) => {
-                    const active = !customMode && picked?.site === r.site && picked?.url === r.url;
-                    return (
-                      <Tooltip key={`${r.site}-${r.url}`}>
-                        <TooltipTrigger
-                          render={
-                            <button
-                              type='button'
-                              aria-pressed={active}
-                              onClick={() => {
-                                setCustomMode(false);
-                                const cleaned = cleanSeriesTitle(r.title) || searchTerm || r.title;
-                                setSeriesTitle(cleaned);
-                                loadEpisodes(r, season, cleaned, true);
-                              }}
-                              className={'min-w-0 cursor-pointer rounded-item px-3 py-2 text-left text-xs ring-1 transition-colors focus-ring ' + (active ? 'bg-primary/20 text-foreground ring-primary/50' : 'bg-control-surface text-muted-foreground ring-border/50 hover:text-foreground')}
-                            />
-                          }
-                        >
-                          <span className='block font-medium'>{siteLabel(r.site)}</span>
-                          <span className='block truncate opacity-75'>{r.title}</span>
-                        </TooltipTrigger>
-                        <TooltipContent>{r.title}</TooltipContent>
-                      </Tooltip>
-                    );
-                  })}
-                  <button
-                    type='button'
-                    aria-pressed={customMode}
-                    onClick={selectCustomSource}
-                    className={
-                      'cursor-pointer rounded-item px-3 py-2 text-left text-xs ring-1 transition-colors focus-ring ' +
-                      (customMode
-                        ? 'bg-transfer/20 text-foreground ring-transfer/50'
-                        : 'bg-control-surface text-muted-foreground ring-border/50 hover:text-foreground')
-                    }
-                  >
-                    <span className='flex items-center gap-1.5 font-medium'>
-                      <Link2 className='h-3.5 w-3.5' /> Custom
-                    </span>
-                    <span className='block opacity-75'>One mirror link per episode</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className='flex flex-wrap items-center gap-2'>
-                <span className='text-sm font-medium text-foreground'>{seriesTitle || selected?.name}</span>
-                <StatusTag variant={customMode ? 'transfer' : 'muted'}>{customMode ? 'Custom mirrors' : siteLabel(picked?.site || 'source')}</StatusTag>
-              </div>
-
-              <div className='flex flex-wrap items-center gap-2'>
-                <span className='text-xs text-muted-foreground'>Season</span>
-                {showSeasons.length > 0 ? (
-                  showSeasons.map((s) => (
-                    <button
-                      key={s}
-                      aria-pressed={String(s) === season}
-                      onClick={() => pickSeason(s)}
-                      className={
-                        'cursor-pointer rounded-item px-2.5 py-1 font-mono text-xs font-medium ring-1 transition-colors focus-ring ' +
-                        (String(s) === season
-                          ? 'bg-primary/20 text-foreground ring-primary/40'
-                          : 'bg-control-surface text-muted-foreground ring-border/40 hover:text-foreground')
-                      }
-                    >
-                      S{String(s).padStart(2, '0')}
-                    </button>
-                  ))
-                ) : (
-                  <Input
-                    type='number'
-                    min={1}
-                    value={season}
-                    onChange={(e) => setSeason(e.target.value)}
-                    onBlur={() => picked && loadEpisodes(picked, season, seriesTitle, !customMode)}
-                    size='sm'
-                    className='w-20'
-                  />
-                )}
-              </div>
-
-              {loadingEps ? (
-                <div className='text-sm text-muted-foreground'>Detecting episodes…</div>
-              ) : episodes.length === 0 ? (
-                <div className='rounded-control border border-field-edge bg-control-surface/50 p-3 text-sm text-muted-foreground'>
-                  {filmResults.length === 0
-                    ? 'No supported source supplied the episode list. Search a matching show source first, then switch to Custom to paste mirror links.'
-                    : 'No episodes found for this season.'}
-                </div>
-              ) : (
-                <>
-                  <div className='flex items-center gap-2'>
-                    {!customMode && (
-                      <Button size='sm' variant='secondary' onClick={() => setSelectedEps(new Set(episodes.map((e) => e.episode)))}>
-                        Select all
-                      </Button>
-                    )}
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() => {
-                        setSelectedEps(new Set());
-                        if (customMode) setCustomUrls({});
-                      }}
-                    >
-                      {customMode ? 'Clear links' : 'Clear'}
-                    </Button>
-                    <span className='text-xs tabular-nums text-muted-foreground'>
-                      {customMode ? 'Pasting a link selects its episode' : `${selectedEps.size} of ${episodes.length} selected`}
-                    </span>
-                  </div>
-                  <div className='max-h-[38vh] space-y-2 overflow-y-auto pr-1'>
-                    {episodes.map((ep) => {
-                      const on = selectedEps.has(ep.episode);
-                      return (
-                        <div
-                          key={ep.episode}
-                          className={
-                            'grid gap-2 rounded-item p-2.5 ring-1 transition-colors sm:grid-cols-[minmax(12rem,0.8fr)_minmax(16rem,1.2fr)] sm:items-center ' +
-                            (on
-                              ? customMode
-                                ? 'bg-transfer/10 ring-transfer/40'
-                                : 'bg-primary/15 ring-primary/40'
-                              : 'bg-control-surface/60 ring-border/40')
-                          }
-                        >
-                          <button
-                            type='button'
-                            onClick={() => {
-                              const next = new Set(selectedEps);
-                              on ? next.delete(ep.episode) : next.add(ep.episode);
-                              setSelectedEps(next);
-                            }}
-                            aria-pressed={on}
-                            className='flex min-w-0 cursor-pointer items-center gap-3 rounded-item text-left focus-ring'
-                          >
-                            <span
-                              className={
-                                'shrink-0 rounded-item px-2.5 py-1 font-mono text-xs font-medium ring-1 ' +
-                                (on
-                                  ? customMode
-                                    ? 'bg-transfer/20 text-transfer ring-transfer/40'
-                                    : 'bg-primary/20 text-foreground ring-primary/40'
-                                  : 'bg-control-surface text-muted-foreground ring-border/50')
-                              }
-                            >
-                              E{String(ep.episode).padStart(2, '0')}
-                            </span>
-                            <span className='min-w-0 truncate text-sm text-foreground'>{ep.title || `Episode ${ep.episode}`}</span>
-                          </button>
-                          {customMode && (
-                            <Input
-                              type='url'
-                              value={customUrls[ep.episode] || ''}
-                              onChange={(event) => setCustomEpisodeUrl(ep.episode, event.target.value)}
-                              placeholder='https://voe.sx/...'
-                              aria-label={`Mirror URL for episode ${ep.episode}`}
-                              size='sm'
-                              className='font-mono text-xs'
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              <div className='flex justify-end'>
-                <Button onClick={queueShow} disabled={!!busy || episodes.length === 0 || (customMode && selectedEps.size === 0)}>
-                  {busy ? <Loader2 className='h-4 w-4 animate-spin' /> : <Plus className='h-4 w-4' />}
-                  Queue {selectedEps.size ? `${selectedEps.size} episode${selectedEps.size === 1 ? '' : 's'}` : customMode ? 'episode links' : 'all'}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {selected?.kind === 'movie' && (
-            <OwnMovieSource film={selected} value={directMovieUrl} onChange={setDirectMovieUrl} busyUrl={busy} onQueue={queueMovie} />
-          )}
-          </TabsPanel>
-          </Tabs>
-        </DialogContent>
-      </Dialog>
+      <TitleDialog item={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

@@ -63,7 +63,7 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
               setResults(found.map((anime: AniListAnime) => ({
                 anilist_id: anime.anilist_id,
                 name: anime.name || anime.romaji || anime.english || 'AniList ' + anime.anilist_id,
-                facts: [formatLabel(anime.format), anime.episodes ? anime.episodes + ' eps' : null, anime.year, 'id ' + anime.anilist_id].filter(Boolean).join(' · '),
+                facts: [formatLabel(anime.format), anime.episodes ? anime.episodes + ' eps' : null, anime.year, 'id ' + anime.anilist_id].filter(Boolean).join(', '),
               })));
             })
             .catch(() => { if (mine === latest.current) setResults([]); })
@@ -73,16 +73,16 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
     >
       <ComboboxInput size='sm' placeholder={placeholder} aria-label={label} className={className} title={value?.name} />
       <ComboboxContent aria-busy={loading || undefined} className='min-w-80'>
-        <ComboboxStatus loading={loading} className={!loading && (typing ? results.length : true) ? 'text-[0.7rem]' : undefined}>
-          {loading ? 'Searching AniList…' : !typing ? (suggestions.length ? 'Its seasons — or type a title, an AniList id or link' : 'Type a title, an AniList id or an anilist.co link.') : null}
+        <ComboboxStatus loading={loading} className={!loading && (typing ? results.length : true) ? 'text-[12px]' : undefined}>
+          {loading ? 'Searching AniList…' : !typing ? (suggestions.length ? 'Or a title, AniList id or link' : 'A title, AniList id or link') : null}
         </ComboboxStatus>
-        <ComboboxEmpty>{!loading && typing ? 'Nothing on AniList by that name. Try the romaji title or paste the id.' : null}</ComboboxEmpty>
+        <ComboboxEmpty>{!loading && typing ? 'Nothing on AniList by that name' : null}</ComboboxEmpty>
         <ComboboxList>
           {(one: Choice) => (
             <ComboboxItem key={one.anilist_id} value={one}>
               <span className='flex min-w-0 flex-col'>
                 <span className='truncate'>{one.name}</span>
-                {one.facts && <span className='font-mono text-[0.68rem] text-muted-foreground'>{one.facts}</span>}
+                {one.facts && <span className='font-mono text-[12px] text-muted-foreground'>{one.facts}</span>}
               </span>
             </ComboboxItem>
           )}

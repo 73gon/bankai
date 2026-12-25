@@ -12,7 +12,6 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { Check } from 'lucide-react';
 import type { MangaDetail, MangaGraphNode } from '@/lib/api';
 import { formatLabel } from '@/lib/anilist';
 import { AnimePoster } from '@/components/AnimePoster';
@@ -54,8 +53,8 @@ type CardData = { node: MangaGraphNode; root: boolean; selected: boolean };
 type BandData = { label: string; count: string; width: number; height: number; tone: string; faint: boolean };
 
 function stripe(node: MangaGraphNode): string {
-  if (node.type === 'ANIME') return 'bg-cyan-400';
-  return node.format === 'NOVEL' ? 'bg-violet-400' : 'bg-orange-400';
+  if (node.type === 'ANIME') return 'bg-info';
+  return node.format === 'NOVEL' ? 'bg-transfer' : 'bg-warning';
 }
 
 /** Whether the library has it: the manga library for manga, the anime library for anime. */
@@ -69,13 +68,13 @@ function GraphCard({ data }: NodeProps<Node<CardData, 'card'>>) {
   return (
     <div
       className={cn(
-        'relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl p-2.5 pt-3.5 shadow-lg transition-colors',
-        have ? 'border-2 border-success/80 bg-card' : 'border border-dashed border-muted-foreground/45 bg-card/45',
-        node.blacklisted && 'border-destructive/70',
-        root && 'ring-2 ring-amber-300 ring-offset-2 ring-offset-background',
+        'relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-[2px] p-2.5 pt-3.5 transition-colors hover:bg-lifted',
+        have ? 'bg-raised' : 'bg-card outline-1 -outline-offset-1 outline-dashed outline-field-edge',
+        node.blacklisted && 'outline-1 outline-destructive',
+        root && 'ring-2 ring-foreground ring-offset-2 ring-offset-background',
         // Its collection framed, as the anime library's graph shades each.
-        node.in_collection && !root && 'shadow-[0_0_0_3px_var(--color-cyan-400)]',
-        selected && 'ring-2 ring-info ring-offset-2 ring-offset-background',
+        node.in_collection && !root && 'ring-1 ring-foreground/45',
+        selected && 'ring-3 ring-brand ring-offset-2 ring-offset-background',
       )}
       style={{ width: CARD_W, height: CARD_H }}
       title={node.title}
@@ -89,26 +88,17 @@ function GraphCard({ data }: NodeProps<Node<CardData, 'card'>>) {
       <Handle id='top-out' type='source' position={Position.Top} isConnectable={false} className='opacity-0' />
       <Handle id='bottom-out' type='source' position={Position.Bottom} isConnectable={false} className='opacity-0' />
       <div className='relative'>
-        <AnimePoster url={node.cover} title={node.title} className={cn('w-full rounded-lg', !have && 'opacity-45 grayscale')} />
-        <span
-          className={cn(
-            'absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.62rem] font-semibold shadow',
-            node.blacklisted ? 'bg-destructive text-white'
-              : have ? 'bg-success text-black'
-              : 'border border-white/15 bg-background/85 text-muted-foreground backdrop-blur-sm',
-          )}
-        >
-          {node.blacklisted ? 'Blacklisted' : have ? <><Check className='size-3' /> {node.type === 'ANIME' ? 'Anime library' : 'In your library'}</> : 'Not in your library'}
-        </span>
+        <AnimePoster url={node.cover} title={node.title} className={cn('w-full rounded-[2px]', !have && 'opacity-45 grayscale')} />
+        {node.blacklisted && <span className='absolute left-1.5 top-1.5 bg-destructive px-1.5 py-0.5 font-mono text-[12px] font-[600] text-background'>Blacklisted</span>}
       </div>
       <div className='flex min-h-0 flex-1 flex-col gap-1'>
-        <span className={cn('line-clamp-2 text-[0.86rem] font-medium leading-tight', root ? 'text-amber-100' : have ? 'text-foreground' : 'text-muted-foreground')}>{node.title}</span>
-        <span className='truncate font-mono text-[0.64rem] text-muted-foreground'>
-          {[node.type === 'ANIME' ? 'Anime · ' + (formatLabel(node.format) ?? '') : formatLabel(node.format), node.year].filter(Boolean).join(' · ')}
+        <span className={cn('line-clamp-2 text-[14px] font-[640] leading-tight', have ? 'text-foreground' : 'text-muted-foreground')}>{node.title}</span>
+        <span className='truncate font-mono text-[12px] text-muted-foreground'>
+          {[node.type === 'ANIME' ? 'Anime ' + (formatLabel(node.format) ?? '') : formatLabel(node.format), node.year].filter(Boolean).join(', ')}
         </span>
-        {node.owned && <span className='truncate font-mono text-[0.64rem] text-success'>{node.owned}</span>}
-        {!have && node.followed && !node.blacklisted && <span className='mt-auto text-[0.62rem] font-medium text-info'>Followed: bankai looks for it</span>}
-        {node.type === 'MANGA' && !node.in_collection && node.collection_name && <span className='mt-auto truncate text-[0.62rem] text-cyan-300'>In {node.collection_name}</span>}
+        {node.owned && <span className='truncate font-mono text-[12px] text-success'>{node.owned}</span>}
+        {!have && node.followed && !node.blacklisted && <span className='mt-auto text-[12px] text-info'>Followed</span>}
+        {node.type === 'MANGA' && !node.in_collection && node.collection_name && <span className='mt-auto truncate text-[12px] text-foreground-soft'>In {node.collection_name}</span>}
       </div>
     </div>
   );
@@ -119,14 +109,14 @@ function GraphCard({ data }: NodeProps<Node<CardData, 'card'>>) {
 function GraphBand({ data }: NodeProps<Node<BandData, 'band'>>) {
   return (
     <div
-      className={cn('relative rounded-2xl border bg-card/30', data.faint ? 'border-dashed border-muted-foreground/35' : 'border-border')}
+      className={cn('relative rounded-[4px] border bg-card/40', data.faint ? 'border-dashed border-muted-foreground/35' : 'border-border')}
       style={{ width: data.width, height: data.height }}
     >
       <Handle id='top-in' type='target' position={Position.Top} isConnectable={false} className='opacity-0' />
       <Handle id='bottom-in' type='target' position={Position.Bottom} isConnectable={false} className='opacity-0' />
       <div className='flex items-baseline gap-2 px-4 pt-2.5'>
-        <span className='text-[0.8rem] font-medium' style={{ color: data.tone }}>{data.label}</span>
-        <span className='font-mono text-[0.66rem] text-muted-foreground'>{data.count}</span>
+        <span className='text-[14px] font-[640]' style={{ color: data.tone }}>{data.label}</span>
+        <span className='font-mono text-[12px] text-muted-foreground'>{data.count}</span>
       </div>
     </div>
   );
@@ -134,18 +124,18 @@ function GraphBand({ data }: NodeProps<Node<BandData, 'band'>>) {
 
 function Legend() {
   return (
-    <div className='flex flex-col gap-1.5 rounded-lg border border-border bg-card/90 p-2.5 text-[0.68rem] text-muted-foreground backdrop-blur-sm'>
-      <span className='flex items-center gap-2'><span className='size-3 rounded-sm border-2 border-success/80' /> In your library</span>
-      <span className='flex items-center gap-2'><span className='size-3 rounded-sm border border-dashed border-muted-foreground/60' /> Not in your library</span>
-      <span className='flex items-center gap-2'><span className='size-3 rounded-sm shadow-[0_0_0_2px_var(--color-cyan-400)]' /> In this collection</span>
-      <span className='flex items-center gap-2'><span className='h-1.5 w-3 rounded-sm bg-cyan-400' /> Anime <span className='h-1.5 w-3 rounded-sm bg-orange-400' /> Manga <span className='h-1.5 w-3 rounded-sm bg-violet-400' /> Light novel</span>
+    <div className='flex items-center gap-4 bg-card px-3 py-1.5 text-[12px] text-muted-foreground'>
+      <span className='flex items-center gap-1.5'><span className='h-1.5 w-3' style={{ background: TONE.anime }} /> Anime</span>
+      <span className='flex items-center gap-1.5'><span className='h-1.5 w-3' style={{ background: TONE.manga }} /> Manga</span>
+      <span className='flex items-center gap-1.5'><span className='h-1.5 w-3' style={{ background: TONE.novel }} /> Light novel</span>
+      <span className='flex items-center gap-1.5'><span className='size-3 outline-1 -outline-offset-1 outline-dashed outline-muted-foreground' /> Not in the library</span>
     </div>
   );
 }
 
 const nodeTypes = { card: GraphCard, band: GraphBand };
 
-const TONE = { anime: 'var(--color-cyan-400)', manga: 'var(--color-orange-400)', novel: 'var(--color-violet-400)' };
+const TONE = { anime: 'var(--info)', manga: 'var(--warning)', novel: 'var(--transfer)' };
 const toneOf = (node: MangaGraphNode) => (node.type === 'ANIME' ? TONE.anime : node.format === 'NOVEL' ? TONE.novel : TONE.manga);
 
 function countLabel(items: MangaGraphNode[]): string {
@@ -154,7 +144,7 @@ function countLabel(items: MangaGraphNode[]): string {
     ['manga', items.filter((node) => node.type === 'MANGA' && node.format !== 'NOVEL').length],
     ['light novel', items.filter((node) => node.format === 'NOVEL').length],
   ] as const;
-  return kinds.filter(([, count]) => count > 0).map(([noun, count]) => `${count} ${noun}${count === 1 || noun === 'anime' || noun === 'manga' ? '' : 's'}`).join(' · ');
+  return kinds.filter(([, count]) => count > 0).map(([noun, count]) => `${count} ${noun}${count === 1 || noun === 'anime' || noun === 'manga' ? '' : 's'}`).join(', ');
 }
 
 /**
@@ -195,7 +185,7 @@ export function MangaGraph({ graph, onOpen, onPick, selected = [] }: {
       const [left, right] = a < b ? [line[a], line[b]] : [line[b], line[a]];
       if (lines.some((edge) => edge.id === id(left) + '>' + id(right))) continue;
       lines.push({ id: id(left) + '>' + id(right), source: id(left), target: id(right), sourceHandle: 'right-out', targetHandle: 'left-in',
-        style: { stroke: 'var(--color-cyan-400)', strokeWidth: 2 }, markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--color-cyan-400)' } });
+        style: { stroke: 'var(--info)', strokeWidth: 2 }, markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--info)' } });
     }
 
     // Everything else in bands: per entry of the row and relation, anime above, manga and novels below.
@@ -288,7 +278,7 @@ export function MangaGraph({ graph, onOpen, onPick, selected = [] }: {
         maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1} bgColor='var(--background)' color='var(--lifted)' />
         <Panel position='top-left'><Legend /></Panel>
       </ReactFlow>
     </ReactFlowProvider>

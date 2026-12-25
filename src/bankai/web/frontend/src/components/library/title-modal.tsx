@@ -23,9 +23,9 @@ export function opensInModal(href: string): boolean {
 
 /**
  * A library title's own page in a modal -- an anime, a film or show, a manga series -- opened where it was
- * clicked (the Dashboard's Recently added) instead of leaving for the library. It is the library page itself,
+ * clicked (the Now page's posters) instead of leaving for the library. It is the library page itself,
  * reading the open title from the modal (``LibraryAddressContext``), so everything on it works as there;
- * "Open in library" goes to it at its own address.
+ * "In the library" goes to it at its own address.
  */
 export function TitleModal({ href, title, onClose }: { href: string | null; title?: string; onClose: () => void }) {
   const url = useMemo(() => (href ? new URL(href, window.location.origin) : null), [href]);
@@ -42,16 +42,15 @@ export function TitleModal({ href, title, onClose }: { href: string | null; titl
   const override = useMemo(() => ({ search, setSearch, close: onClose }), [search, onClose]);
   return (
     <Dialog open={Boolean(href && Library)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size='xl' className='h-[90dvh] w-[92vw] max-w-none'>
-        <DialogHeader className='flex-row items-center justify-between gap-3'>
-          <DialogTitle className='truncate'>{title ?? 'Library'}</DialogTitle>
-          {url && (
-            <Button size='sm' variant='ghost' render={<Link to={url.pathname + '?' + search.toString()} onClick={onClose} />} nativeButton={false}>
-              <ExternalLink data-icon='inline-start' /> Open in library
-            </Button>
-          )}
-        </DialogHeader>
-        <DialogBody className='flex min-h-0 flex-col'>
+      {/* The title's own head is the dialog's: its picture runs to the edges, the way to the library over it. */}
+      <DialogContent size='xl' className='h-[90dvh] w-[92vw] max-w-none gap-0 overflow-hidden p-0 sm:p-0'>
+        <DialogHeader className='sr-only'><DialogTitle>{title ?? 'Library'}</DialogTitle></DialogHeader>
+        {url && (
+          <Button size='sm' variant='secondary' className='absolute left-3 top-3 z-20' render={<Link to={url.pathname + '?' + search.toString()} onClick={onClose} />} nativeButton={false}>
+            <ExternalLink data-icon='inline-start' /> In the library
+          </Button>
+        )}
+        <DialogBody className='page-ground m-0 flex min-h-0 flex-1 flex-col px-(--page-gutter) py-3.5 sm:mx-0 sm:px-(--page-gutter)'>
           {Library && (
             <LibraryAddressContext.Provider value={override}>
               <Suspense fallback={<div className='flex min-h-40 items-center justify-center'><Spinner /></div>}>

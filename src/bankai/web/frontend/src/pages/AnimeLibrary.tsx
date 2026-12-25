@@ -1,5 +1,5 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowRight, CircleArrowUp, Copy, ExternalLink, Search, Download, FileVideo, Images, Trash2, Ban, Link2, Network, Pencil, RotateCcw, TextCursorInput, Split, Unlink, X, Magnet, ShieldCheck, ImageOff } from 'lucide-react';
+import { ArrowRight, Ban, ChevronDown, CircleArrowUp, Download, ExternalLink, FileVideo, Images, Link2, Magnet, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from 'lucide-react';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeLibraryEntry, type AnimeLibraryShow, type AnimeLibraryEpisode, type AnimeEntry, type AnimeBulkKind, type AnimeBulkShow, type HevcUpgradePlan, type MissingRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -20,13 +20,17 @@ import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
+import { Empty, EmptyDescription, EmptyTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Skeleton } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
+import { Menu, MenuContent, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '@zonsh/ui';
+import { TitleHead } from '@/components/title-head';
+import { SelectionBar } from '@/components/selection-bar';
+import { Attention } from '@/components/anime/attention';
+import { SeasonTabs } from '@/components/anime/season-tabs';
+import { useTitleArt } from '@/lib/title-art';
 import { Toggle } from '@zonsh/ui';
 
 
@@ -114,7 +118,7 @@ function Progress({ show, className, fill = false }: { show: AnimeLibraryShow; c
   const bar = fill ? cn('w-auto min-w-12 flex-1 shrink', className) : className;
   const row = cn('flex items-center gap-2', fill && 'min-w-0 flex-1');
   const count = (
-    <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>
+    <span className='font-mono text-[12px] text-muted-foreground'>
       {show.downloaded_count}/{show.total_count}
     </span>
   );
@@ -138,27 +142,27 @@ function Progress({ show, className, fill = false }: { show: AnimeLibraryShow; c
   return (
     <div className={row}>
       <EpisodeBar strip={show.strip} tiers={ENCODE_TIERS} className={bar} label={label} />
-      <span className='shrink-0 font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{show.downloaded_count}/{total}</span>
+      <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{total}</span>
     </div>
   );
 }
 
-/** A show's state: its completion and what is on offer or wrong with it. */
-function StateTags({ show }: { show: AnimeLibraryShow }) {
+/** A show's state: its completion and what is on offer or wrong with it. ``open``: on its own page, where buttons say what is on offer. */
+function StateTags({ show, open = false }: { show: AnimeLibraryShow; open?: boolean }) {
   const tone = COMPLETION[show.completion_state] ?? COMPLETION.unknown;
   return (
-    <span className='flex flex-wrap items-center gap-1.5 font-body'>
-      <span className={cn('size-1.5 rounded-full', tone.className)} />
-      <span className='text-xs text-muted-foreground'>{tone.label}</span>
-      <UpgradeTag show={show} />
-      {(show.missing_available_count ?? 0) > 0 && <StatusTag variant='info' title='Missing episodes with a German-subtitled release found. Open the show and choose Download remaining episodes.'>{show.missing_available_count} available</StatusTag>}
+    <span className='flex flex-wrap items-center gap-1.5'>
+      <span className={cn('size-1.5', tone.className)} />
+      <span className='font-mono text-[12.5px] text-foreground-soft'>{tone.label}</span>
+      {!open && <UpgradeTag show={show} />}
+      {!open && (show.missing_available_count ?? 0) > 0 && <StatusTag variant='info' title='Missing episodes with a German-subtitled release found'>{show.missing_available_count} to download</StatusTag>}
       {(show.no_german_count ?? 0) > 0 && <StatusTag variant='warning' title='Episodes on disk with neither German subtitles nor a German dub'>{show.no_german_count} without German</StatusTag>}
       {(show.verify_wrong ?? 0) > 0 && <StatusTag variant='destructive' title='The episode check found files whose picture is another episode than the one they are filed as. Open the show to see which.'>{show.verify_wrong} wrong episode{show.verify_wrong === 1 ? '' : 's'}</StatusTag>}
       {(show.verify_length ?? 0) > 0 && <StatusTag variant='warning' title='The episode check found files whose length does not fit their episode: half of one, two in one, a recap. Open the show to see which.'>{show.verify_length} length off</StatusTag>}
-      {(show.twice_count ?? 0) > 0 && <StatusTag variant='warning' title='Files whose video is also filed as another episode. Open the show to see which one is wrong.'>Same video twice</StatusTag>}
+      {(show.twice_count ?? 0) > 0 && <StatusTag variant='warning' title='Files whose video is also filed as another episode. One of them is the wrong file.'>Same video twice</StatusTag>}
       {show.staged_count > 0 && <StatusTag variant='warning'>{show.staged_count} staged</StatusTag>}
       {show.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
-      {isUnmatched(show) && <StatusTag variant='warning' title='No AniList entry is known for these files: match it from its details'>Unmatched</StatusTag>}
+      {isUnmatched(show) && <StatusTag variant='warning' title='No AniList entry is known for these files'>Unmatched</StatusTag>}
     </span>
   );
 }
@@ -213,12 +217,12 @@ function verifyWhy(verify: NonNullable<AnimeLibraryEpisode['verify']>): string {
   else if (picture?.state === 'unsure') parts.push(`No TMDB still of ${picture.expected} "${picture.expected_name}" clearly among its frames`);
   else if (picture?.state === 'none') parts.push('No picture check: ' + (picture.why ?? 'no stills'));
   const length = verify.length;
-  if (length) parts.push(`${Math.round(length.seconds / 60)} min, ${length.source} says ${length.expected_minutes}` + (length.ok ? '' : ' — length off'));
+  if (length) parts.push(`${Math.round(length.seconds / 60)} min, ${length.source} says ${length.expected_minutes}` + (length.ok ? '' : ', length off'));
   for (const issue of verify.issues ?? []) parts.push(issue);
   if (verify.error) parts.push('Could not be checked: ' + verify.error);
   if (verify.verdict === 'confirmed') parts.unshift('You confirmed this is the episode' + (verify.confirmed_at ? ' on ' + new Date(verify.confirmed_at * 1000).toLocaleDateString() : ''));
   if (verify.checked_at) parts.push('checked ' + new Date(verify.checked_at * 1000).toLocaleDateString());
-  return parts.join(' · ');
+  return parts.join('. ');
 }
 
 /** Under a wrong file's name: what its picture shows, and the way to put it right -- make it that
@@ -243,28 +247,28 @@ function VerifyNote({ show, episode, busy, onRefile, onDelete, onConfirm }: {
   const twin = is ? show.episodes.find((row) => row.anilist_id === is[0] && row.anilist_episode === is[1] && !row.missing && row.path !== episode.path) : undefined;
   const same = is && is[0] === episode.anilist_id && is[1] === episode.anilist_episode;
   return (
-    <p className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem]', verify.verdict === 'wrong' ? 'text-destructive' : 'text-warning')}>
+    <p className={cn('flex flex-wrap items-center gap-x-1 pb-1 text-[12.5px]', verify.verdict === 'wrong' ? 'text-destructive' : 'text-warning')}>
       <span className='min-w-0'>
         {verify.verdict === 'wrong' && picture?.state === 'wrong'
           ? `Shows ${is ? title + ' ep ' + is[1] : 'TMDB ' + picture.match} "${picture.match_name}"`
-          : verify.issues?.length ? verify.issues.join(' · ')
+          : verify.issues?.length ? verify.issues.join(', ')
           : picture?.state === 'unsure' ? 'Its picture matches no TMDB still clearly'
           : verify.length && !verify.length.ok ? `${Math.round(verify.length.seconds / 60)} min, ${verify.length.source} says ${verify.length.expected_minutes}`
           : verifyWhy(verify)}
-        {twin && <> — a second copy of {twin.name}</>}
+        {twin && <>, a second copy of {twin.name}</>}
       </span>
       {is && !same && (twin ? (
-        <Button size='sm' variant='ghost' className='h-5 px-1.5 text-[0.7rem]' disabled={busy} onClick={onDelete} title={'The library has ' + twin.name + ' already: delete this copy'}>
+        <Button size='sm' variant='ghost' className='text-foreground-soft' disabled={busy} onClick={onDelete} title={'The library has ' + twin.name + ' already: delete this copy'}>
           <Trash2 data-icon='inline-start' /> Delete this copy
         </Button>
       ) : (
-        <Button size='sm' variant='ghost' className='h-5 px-1.5 text-[0.7rem]' disabled={busy} onClick={() => onRefile(show, episode, is[0], is[1], title)} title='File it as the episode its picture shows; it moves into place'>
+        <Button size='sm' variant='ghost' className='text-foreground-soft' disabled={busy} onClick={() => onRefile(show, episode, is[0], is[1], title)} title='File it as the episode its picture shows; it moves into place'>
           <Link2 data-icon='inline-start' /> Make it {title} ep {is[1]}
         </Button>
       ))}
       {(verify.verdict === 'wrong' || verify.length?.ok === false) && (
-        <Button size='sm' variant='ghost' className='h-5 px-1.5 text-[0.7rem]' disabled={busy} onClick={() => onConfirm(episode, true)} title='You checked: it is the episode it is filed as. Kept while the file stays as it is.'>
-          <ShieldCheck data-icon='inline-start' /> It's the right episode
+        <Button size='sm' variant='ghost' className='text-foreground-soft' disabled={busy} onClick={() => onConfirm(episode, true)} title='You checked: it is the episode it is filed as. Kept while the file stays as it is.'>
+          <ShieldCheck data-icon='inline-start' /> It is right
         </Button>
       )}
     </p>
@@ -307,6 +311,9 @@ function episodeRuns(episodes: MissingRelease['episodes']): Array<[string, strin
 function isUnmatched(show: AnimeLibraryShow) {
   return show.unmatched ?? !show.anilist_id;
 }
+
+/** A name without its punctuation: "SPY×FAMILY" and "SPY x FAMILY" are one name. */
+const plainName = (name: string) => name.toLowerCase().replace(/×/g, 'x').replace(/[^\p{L}\p{N}]+/gu, '');
 
 type EntryRef = { anilist_id: number; title: string };
 
@@ -365,27 +372,20 @@ function tabEntry(show: AnimeLibraryShow, tab: string): EntryRef | null {
 /** The drawer's shape while a show loads: poster and title, the action row, the season tabs, episode rows. */
 function DrawerSkeleton() {
   return (
-    <div className='flex flex-col gap-6' aria-busy='true' aria-label='Loading the show'>
-      <div className='flex items-start gap-4'>
-        <Skeleton shape='item' className='aspect-[2/3] w-16' />
-        <div className='flex min-w-0 flex-1 flex-col gap-2 pt-1'>
-          <Skeleton className='w-72 max-w-full text-[22px]' />
-          <Skeleton className='w-40 text-xs' />
-          <Skeleton className='w-56 text-xs' />
-          <div className='mt-1 flex flex-wrap gap-2'>
-            {[20, 24, 36, 22, 28].map((width) => <Skeleton key={width} shape='button' className='min-h-8' style={{ width: width * 4 }} />)}
-          </div>
-        </div>
+    <div className='flex flex-col gap-4' aria-busy='true' aria-label='Loading the show'>
+      <div className='flex min-h-72 flex-col justify-end gap-3 pb-4'>
+        <Skeleton className='w-80 max-w-full text-[40px]' />
+        <Skeleton className='w-64 max-w-full' />
+        <Skeleton className='w-[34rem] max-w-full' />
       </div>
-      <div className='flex flex-col gap-3'>
-        <Skeleton shape='field' className='w-80 max-w-full' />
-        {Array.from({ length: 10 }, (_, index) => <Skeleton key={index} shape='item' className='h-8 w-full' />)}
-      </div>
+      <Skeleton shape='item' className='h-12 w-full' />
+      {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} shape='item' className='h-6 w-full' />)}
     </div>
   );
 }
 
 export default function AnimeLibrary() {
+  const art = useTitleArt();
   // Started from the last answer this browser saw, refreshed straight after.
   const [shows, setShows] = useState<AnimeLibraryShow[]>(() => recall<{ shows: AnimeLibraryShow[] }>(pagePaths.animeLibrary)?.shows ?? []);
   const [query, setQuery] = useState(() => storedFilters().query);
@@ -663,8 +663,8 @@ export default function AnimeLibrary() {
           ? 'Nothing queued: the files changed since you looked; look again'
           : 'Nothing queued: no approved release carries German subtitles any more')
         : 'Queued ' + result.queued + ' HEVC replacement' + (result.queued === 1 ? '' : 's')
-          + (result.changed ? ' · ' + result.changed + ' left out, their files changed' : '')
-          + (result.german_dub_kept ? ' · ' + result.german_dub_kept + ' German dub kept' : ''),
+          + (result.changed ? ', ' + result.changed + ' left out, their files changed' : '')
+          + (result.german_dub_kept ? ', ' + result.german_dub_kept + ' German dub kept' : ''),
     }).then(() => load(), () => undefined);
   }
 
@@ -813,7 +813,7 @@ export default function AnimeLibrary() {
       success: (result) => {
         const count = result.assigned ?? target.rows.length;
         return count + ' file' + (count === 1 ? '' : 's') + ' matched to ' + entry.title
-          + (result.moved ? ' · ' + result.moved + ' moved into place' : '');
+          + (result.moved ? ', ' + result.moved + ' moved into place' : '');
       },
     }).then(() => reopen(
       // The card stays open while files are left on it; else the card the files went to.
@@ -841,7 +841,7 @@ export default function AnimeLibrary() {
     setAssigning(true);
     try {
       const result = await api.assignFiles(show.key, [episode.path], anilistId, [number]);
-      toast.success(episode.name + ' is now ' + title + ' episode ' + number + (result.moved ? ' · moved into place' : ''));
+      toast.success(episode.name + ' is now ' + title + ' episode ' + number + (result.moved ? ', moved into place' : ''));
       await reopen((card) => card.key === show.key, (card) => card.anilist_id === anilistId || Boolean(card.anilist_ids?.includes(anilistId)));
     } catch (error: any) {
       toast.error(error.message);
@@ -944,7 +944,7 @@ export default function AnimeLibrary() {
       loading: 'Queuing ' + hashes.length + ' download' + (hashes.length === 1 ? '' : 's') + ' for ' + show.title + '…',
       success: (result) => 'Queued ' + result.queued + ' download' + (result.queued === 1 ? '' : 's')
         + ' for ' + result.episodes + ' episode' + (result.episodes === 1 ? '' : 's')
-        + (result.duplicates ? ' · ' + result.duplicates + ' already queued' : ''),
+        + (result.duplicates ? ', ' + result.duplicates + ' already queued' : ''),
     }).then(() => { void openShow(show.key); void load(); }, () => undefined);
   }
 
@@ -999,20 +999,31 @@ export default function AnimeLibrary() {
     void inBackground(api.runAnimeBulk(kind, keys, kind === 'upgrade' ? approvedOf(allPlans, bulkPlanPicked) : undefined), {
       loading: (kind === 'upgrade' ? 'Upgrading ' : 'Downloading the available episodes of ') + shows + '…',
       success: (result) => {
-        const failed = result.failed.length ? ' · failed for ' + result.failed.join(', ') : '';
+        const failed = result.failed.length ? ', failed for ' + result.failed.join(', ') : '';
         return kind === 'upgrade'
           ? 'Queued ' + result.queued + ' HEVC replacement' + (result.queued === 1 ? '' : 's')
             + ' in ' + (result.downloads ?? 0) + ' download' + (result.downloads === 1 ? '' : 's')
-            + (result.no_replacement ? ' · ' + result.no_replacement + ' without a replacement now' : '')
-            + (result.changed ? ' · ' + result.changed + ' left out, their files changed' : '') + failed
+            + (result.no_replacement ? ', ' + result.no_replacement + ' without a replacement now' : '')
+            + (result.changed ? ', ' + result.changed + ' left out, their files changed' : '') + failed
           : 'Queued ' + result.queued + ' download' + (result.queued === 1 ? '' : 's')
             + ' for ' + (result.episodes ?? 0) + ' episode' + (result.episodes === 1 ? '' : 's')
-            + (result.duplicates ? ' · ' + result.duplicates + ' already queued' : '') + failed;
+            + (result.duplicates ? ', ' + result.duplicates + ' already queued' : '') + failed;
       },
     }).then(() => load(), () => undefined).finally(() => setBulkRunning(null));
   }
 
   useEffect(() => { void load(); }, []);
+  // Esc takes the ticks away, unless a dialog or a menu is there to close.
+  const ticked = checked.paths.length > 0;
+  useEffect(() => {
+    if (!ticked) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role=dialog], [role=menu]')) return;
+      setChecked({ key: '', paths: [] });
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [ticked]);
   // The list follows the typing a moment behind, so the search field never waits for it.
   const needle = useDeferredValue(query.toLocaleLowerCase());
   const visible = useMemo(() => {
@@ -1103,411 +1114,273 @@ export default function AnimeLibrary() {
     return season === 0 ? 'Specials' : 'Season ' + season;
   };
 
-  // One show: its own page (?show=<key>), or the right half of the split view.
+  // One show: its own page (?show=<key>), the right half of the split view, or the Now page's modal.
+  const tabRows = active ? active.episodes.filter((episode) => String(episode.season_number) === openTab) : [];
+  const openSeason = seasons.find((season) => String(season) === openTab) ?? null;
   const showDetail = (
     <>
       {/* Loading another show: its shape. Reloading the open one keeps it on screen. */}
       {detailLoading && !active && <DrawerSkeleton />}
       {active && (
         <>
-          <div className='flex flex-col gap-2'>
-            <div className='flex items-start gap-4'>
-              <AnimePoster url={active.poster_url} title={active.title} className='w-16 shrink-0' />
-              <div className='flex min-w-0 flex-col gap-2'>
-                <h2 className='font-heading text-[22px] leading-[1.1] font-light tracking-[-0.02em] text-balance text-foreground'>
-                  {active.title}{active.year ? ' (' + active.year + ')' : ''}
-                  {(active.anilist_id || active.collection_id != null) && (
-                    // The AniList link and the collection's Rename, kept together when the title wraps.
-                    <span className='ml-2 inline-flex items-center gap-0.5 whitespace-nowrap align-[0.1em]'>
-                      {active.anilist_id && (
-                        <a
-                          href={anilistUrl(active.anilist_id)}
-                          target='_blank'
-                          rel='noreferrer'
-                          className='inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-ring'
-                          aria-label='Open on AniList'
-                          title={(active.anilist_ids?.length ?? 0) > 1 ? 'On AniList: the first of its ' + active.anilist_ids!.length + ' entries; each season links its own' : 'On AniList'}
-                        >
-                          <ExternalLink className='size-4' />
-                        </a>
-                      )}
-                      {active.collection_id != null && (
-                        <button
-                          type='button'
-                          onClick={() => openRename(active)}
-                          className='inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-ring'
-                          aria-label='Rename collection'
-                          title={active.collection_name_custom
-                            ? 'Renamed by hand: rename it again, or give it back AniList\'s name'
-                            : 'Give the collection a name of your own, for its folder and in Jellyfin'}
-                        >
-                          <Pencil className='size-4' />
-                        </button>
-                      )}
-                    </span>
-                  )}
-                </h2>
-                {active.source_title && active.source_title !== active.title && (
-                  <p className='font-mono text-[0.7rem] leading-tight text-muted-foreground' title='The name Erai-raws publishes this show under'>
-                    {active.source_title}
-                  </p>
-                )}
-                <p className='text-xs text-muted-foreground'>{active.downloaded_count}/{active.total_count} episodes · {active.season_count} seasons · {formatSize(active.size)}</p>
-                <div className='flex flex-wrap items-center gap-2'>
-                  {(active.collection_id != null || active.anilist_id != null) && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() => setGraphFor(active.collection_id != null ? { collection: active.collection_id } : { entry: active.anilist_id! })}
-                      title='How this collection&apos;s entries relate on AniList: split, merge, pull entries in'
-                    >
-                      <Network data-icon='inline-start' /> Relations
-                    </Button>
-                  )}
-                  {(active.collection_entries?.length ?? 0) > 1 && active.collection_id != null && (
-                    <Select<string>
-                      value={String(active.anilist_id ?? '')}
-                      onValueChange={(value) => { if (value !== null) void setTitle(active, Number(value)); }}
-                      disabled={titling}
-                      items={active.collection_entries!.map((entry) => ({
-                        value: String(entry.anilist_id),
-                        label: 'Shown as: ' + entry.title + (entry.season ? ' · ' + entry.season : '') + (entry.owned ? '' : ' (not downloaded)'),
-                      }))}
-                    >
-                      <SelectTrigger
-                        size='sm'
-                        className='w-72'
-                        aria-label='Which entry the collection is shown as'
-                        title={active.collection_name_custom
-                          ? 'The entry this collection is pictured after; its name is your own'
-                          : 'The entry this collection is named and pictured after, here and in Jellyfin'}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {active.collection_entries!.map((entry) => (
-                            <SelectItem key={entry.anilist_id} value={String(entry.anilist_id)}>
-                              Shown as: {entry.title}{entry.season ? ' · ' + entry.season : ''}{entry.owned ? '' : ' (not downloaded)'}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  )}
-                  {active.collection_id != null && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() => setArtworkFor(active)}
-                      title='Poster, backdrop, thumb, logo, banner and season posters in Jellyfin: from AniList and TMDB, or any picture'
-                    >
-                      <Images data-icon='inline-start' /> Artwork
-                    </Button>
-                  )}
-                  {active.collection_id != null && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() => setArcsFor(active)}
-                      title='Split a long season into named arcs, a season each: Bleach as its 16 arcs'
-                    >
-                      <Split data-icon='inline-start' /> Seasons
-                    </Button>
-                  )}
-                  {isUnmatched(active) && (
-                    <Button
-                      size='sm'
-                      onClick={() => setPickFor({ mode: 'match', show: active })}
-                      title='Pick the AniList entry these files are: each becomes its episode by the number in its name, and is moved into place'
-                    >
-                      <Link2 data-icon='inline-start' /> Match on AniList
-                    </Button>
-                  )}
-                  {/* Only once the background search found one: the search itself
-                      is not a button but a pass on the dashboard. */}
-                  {(active.upgrade_available_count ?? 0) > 0 && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      disabled={!active.anilist_ids?.length}
-                      onClick={() => void upgradeToHevc(active)}
-                      title='See the HEVC versions found (Erai-raws, with German subtitles) and the AVC files they would replace; nothing is downloaded until you approve'
-                    >
-                      <FileVideo data-icon='inline-start' />
-                      {`Upgrade ${active.upgrade_available_count} to HEVC`}
-                    </Button>
-                  )}
-                  {/* Likewise only once found; it opens the list, it downloads nothing. */}
-                  {(active.missing_available_count ?? 0) > 0 && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() => void openMissing(active)}
-                      title='Releases with German subtitles were found for missing episodes: choose which to download'
-                    >
-                      <Download data-icon='inline-start' />
-                      Download {active.missing_available_count} remaining episode{active.missing_available_count === 1 ? '' : 's'}
-                    </Button>
-                  )}
-                  {/* Straight on the header, not in a menu: a dialog opened from a
-                      popover item was dismissed by the popover closing, so
-                      "Remove and blacklist" never asked and never removed. */}
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    onClick={() => setRemoveTarget({ show: active, blacklist: false })}
-                    title='Delete this show from disk and stop following it, without blacklisting: search can still find new releases'
-                  >
-                    <Trash2 data-icon='inline-start' /> Remove
-                  </Button>
-                  <Button
-                    size='sm'
-                    variant='destructive'
-                    onClick={() => setRemoveTarget({ show: active, blacklist: true })}
-                    title='Delete this show from disk and never download it again'
-                  >
-                    <Trash2 data-icon='inline-start' /> Remove and blacklist
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-          {/* The episode check runs in the background; only what it found wrong is said. */}
-          {!isUnmatched(active) && (active.verify_wrong ?? 0) > 0 && (
-            <p className='text-xs text-destructive'>
-              {active.verify_wrong} file{active.verify_wrong === 1 ? ' is' : 's are'} another episode than {active.verify_wrong === 1 ? 'it is' : 'they are'} filed as: marked below.
-            </p>
-          )}
-          {!isUnmatched(active) && (active.verify_length ?? 0) > 0 && (
-            <p className='text-xs text-warning'>
-              {active.verify_length} file{active.verify_length === 1 ? '' : 's'} run{active.verify_length === 1 ? 's' : ''} longer or shorter than {active.verify_length === 1 ? 'its episode' : 'their episodes'}: marked below.
-            </p>
-          )}
-          <Tabs value={openTab} onValueChange={(value) => setTab({ key: active.key, value: String(value) })} className='gap-3'>
-            <TabsList className='h-auto max-w-full flex-wrap'>
-              {seasons.map((season) => <TabsTab key={String(season)} value={String(season)}>{seasonLabel(season)}</TabsTab>)}
-            </TabsList>
-            {seasons.map((season) => (
-              <TabsPanel key={String(season)} value={String(season)} className='flex flex-col gap-3'>
-                {(() => {
-                  // The season's AniList entries, each with its pencil (another entry for its files);
-                  // a card of one entry whose tabs name none has that entry.
-                  const named = season !== null ? active.season_anilist?.[String(season)] ?? [] : [];
-                  const single = season !== null && !named.length ? tabEntry(active, String(season)) : null;
-                  const entries = named.length ? named : single ? [single] : [];
-                  if (!entries.length) return null;
-                  // A collection's seasons can be named by hand (not its specials, nor an entry split into arcs).
-                  const opener = entries[0];
-                  const nameable = active.collection_id != null && seasonLabel(season) !== 'Specials';
-                  return (
-                    <p className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
-                      <span>AniList:</span>
-                      {entries.map((entry) => (
-                        <span key={entry.anilist_id} className='inline-flex items-center gap-0.5'>
-                          <a
-                            href={anilistUrl(entry.anilist_id)}
-                            target='_blank'
-                            rel='noreferrer'
-                            className='inline-flex items-center gap-1 text-foreground underline-offset-4 hover:underline'
-                          >
-                            {entry.title} <ExternalLink className='size-3' />
-                          </a>
-                          {!isUnmatched(active) && (
-                            <Button
-                              size='icon-sm'
-                              variant='ghost'
-                              className='size-6 text-muted-foreground'
-                              aria-label={'Change the AniList entry of ' + entry.title}
-                              title='Pick another AniList entry for these files; they move with it'
-                              onClick={() => setPickFor({ mode: 'rematch', show: active, from: entry })}
-                            >
-                              <Pencil className='size-3' />
-                            </Button>
-                          )}
-                        </span>
-                      ))}
-                      {nameable && (
-                        <Button
-                          size='sm'
-                          variant='ghost'
-                          className='h-6 px-2 text-xs text-muted-foreground'
-                          onClick={() => openSeasonRename(active, season!, opener)}
-                          title={'Name this season yourself: its tab here and its season in Jellyfin' + (active.season_names?.[String(opener.anilist_id)] ? ' (it has a name of your own now)' : '')}
-                        >
-                          <TextCursorInput data-icon='inline-start' /> Rename season
-                        </Button>
-                      )}
-                    </p>
-                  );
-                })()}
-                <Table variant='plain' size='sm' containerProps={{ className: 'shrink-0' }}>
-                    <TableHeader><TableRow><TableHead className='w-7 pr-2'>{(() => {
-                      // "Select all in this tab": every row of it that is a file, or a missing episode to fill.
-                      const files = active.episodes.filter((entry) => entry.season_number === season).map(tickKey).filter((key): key is string => key !== null);
-                      const ticked = files.filter((path) => checkedPaths.has(path)).length;
-                      return (
-                        <Checkbox
-                          // A real button: the drawer's swipe-to-close leaves buttons alone, but takes
-                          // the pointer from Base UI's span checkbox, so its click never lands.
-                          nativeButton
-                          render={<button type='button' />}
-                          className='align-middle'
-                          aria-label='Select every episode in this tab'
-                          title='Select every episode in this tab, missing ones too'
-                          disabled={files.length === 0}
-                          checked={files.length > 0 && ticked === files.length}
-                          indeterminate={ticked > 0 && ticked < files.length}
-                          onCheckedChange={(on) => toggleChecked(active, files, on)}
-                        />
-                      );
-                    })()}</TableHead><TableHead className='pr-3'>Ep</TableHead><TableHead className='w-full'>Episode / File</TableHead><TableHead>Encode · German</TableHead><TableHead numeric>Size</TableHead><TableHead numeric>State</TableHead></TableRow></TableHeader>
-                    <TableBody>{(() => {
-                      // A season made of several AniList entries: each entry's episodes under a row naming it.
-                      const tabRows = active.episodes.filter((entry) => entry.season_number === season);
-                      const parts = active.season_anilist?.[String(season)] ?? [];
-                      const grouped = parts.length > 1;
-                      return tabRows.map((entry, index) => {
-                        const starts = grouped && entry.anilist_id != null && entry.anilist_id !== tabRows[index - 1]?.anilist_id;
-                        const own = starts ? tabRows.filter((row) => row.anilist_id === entry.anilist_id) : [];
-                        const part = starts ? parts.find((item) => item.anilist_id === entry.anilist_id) : undefined;
-                        const numbers = own.map((row) => row.episode ?? 0).filter(Boolean);
-                        return (
-                      <Fragment key={entry.path || String(entry.season_number) + ':' + entry.episode}>
-                      {starts && (
-                        <TableRow className='bg-control-surface/60 hover:bg-control-surface/60'>
-                          <TableCell colSpan={6} className='py-1.5'>
-                            <div className='flex flex-wrap items-center gap-x-2 gap-y-1 text-xs'>
-                              <span className='font-medium text-foreground'>{part?.title ?? 'AniList ' + entry.anilist_id}</span>
-                              {numbers.length > 0 && (
-                                <span className='font-mono text-muted-foreground'>
-                                  ep {Math.min(...numbers)}{numbers.length > 1 ? '–' + Math.max(...numbers) : ''}
-                                </span>
-                              )}
-                              <span className='text-muted-foreground'>
-                                {own.filter((row) => !row.missing).length}/{own.length} on disk
-                              </span>
-                              <a
-                                href={anilistUrl(entry.anilist_id!)}
-                                target='_blank'
-                                rel='noreferrer'
-                                className='inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground'
-                                title='This entry on AniList'
-                              >
-                                <ExternalLink className='size-3' /> AniList
-                              </a>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      <TableRow data-selected={tickKey(entry) !== null && checkedPaths.has(tickKey(entry)!) ? '' : undefined}>
-                        <TableCell className='w-7 pr-2'>
-                          {tickKey(entry) !== null && (
-                            <Checkbox
-                              nativeButton
-                              render={<button type='button' />}
-                              className='align-middle'
-                              aria-label={'Select ' + (hasFile(entry) ? entry.name : `missing episode ${entry.episode}`)}
-                              title={hasFile(entry) ? undefined : 'Select this missing episode, to download it with a magnet link'}
-                              checked={checkedPaths.has(tickKey(entry)!)}
-                              onCheckedChange={(on) => toggleChecked(active, [tickKey(entry)!], on)}
-                            />
-                          )}
-                        </TableCell>
-                        <TableCell className='pr-3 font-mono text-xs tabular-nums text-foreground'>{entry.episode ?? '—'}</TableCell>
-                        <TableCell className='max-w-0 text-xs text-muted-foreground'>{entry.episode_title && <p className='truncate text-sm text-foreground' title={entry.episode_title}>{entry.episode_title}</p>}{!entry.missing && <p className='truncate font-mono text-[0.68rem]' title={entry.name}>{entry.name}</p>}{entry.missing && <p>{entry.tba ? 'TBA' : 'Missing'}{entry.aired ? ' · ' + entry.aired : ''}</p>}{!entry.missing && <VerifyNote show={active} episode={entry} busy={assigning} onRefile={refile} onDelete={() => setEpisodeTarget({ show: active, episode: entry })} onConfirm={confirmEpisode} />}</TableCell>
-                        <TableCell>
-                          <div className='flex flex-wrap items-center gap-1.5'>
-                            {entry.codec ? <StatusTag variant={entry.codec === 'hevc' ? 'success' : 'warning'}>{entry.codec.toUpperCase()}</StatusTag> : <span className='text-xs text-muted-foreground'>—</span>}
-                            {entry.german_dub && <StatusTag variant='transfer' title='Carries a German dub — never replaced by an HEVC upgrade'>GER dub</StatusTag>}
-                            {!entry.missing && entry.german_subs === true && <StatusTag variant='muted' title='Carries German subtitles'>GER subs</StatusTag>}
-                            {!entry.missing && entry.german_subs === false && !entry.german_dub && <StatusTag variant='warning' title='Neither German subtitles nor a German dub'>No German</StatusTag>}
-                          </div>
-                        </TableCell>
-                        <TableCell numeric className='text-xs text-foreground'>{entry.missing ? '—' : formatSize(entry.size)}</TableCell>
-                        <TableCell className='text-right'>{entry.missing ? <Button size='icon-sm' variant='secondary' disabled={entryOf(active, entry) == null || entry.tba} aria-label='Search for a release' title={entry.tba ? 'Not aired yet' : 'Search for a release of this AniList episode'} onClick={() => void searchMissing(active, entry)}><Search /></Button> : (
-                          <div className='flex items-center justify-end gap-1.5'>
-                            {entry.staged ? (
-                              <Button size='sm' variant='secondary' onClick={() => void transfer(entry)} disabled={transferring === entry.path || entry.transfer_status === 'transferring'}><ArrowRight data-icon='inline-start' /> {entry.transfer_status === 'transferring' ? 'Transferring' : 'Transfer'}</Button>
-                            ) : <StatusTag variant='success'>In library</StatusTag>}
-                            <VerifyTag verify={entry.verify} />
-                            <TwiceTag twice={entry.twice} />
-                            <Button
-                              size='icon-sm'
-                              variant='ghost'
-                              className='size-7 text-muted-foreground hover:text-destructive'
-                              disabled={entry.transfer_status === 'transferring'}
-                              aria-label={'Delete ' + entry.name}
-                              title='Delete this episode from disk'
-                              onClick={() => setEpisodeTarget({ show: active, episode: entry })}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </div>
-                        )}</TableCell>
-                      </TableRow>
-                      </Fragment>
-                        );
-                      });
-                    })()}</TableBody>
-                </Table>
-              </TabsPanel>
-            ))}
-            {/* Under the rows and kept in sight at the bottom, so ticking a file never moves them. */}
-            {activeChecked.length + activeMissing.length > 0 && (
-              <div className='sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-control surface-container px-3 py-2 shadow-overlay transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
-                <span className='text-xs text-muted-foreground'>
-                  {activeChecked.length > 0 && <><span className='font-mono tabular-nums text-foreground'>{activeChecked.length}</span> file{activeChecked.length === 1 ? '' : 's'}</>}
-                  {activeChecked.length > 0 && activeMissing.length > 0 && ' and '}
-                  {activeMissing.length > 0 && <><span className='font-mono tabular-nums text-foreground'>{activeMissing.length}</span> missing</>}
-                  {' selected'}
-                </span>
-                <Button
-                  size='sm'
-                  disabled={assigning || activeChecked.length === 0}
-                  onClick={() => openAssign(active, activeChecked)}
-                  title='Make the selected files episodes of one AniList entry, numbered as you set; they are moved into place'
-                >
-                  <Link2 data-icon='inline-start' /> Match to AniList entry…
-                </Button>
-                {!isUnmatched(active) && (
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    disabled={assigning}
-                    onClick={() => setMagnetFor({
-                      paths: activeChecked.map((entry) => entry.path),
-                      missing: activeMissing.map((entry) => ({
-                        anilist_id: entry.anilist_id!, anilist_episode: entry.anilist_episode!,
-                        season_number: entry.season_number!, episode: entry.episode!,
-                      })),
-                    })}
-                    title='Replace the selected episodes, and download the missing ones, from the torrent of a magnet link'
-                  >
-                    <Magnet data-icon='inline-start' /> {activeChecked.length ? 'Replace' : 'Download'} with magnet or .torrent…
-                  </Button>
-                )}
-                {!isUnmatched(active) && (
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    disabled={assigning || activeChecked.length === 0}
-                    onClick={() => void unmatch(active, activeChecked)}
-                    title='Take the selected files off their AniList entry: they move to an Unmatched card'
-                  >
-                    <Unlink data-icon='inline-start' /> {assigning ? 'Working…' : 'Unmatch'}
-                  </Button>
-                )}
-                <Button size='sm' variant='ghost' onClick={clearChecked} className='ml-auto'>
-                  <X data-icon='inline-start' /> Clear
-                </Button>
-              </div>
+          <TitleHead
+            className='pt-14'
+            art={art.anilist([active.anilist_id, ...(active.anilist_ids ?? [])])}
+            title={active.title}
+            poster={active.poster_url}
+            sub={active.source_title && plainName(active.source_title) !== plainName(active.title) ? <span className='text-muted-foreground' title='Erai-raws publishes it under this name'>{active.source_title}</span> : undefined}
+            facts={(
+              <>
+                <span className='text-foreground'>{active.downloaded_count}/{active.total_count} episodes</span>
+                {active.season_count > 1 && <span>{active.season_count} seasons</span>}
+                <span>{formatSize(active.size)}</span>
+                <StateTags show={active} open />
+              </>
             )}
-          </Tabs>
+            actions={showActions(active)}
+          />
+          <SeasonTabs
+            seasons={seasons.map((season) => ({ value: String(season), label: seasonLabel(season), episodes: active.episodes.filter((episode) => episode.season_number === season) }))}
+            value={openTab}
+            onChange={(value) => setTab({ key: active.key, value })}
+            tiers={ENCODE_TIERS}
+          />
+          <div className='@container -mt-2 flex flex-col' role='tabpanel' aria-label={seasonLabel(openSeason)}>
+            {seasonLine(active, openSeason)}
+            {episodeList(active, openSeason)}
+          </div>
+          {/* Under the rows and kept in sight at the bottom, so ticking a file never moves them. */}
+          <SelectionBar count={activeChecked.length + activeMissing.length} noun='episode' onClear={clearChecked}>
+            {activeChecked.length > 0 && (
+              <Button size='sm' variant='secondary' disabled={assigning} onClick={() => openAssign(active, activeChecked)} title='Make them episodes of one AniList entry, numbered as you set'>
+                <Link2 data-icon='inline-start' /> Match to entry
+              </Button>
+            )}
+            {!isUnmatched(active) && (
+              <Button
+                size='sm'
+                variant='secondary'
+                disabled={assigning}
+                onClick={() => setMagnetFor({
+                  paths: activeChecked.map((entry) => entry.path),
+                  missing: activeMissing.map((entry) => ({
+                    anilist_id: entry.anilist_id!, anilist_episode: entry.anilist_episode!,
+                    season_number: entry.season_number!, episode: entry.episode!,
+                  })),
+                })}
+                title={activeChecked.length && activeMissing.length ? 'Replaces the files and downloads the missing ones from one torrent' : undefined}
+              >
+                <Magnet data-icon='inline-start' /> {activeChecked.length ? 'Replace' : 'Download'} from magnet
+              </Button>
+            )}
+            {!isUnmatched(active) && activeChecked.length > 0 && (
+              <Button size='sm' variant='secondary' disabled={assigning} onClick={() => void unmatch(active, activeChecked)} title='Take them off their AniList entry, onto an Unmatched card'>
+                <Unlink data-icon='inline-start' /> {assigning ? 'Working…' : 'Unmatch'}
+              </Button>
+            )}
+          </SelectionBar>
         </>
       )}
     </>
   );
+
+  /** What can be done with a show: what waits (match, download, upgrade) first and filled, the rest in More. */
+  function showActions(show: AnimeLibraryShow) {
+    const missing = show.missing_available_count ?? 0;
+    const upgrade = show.upgrade_available_count ?? 0;
+    const collected = show.collection_id != null;
+    return (
+      <>
+        {isUnmatched(show) && (
+          <Button size='sm' onClick={() => setPickFor({ mode: 'match', show })} title='Each file becomes an episode by the number in its name'>
+            <Link2 data-icon='inline-start' /> Match on AniList
+          </Button>
+        )}
+        {/* Only once the background search found some; both open a list first. */}
+        {missing > 0 && (
+          <Button size='sm' onClick={() => void openMissing(show)}>
+            <Download data-icon='inline-start' /> Download {missing} missing
+          </Button>
+        )}
+        {upgrade > 0 && (
+          <Button size='sm' variant={missing > 0 ? 'secondary' : 'primary'} disabled={!show.anilist_ids?.length} onClick={() => void upgradeToHevc(show)}>
+            <CircleArrowUp data-icon='inline-start' /> Upgrade {upgrade} to HEVC
+          </Button>
+        )}
+        {(collected || show.anilist_id != null) && (
+          <Button size='sm' variant='secondary' onClick={() => setGraphFor(collected ? { collection: show.collection_id! } : { entry: show.anilist_id! })} title='Split, merge, pull entries in, order the seasons'>
+            <Network data-icon='inline-start' /> Relations
+          </Button>
+        )}
+        {collected && (
+          <Button size='sm' variant='secondary' onClick={() => setArtworkFor(show)}>
+            <Images data-icon='inline-start' /> Artwork
+          </Button>
+        )}
+        <Menu>
+          <MenuTrigger render={<Button size='sm' variant='secondary' disabled={titling} />}>
+            More <ChevronDown data-icon='inline-end' />
+          </MenuTrigger>
+          <MenuContent align='start' className='min-w-52'>
+            {show.anilist_id != null && (
+              <MenuLinkItem render={<a href={anilistUrl(show.anilist_id)} target='_blank' rel='noreferrer' />}><ExternalLink /> AniList</MenuLinkItem>
+            )}
+            {collected && <MenuItem onClick={() => openRename(show)}><Pencil /> Rename</MenuItem>}
+            {collected && (show.collection_entries?.length ?? 0) > 1 && (
+              <MenuSub>
+                <MenuSubTrigger><Tv /> Shown as</MenuSubTrigger>
+                <MenuSubContent className='max-h-96 max-w-96 overflow-y-auto'>
+                  <MenuRadioGroup value={String(show.anilist_id ?? '')} onValueChange={(value) => void setTitle(show, Number(value))}>
+                    {show.collection_entries!.map((entry) => (
+                      <MenuRadioItem key={entry.anilist_id} value={String(entry.anilist_id)} title={entry.owned ? undefined : 'Not downloaded'} className={entry.owned ? undefined : 'text-muted-foreground'}>
+                        <span className='truncate'>{entry.title}</span>
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuSubContent>
+              </MenuSub>
+            )}
+            {collected && <MenuItem onClick={() => setArcsFor(show)}><Split /> Split into arcs</MenuItem>}
+            <MenuSeparator />
+            <MenuItem variant='destructive' onClick={() => setRemoveTarget({ show, blacklist: false })}><Trash2 /> Remove</MenuItem>
+            <MenuItem variant='destructive' onClick={() => setRemoveTarget({ show, blacklist: true })}><Ban /> Remove and blacklist</MenuItem>
+          </MenuContent>
+        </Menu>
+      </>
+    );
+  }
+
+  /** Over a season's episodes: tick all of them, its AniList entries (each to be changed), its name. */
+  function seasonLine(show: AnimeLibraryShow, season: number | null) {
+    const files = tabRows.map(tickKey).filter((key): key is string => key !== null);
+    const ticked = files.filter((path) => checkedPaths.has(path)).length;
+    // A card of one entry whose tabs name none has that entry.
+    const named = season !== null ? show.season_anilist?.[String(season)] ?? [] : [];
+    const single = season !== null && !named.length ? tabEntry(show, String(season)) : null;
+    const entries = named.length ? named : single ? [single] : [];
+    // A collection's seasons can be named by hand (not its specials, nor an entry split into arcs).
+    const nameable = entries.length > 0 && show.collection_id != null && seasonLabel(season) !== 'Specials';
+    return (
+      <div className='flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-1.5 pl-1 font-mono text-[12.5px]'>
+        <Checkbox
+          nativeButton
+          render={<button type='button' />}
+          aria-label='Select every episode of the season'
+          title='Select all, the missing ones too'
+          disabled={files.length === 0}
+          checked={files.length > 0 && ticked === files.length}
+          indeterminate={ticked > 0 && ticked < files.length}
+          onCheckedChange={(on) => toggleChecked(show, files, on)}
+        />
+        {entries.map((entry) => (
+          <span key={entry.anilist_id} className='group/entry inline-flex min-w-0 items-center gap-0.5'>
+            <a href={anilistUrl(entry.anilist_id)} target='_blank' rel='noreferrer' className='truncate text-foreground-soft hover:text-brand focus-ring' title='On AniList'>{entry.title}</a>
+            {!isUnmatched(show) && (
+              <Button size='icon-sm' variant='bare' className='size-6' aria-label={'Change the AniList entry of ' + entry.title} title='Another AniList entry for these files' onClick={() => setPickFor({ mode: 'rematch', show, from: entry })}>
+                <Link2 className='size-3' />
+              </Button>
+            )}
+          </span>
+        ))}
+        {nameable && (
+          <Button size='sm' variant='ghost' className='ml-auto text-muted-foreground' onClick={() => openSeasonRename(show, season!, entries[0])}>
+            <Pencil data-icon='inline-start' /> Rename season
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  /** A season's episodes, a line each: what is there, what it is, what is wrong with it. */
+  function episodeList(show: AnimeLibraryShow, season: number | null) {
+    // A season made of several AniList entries: each entry's episodes under a line naming it.
+    const parts = show.season_anilist?.[String(season)] ?? [];
+    const grouped = parts.length > 1;
+    return (
+      <ul>
+        {tabRows.map((entry, index) => {
+          const starts = grouped && entry.anilist_id != null && entry.anilist_id !== tabRows[index - 1]?.anilist_id;
+          const own = starts ? tabRows.filter((row) => row.anilist_id === entry.anilist_id) : [];
+          const key = tickKey(entry);
+          const on = key !== null && checkedPaths.has(key);
+          return (
+            <Fragment key={entry.path || String(entry.season_number) + ':' + entry.episode}>
+              {starts && (
+                <li className='flex items-baseline gap-3 border-b border-border bg-card px-2 pb-1.5 pt-3'>
+                  <span className='truncate text-[13px] font-[640]'>{parts.find((item) => item.anilist_id === entry.anilist_id)?.title ?? 'AniList ' + entry.anilist_id}</span>
+                  <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{own.filter((row) => !row.missing).length}/{own.length}</span>
+                </li>
+              )}
+              <li className={cn('group/row border-b border-border', on ? 'bg-brand-deep/45' : 'hover:bg-card', entry.missing && !on && 'text-muted-foreground')}>
+                <div className='grid min-h-8 grid-cols-[1rem_1.9rem_minmax(0,1fr)_auto] items-center gap-x-2.5 pl-1 @2xl:grid-cols-[1rem_2.1rem_minmax(0,52rem)_9.5rem_5.2rem_2rem]'>
+                  {key !== null ? (
+                    <Checkbox
+                      nativeButton
+                      render={<button type='button' />}
+                      aria-label={'Select ' + (hasFile(entry) ? entry.name : `missing episode ${entry.episode}`)}
+                      checked={on}
+                      onCheckedChange={(next) => toggleChecked(show, [key], next)}
+                    />
+                  ) : <span />}
+                  <span className={cn('text-right font-mono text-[14px] font-[600]', !entry.missing && 'text-foreground')}>{entry.episode ?? '–'}</span>
+                  <span className='flex min-w-0 items-baseline gap-3 py-1'>
+                    <span className='truncate text-[13.5px]' title={entry.missing ? undefined : entry.name}>
+                      {entry.episode_title || (entry.missing ? (entry.tba ? 'Not aired' : 'Missing') : entry.name)}
+                    </span>
+                    {!entry.missing && (
+                      <span className='flex shrink-0 items-center gap-1.5 self-center empty:hidden'>
+                        <VerifyTag verify={entry.verify} />
+                        <TwiceTag twice={entry.twice} />
+                        {entry.staged && (
+                          <Button size='sm' variant='secondary' onClick={() => void transfer(entry)} disabled={transferring === entry.path || entry.transfer_status === 'transferring'}>
+                            <ArrowRight data-icon='inline-start' /> {entry.transfer_status === 'transferring' ? 'Transferring' : 'Transfer'}
+                          </Button>
+                        )}
+                      </span>
+                    )}
+                    {entry.missing && entry.episode_title && <span className='shrink-0 font-mono text-[12px]'>{entry.tba ? 'not aired' : 'missing'}</span>}
+                    {entry.missing && entry.aired && <span className='shrink-0 font-mono text-[12px]'>{entry.aired}</span>}
+                    {!entry.missing && entry.episode_title && <span className='hidden min-w-0 flex-1 truncate font-mono text-[12px] text-muted-foreground @5xl:block' title={entry.name}>{entry.name}</span>}
+                  </span>
+                  <span className='flex items-center justify-end gap-2 font-mono text-[12.5px] @max-2xl:hidden'>
+                    {entry.german_dub ? <span className='text-transfer' title='German dub: never replaced by an upgrade'>DE dub</span>
+                      : !entry.missing && entry.german_subs === true ? <span className='text-muted-foreground' title='German subtitles'>DE subs</span>
+                      : !entry.missing && entry.german_subs === false ? <span className='text-warning' title='Neither German subtitles nor a German dub'>no German</span> : null}
+                    <span className={cn('w-10 text-right', entry.codec === 'avc' ? 'text-warning' : 'text-foreground-soft')}>{entry.codec?.toUpperCase()}</span>
+                  </span>
+                  <span className='text-right font-mono text-[12.5px] text-foreground-soft @max-2xl:hidden'>{entry.missing ? '' : formatSize(entry.size)}</span>
+                  <span className='flex min-w-8 items-center justify-end gap-1.5'>
+                    {entry.missing ? !entry.tba && (
+                      <Button size='icon-sm' variant='ghost' disabled={entryOf(show, entry) == null} aria-label={'Search for episode ' + entry.episode} title='Search for a release' onClick={() => void searchMissing(show, entry)}><Search /></Button>
+                    ) : (
+                      <>
+                        <Button
+                          size='icon-sm'
+                          variant='bare'
+                          className='hover:text-destructive [@media(hover:hover)]:opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'
+                          disabled={entry.transfer_status === 'transferring'}
+                          aria-label={'Delete ' + entry.name}
+                          title='Delete the file'
+                          onClick={() => setEpisodeTarget({ show, episode: entry })}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </>
+                    )}
+                  </span>
+                </div>
+                {!entry.missing && (
+                  <div className='pl-[4.15rem] empty:hidden'>
+                    <VerifyNote show={show} episode={entry} busy={assigning} onRefile={refile} onDelete={() => setEpisodeTarget({ show, episode: entry })} onConfirm={confirmEpisode} />
+                  </div>
+                )}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ul>
+    );
+  }
 
   const showTable = (
       // Plain, across the page's whole width (its rows' padding lines up with the gutter), and
@@ -1516,7 +1389,7 @@ export default function AnimeLibrary() {
       // title, after the year. Its scrolling body paints the ground, as the app's scrolling area:
       // opaque, it scrolls on the compositor (App.tsx).
       <Table fit variant='plain' className='page-ground' containerProps={{ className: split ? 'h-full' : '-mx-(--page-gutter) w-auto min-h-0 flex-1' }}>
-          <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
+          <TableHeader className='sticky top-0 z-10 bg-card'>
             <TableRow>
               {/* Fixed widths: the columns never shift with what the rows hold, and measuring is cheap. */}
               <TableHead width='auto'><span className='sr-only'>Poster</span></TableHead>
@@ -1541,28 +1414,24 @@ export default function AnimeLibrary() {
                 onPointerLeave={stopPrefetch}
                 onFocus={() => prefetchShow(show.key)}
                 onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goShow(show.key); } }}
-                className='data-row cursor-pointer aria-current:bg-control-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus'
+                className='data-row cursor-pointer aria-current:bg-brand-deep/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus'
               >
-                <TableCell><AnimePoster url={show.poster_url} title={show.title} className='w-8 shrink-0 rounded' /></TableCell>
+                <TableCell><AnimePoster url={show.poster_url} title={show.title} className='w-6 shrink-0 rounded-[1px]' /></TableCell>
                 <TableCell className='[&>[data-slot=table-title-text]]:min-w-0 [&>[data-slot=table-title-text]]:flex-1'>
                   {/* The title takes the room its column has and is cut off only where that is too
-                      little; the whole title on hover. To the table it needs about 24 letters
-                      (`contain`, `min-w`): once its column would be narrower, the next column
-                      glides in under it. The year below, where the columns that step out go. */}
-                  <span className='inline-block w-full min-w-[24ch] truncate align-top font-medium text-foreground [contain:inline-size]' title={show.title}>{show.title}</span>
-                  {show.year ? (
-                    <>
-                      <br />
-                      <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{show.year}</span>
-                    </>
-                  ) : null}
+                      little. To the table it needs about 24 letters (`contain`, `min-w`): once its
+                      column would be narrower, the next column glides in under it. */}
+                  <span className='inline-flex w-full min-w-[24ch] items-baseline gap-2 align-top [contain:inline-size]'>
+                    <span className='truncate text-[13.5px] font-[600]' title={show.title}>{show.title}</span>
+                    {show.year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{show.year}</span> : null}
+                  </span>
                 </TableCell>
                 {/* Moved in, a cell says what it is: "2 seasons". */}
-                <TableCell className='font-mono text-xs tabular-nums text-muted-foreground in-data-[mode=inline]:text-[0.68rem]'>
+                <TableCell className='font-mono text-[12.5px] text-muted-foreground'>
                   {show.season_count}<span className='hidden in-data-[mode=inline]:inline'>&nbsp;season{show.season_count === 1 ? '' : 's'}</span>
                 </TableCell>
                 <TableCell><Progress show={show} /></TableCell>
-                <TableCell numeric className='text-xs text-foreground in-data-[mode=inline]:font-mono in-data-[mode=inline]:text-[0.68rem]'>{formatSize(show.size)}</TableCell>
+                <TableCell numeric className='font-mono text-[12.5px] text-foreground-soft'>{formatSize(show.size)}</TableCell>
                 <TableCell><StateTags show={show} /></TableCell>
               </TableRow>
             ))}
@@ -1578,12 +1447,8 @@ export default function AnimeLibrary() {
           <DialogHeader>
             <DialogTitle>Remove {removeTarget?.show.title}?</DialogTitle>
             <DialogDescription>
-              This deletes {removeTarget?.show.downloaded_count ?? 0} episode{removeTarget?.show.downloaded_count === 1 ? '' : 's'}
-              {removeTarget ? ' (' + formatSize(removeTarget.show.size) + ')' : ''} from disk and removes its torrents.
-              {removeTarget?.blacklist
-                ? ' It also blacklists the show so no season of it is downloaded again. It moves to the Blacklist tab, where you can restore it.'
-                : ' bankai stops following it, but it is not blacklisted: new releases can still be found by search and downloaded.'}
-              {' '}The deleted files cannot be recovered.
+              {removeTarget?.show.downloaded_count ?? 0} episode{removeTarget?.show.downloaded_count === 1 ? '' : 's'}{removeTarget ? ', ' + formatSize(removeTarget.show.size) : ''}, and its torrents.
+              {removeTarget?.blacklist ? ' No season of it is downloaded again.' : ' Search can still find it.'} There is no way back.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1599,9 +1464,8 @@ export default function AnimeLibrary() {
           <DialogHeader>
             <DialogTitle>Delete episode {episodeTarget?.episode.episode ?? ''}?</DialogTitle>
             <DialogDescription>
-              This deletes <span className='break-all font-mono text-xs text-foreground'>{episodeTarget?.episode.name}</span>
-              {episodeTarget ? ' (' + formatSize(episodeTarget.episode.size) + ')' : ''} and its subtitle files from disk.
-              The show is not blacklisted; the episode shows as missing afterwards. The file cannot be recovered.
+              <span className='break-all font-mono text-foreground'>{episodeTarget?.episode.name}</span>
+              {episodeTarget ? ', ' + formatSize(episodeTarget.episode.size) : ''}, with its subtitles. There is no way back.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1615,22 +1479,19 @@ export default function AnimeLibrary() {
       <Dialog open={Boolean(searchTarget)} onOpenChange={(open) => { if (!open) setSearchTarget(null); }}>
         <DialogContent className='h-[90dvh] max-h-none w-[92vw] max-w-none shrink-0'>
           <DialogHeader>
-            <DialogTitle>Search {searchTarget ? seasonLabel(searchTarget.episode.season_number) : ''} — episode {searchTarget?.episode.episode ?? ''}</DialogTitle>
-            <DialogDescription>Choose a release of this AniList episode. Every result is checked to be this entry's episode.</DialogDescription>
+            <DialogTitle>{searchTarget?.show.title} {searchTarget ? seasonLabel(searchTarget.episode.season_number) : ''}, episode {searchTarget?.episode.episode ?? ''}</DialogTitle>
           </DialogHeader>
-          <form className='flex gap-2' onSubmit={(event) => { event.preventDefault(); if (searchTarget) void searchMissing(searchTarget.show, searchTarget.episode, searchQuery); }}>
+          <form className='flex flex-wrap items-center gap-2' onSubmit={(event) => { event.preventDefault(); if (searchTarget) void searchMissing(searchTarget.show, searchTarget.episode, searchQuery); }}>
             <Input aria-label='Episode release search' value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className='flex-1' />
             <Button type='submit' disabled={searching}><Search data-icon='inline-start' /> Search</Button>
-          </form>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Toggle size='sm' pressed={only1080} onPressedChange={setOnly1080}>1080p</Toggle>
-            <Toggle size='sm' pressed={onlyHevc} onPressedChange={setOnlyHevc}>HEVC</Toggle>
+            <Toggle size='sm' pressed={only1080} onPressedChange={setOnly1080} type='button'>1080p</Toggle>
+            <Toggle size='sm' pressed={onlyHevc} onPressedChange={setOnlyHevc} type='button'>HEVC</Toggle>
             {!searching && shownResults.length > 0 && results.length > shownResults.length && (
               <span className='text-xs text-muted-foreground'>
-                {results.length - shownResults.length} of {results.length} hidden by these filters
+                {results.length - shownResults.length} of {results.length} hidden
               </span>
             )}
-          </div>
+          </form>
           <DialogBody>
             {searching ? <div className='flex h-40 items-center justify-center'><Spinner label='Searching' /></div> : shownResults.length ? (
               <Table size='sm'>
@@ -1650,7 +1511,7 @@ export default function AnimeLibrary() {
                     <TableRow key={entry.info_hash}>
                       <TableCell>
                         <p className='min-w-64 font-mono text-xs break-words text-foreground'>{entry.title}</p>
-                        {entry.publisher && <p className='text-[0.68rem] text-muted-foreground'>{entry.publisher}</p>}
+                        {entry.publisher && <p className='text-[12px] text-muted-foreground'>{entry.publisher}</p>}
                       </TableCell>
                       <TableCell className='font-mono text-xs whitespace-nowrap'>{entry.quality ?? '—'}</TableCell>
                       <TableCell>{isHevc(entry.title) ? <StatusTag variant='success'>HEVC</StatusTag> : <StatusTag variant='warning'>AVC</StatusTag>}</TableCell>
@@ -1669,9 +1530,8 @@ export default function AnimeLibrary() {
               </Table>
             ) : (
               <Empty>
-                <EmptyMedia><Search /></EmptyMedia>
-                <EmptyTitle>{results.length ? 'Nothing passes these filters' : 'No matching releases found'}</EmptyTitle>
-                <EmptyDescription>{results.length ? 'Switch off 1080p or HEVC above to see the other ' + results.length + ' release' + (results.length === 1 ? '' : 's') + '.' : 'Try another title above, the way Erai-raws names the show.'}</EmptyDescription>
+                <EmptyTitle>{results.length ? 'Nothing passes these filters' : 'No release found'}</EmptyTitle>
+                {results.length > 0 && <EmptyDescription>{results.length} hidden by 1080p and HEVC above</EmptyDescription>}
               </Empty>
             )}
           </DialogBody>
@@ -1682,11 +1542,7 @@ export default function AnimeLibrary() {
       <Dialog open={Boolean(missingFor)} onOpenChange={(open) => { if (!open) setMissingFor(null); }}>
         <DialogContent size='xl' className='max-h-[90dvh]'>
           <DialogHeader>
-            <DialogTitle>Download remaining episodes of {missingFor?.title}</DialogTitle>
-            <DialogDescription>
-              Releases with German subtitles found for episodes that have aired and are not on disk. Each is checked to be
-              this show&apos;s AniList episode; a batch is one download for every episode it covers. They go straight into the library.
-            </DialogDescription>
+            <DialogTitle>Missing episodes of {missingFor?.title}</DialogTitle>
           </DialogHeader>
           <DialogBody>
             {missingReleases === null ? <div className='flex h-40 items-center justify-center'><Spinner label='Loading the releases' /></div> : missingReleases.length ? (
@@ -1735,9 +1591,9 @@ export default function AnimeLibrary() {
                       </TableCell>
                       <TableCell className='text-xs whitespace-nowrap'>
                         {coveredEpisodes(item).map(([tab, numbers]) => (
-                          <p key={tab}><span className='text-muted-foreground'>{tab}</span> <span className='font-mono tabular-nums text-foreground'>{numbers}</span></p>
+                          <p key={tab}><span className='text-muted-foreground'>{tab}</span><span className='ml-2 font-mono text-foreground'>{numbers}</span></p>
                         ))}
-                        {item.batch && <p className='text-[0.68rem] text-muted-foreground'>Batch</p>}
+                        {item.batch && <p className='text-[12px] text-muted-foreground'>Batch</p>}
                       </TableCell>
                       <TableCell className='font-mono text-xs whitespace-nowrap'>{item.quality ?? '—'}</TableCell>
                       <TableCell>{item.hevc ? <StatusTag variant='success'>HEVC</StatusTag> : <StatusTag variant='warning'>AVC</StatusTag>}</TableCell>
@@ -1749,9 +1605,7 @@ export default function AnimeLibrary() {
               </Table>
             ) : (
               <Empty>
-                <EmptyMedia><Download /></EmptyMedia>
                 <EmptyTitle>Nothing left to download</EmptyTitle>
-                <EmptyDescription>The episodes found are already on their way or in the library.</EmptyDescription>
               </Empty>
             )}
           </DialogBody>
@@ -1806,10 +1660,6 @@ export default function AnimeLibrary() {
         <DialogContent size='xl' className='max-h-[90dvh]'>
           <DialogHeader>
             <DialogTitle>Upgrade {upgradeFor?.show.title ?? ''} to HEVC</DialogTitle>
-            <DialogDescription>
-              Each release found (Erai-raws, with German subtitles), what it is taken for, and every file it would
-              replace. Only the ticked releases are downloaded; the AVC files stay until their replacement lands.
-            </DialogDescription>
           </DialogHeader>
           <DialogBody>
             {upgradeFor?.plans == null ? (
@@ -1818,7 +1668,6 @@ export default function AnimeLibrary() {
               <HevcUpgradePlans plans={upgradeFor.plans} picked={upgradePicked} onPickedChange={setUpgradePicked} />
             ) : (
               <Empty>
-                <EmptyMedia><FileVideo /></EmptyMedia>
                 <EmptyTitle>Nothing to upgrade</EmptyTitle>
                 <EmptyDescription>{upgradeFor.note}</EmptyDescription>
               </Empty>
@@ -1843,12 +1692,7 @@ export default function AnimeLibrary() {
       <Dialog open={bulkKind !== null} onOpenChange={(open) => { if (!open) setBulkKind(null); }}>
         <DialogContent size='xl' className='max-h-[90dvh]'>
           <DialogHeader>
-            <DialogTitle>{bulkKind === 'upgrade' ? 'Upgrade all to HEVC' : 'Download all available episodes'}</DialogTitle>
-            <DialogDescription>
-              {bulkKind === 'upgrade'
-                ? 'Each HEVC release (Erai-raws, with German subtitles), what it is taken for, and every file it would replace. Only the ticked releases are queued, and only while their files are still these; the AVC files stay until their replacement lands. German dubs are never replaced.'
-                : 'Aired episodes not on disk that a release with German subtitles was found for. They go straight into the library; a batch is one download for every episode it covers.'}
-            </DialogDescription>
+            <DialogTitle>{bulkKind === 'upgrade' ? 'Upgrade to HEVC' : 'Missing episodes'}</DialogTitle>
           </DialogHeader>
           <DialogBody>
             {bulkShows === null ? <div className='flex h-40 items-center justify-center'><Spinner label='Loading the shows' /></div> : bulkKind === 'upgrade' && bulkShows.length ? (
@@ -1858,7 +1702,7 @@ export default function AnimeLibrary() {
                   return (
                     <section key={row.key} className='flex flex-col gap-2'>
                       <div className='flex items-center gap-2.5'>
-                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded' />
+                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
                         <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
                       </div>
                       {plans === undefined || plans === null ? (
@@ -1913,20 +1757,20 @@ export default function AnimeLibrary() {
                       </TableCell>
                       <TableCell className='max-w-0'>
                         <div className='flex items-center gap-2.5'>
-                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded' />
+                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
                           <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
                         </div>
                       </TableCell>
                       <TableCell className='text-xs whitespace-nowrap'>
                         {/* The tab's short name: "S1 · <entry title>" repeats the show beside it. */}
                         {episodeRuns(row.episodes).map(([tab, numbers]) => (
-                          <p key={tab}><span className='text-muted-foreground' title={tab}>{tab.split(' · ')[0]}</span> <span className='font-mono tabular-nums text-foreground'>{numbers}</span></p>
+                          <p key={tab}><span className='text-muted-foreground' title={tab}>{tab.split(', ')[0]}</span><span className='ml-2 font-mono text-foreground'>{numbers}</span></p>
                         ))}
                       </TableCell>
                       <TableCell numeric className='text-xs whitespace-nowrap'>
                         {row.episodes.length}
                         {bulkKind === 'missing' && row.downloads !== row.episodes.length && (
-                          <p className='text-[0.68rem] text-muted-foreground'>{row.downloads} download{row.downloads === 1 ? '' : 's'}</p>
+                          <p className='text-[12px] text-muted-foreground'>{row.downloads} download{row.downloads === 1 ? '' : 's'}</p>
                         )}
                       </TableCell>
                       {bulkKind === 'missing' && <TableCell numeric className='text-xs whitespace-nowrap'>{row.size_bytes ? formatSize(row.size_bytes) : '—'}</TableCell>}
@@ -1936,9 +1780,7 @@ export default function AnimeLibrary() {
               </Table>
             ) : (
               <Empty>
-                <EmptyMedia>{bulkKind === 'upgrade' ? <CircleArrowUp /> : <Download />}</EmptyMedia>
                 <EmptyTitle>Nothing to {bulkKind === 'upgrade' ? 'upgrade' : 'download'}</EmptyTitle>
-                <EmptyDescription>What was found is already on its way or in the library.</EmptyDescription>
               </Empty>
             )}
           </DialogBody>
@@ -1956,10 +1798,6 @@ export default function AnimeLibrary() {
         <DialogContent size='lg' className='max-h-[90dvh]'>
           <DialogHeader>
             <DialogTitle>Match {assignFor?.rows.length ?? 0} file{assignFor?.rows.length === 1 ? '' : 's'} to an AniList entry</DialogTitle>
-            <DialogDescription>
-              Each file becomes the episode of the entry you set below and is renamed into place; the entry joins a
-              collection if it is in none.
-            </DialogDescription>
           </DialogHeader>
           {assignFor && (() => {
             const known = knownEntries(assignFor.show);
@@ -1969,7 +1807,7 @@ export default function AnimeLibrary() {
                 <section className='flex flex-col gap-2'>
                   <span className='eyebrow'>Entry</span>
                   {options.length > 0 && (
-                    <ul className='flex flex-col gap-1' role='radiogroup' aria-label='AniList entry'>
+                    <ul className='flex flex-col' role='radiogroup' aria-label='AniList entry'>
                       {options.map((entry) => {
                         const on = assignEntry?.anilist_id === entry.anilist_id;
                         return (
@@ -1980,13 +1818,13 @@ export default function AnimeLibrary() {
                               aria-checked={on}
                               onClick={() => setAssignEntry(entry)}
                               className={cn(
-                                'flex w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2 text-left text-sm transition-colors focus-ring',
-                                on ? 'border-foreground/60 bg-control-hover text-foreground' : 'border-field-edge text-foreground-soft hover:bg-control-hover/60',
+                                'flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-1.5 text-left text-[13px] focus-ring',
+                                on ? 'bg-lifted text-foreground' : 'text-foreground-soft hover:bg-raised',
                               )}
                             >
-                              <span className={cn('size-3 shrink-0 rounded-full border', on ? 'border-foreground bg-foreground' : 'border-muted-foreground')} aria-hidden='true' />
+                              <span className={cn('size-2.5 shrink-0 rounded-full', on ? 'bg-brand' : 'shadow-[inset_0_0_0_1px_var(--muted-foreground)]')} aria-hidden='true' />
                               <span className='min-w-0 flex-1 break-words'>{entry.title}</span>
-                              <span className='shrink-0 font-mono text-[0.65rem] text-muted-foreground'>id {entry.anilist_id}</span>
+                              <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>id {entry.anilist_id}</span>
                             </button>
                           </li>
                         );
@@ -2019,16 +1857,15 @@ export default function AnimeLibrary() {
                       />
                     </label>
                   </div>
-                  <p className='text-xs text-muted-foreground'>The files in their order on the card; changing the first episode numbers them all on from it.</p>
-                  <ul className='flex flex-col divide-y divide-border/60 rounded-control border border-field-edge'>
+                  <ul className='flex flex-col divide-y divide-border border-y border-border'>
                     {assignFor.rows.map((row, index) => (
-                      <li key={row.path} className='flex items-center gap-3 px-3 py-2'>
+                      <li key={row.path} className='flex items-center gap-3 py-1'>
                         <div className='min-w-0 flex-1'>
-                          <p className='break-all font-mono text-[0.7rem] text-foreground'>{row.name}</p>
+                          <p className='break-all font-mono text-[12.5px]'>{row.name}</p>
                           {row.anilist_id != null && (
-                            <p className='text-[0.65rem] text-muted-foreground'>
+                            <p className='text-[12px] text-muted-foreground'>
                               Now: {known.find((entry) => entry.anilist_id === row.anilist_id)?.title ?? 'AniList ' + row.anilist_id}
-                              {row.anilist_episode != null ? ' · episode ' + row.anilist_episode : ''}
+                              {row.anilist_episode != null ? ', episode ' + row.anilist_episode : ''}
                             </p>
                           )}
                         </div>
@@ -2065,21 +1902,13 @@ export default function AnimeLibrary() {
         onClose={() => setPickFor(null)}
         onPick={pickEntry}
         title={pickFor?.mode === 'rematch' ? 'Change the AniList entry of ' + pickFor.from.title : pickFor?.mode === 'assign' ? 'Choose the AniList entry' : 'Match on AniList'}
-        description={pickFor?.mode === 'rematch'
-          ? 'Its files become the picked entry, with the same episode numbers, and are moved into place.'
-          : pickFor?.mode === 'assign'
-            ? 'The selected files are matched to it once you confirm their episode numbers.'
-            : "This card's files become the picked entry's episodes, by the number in each file name, and are moved into place."}
+        description=''
         action={pickFor?.mode === 'rematch' ? 'Change' : pickFor?.mode === 'assign' ? 'Choose' : 'Match'}
       />
       <Dialog open={seasonRename !== null} onOpenChange={(open) => { if (!open) setSeasonRename(null); }}>
         <DialogContent size='sm'>
           <DialogHeader>
             <DialogTitle>Rename season</DialogTitle>
-            <DialogDescription>
-              The name its tab here and its season in Jellyfin show. It stays with the season while
-              {' '}{seasonRename?.entry.title ?? 'its first entry'} opens it.
-            </DialogDescription>
           </DialogHeader>
           <form
             id='rename-season'
@@ -2113,10 +1942,7 @@ export default function AnimeLibrary() {
         <DialogContent size='sm'>
           <DialogHeader>
             <DialogTitle>Rename collection</DialogTitle>
-            <DialogDescription>
-              The name its folder, its episode files and Jellyfin show it under.
-              {renameFor?.collection_name_custom ? ' It carries a name of your own now.' : " It carries AniList's name now."}
-            </DialogDescription>
+
           </DialogHeader>
           <form
             id='rename-collection'
@@ -2175,77 +2001,31 @@ export default function AnimeLibrary() {
 
   return (
     // As tall as the window: the grid, the table and the split view's panes scroll inside it.
-    <div className='flex h-full min-h-0 flex-col gap-5'>
+    <div className='flex h-full min-h-0 flex-col gap-3'>
       <LibraryHeader
-        search={{ value: query, onChange: setQuery, placeholder: 'Search your Anime…', label: 'Search Anime library' }}
+        search={{ value: query, onChange: setQuery, placeholder: 'Title', label: 'Search Anime library' }}
         view={view}
         onView={setView}
         wide={wide}
         onRescan={() => void load(true)}
         rescanning={loading}
         actions={
-          <>
-          {(unmatchedCount > 0 || onlyUnmatched) && (
-            <Button
-              variant={onlyUnmatched ? 'primary' : 'secondary'}
-              aria-pressed={onlyUnmatched}
-              onClick={() => setOnlyUnmatched((current) => !current)}
-              title='Files no AniList entry is known for; match them on AniList from their details'
-            >
-              <Link2 data-icon='inline-start' /> Unmatched ({unmatchedCount})
-            </Button>
-          )}
-          {(twiceShows > 0 || onlyTwice) && (
-            <Button
-              variant={onlyTwice ? 'primary' : 'secondary'}
-              aria-pressed={onlyTwice}
-              onClick={() => setOnlyTwice((current) => !current)}
-              title='Shows with one video filed as two episodes: one of the two is the wrong file'
-            >
-              <Copy data-icon='inline-start' /> Same video twice ({twiceShows})
-            </Button>
-          )}
-          {(textlessCount > 0 || onlyTextless) && (
-            <Button
-              variant={onlyTextless ? 'primary' : 'secondary'}
-              aria-pressed={onlyTextless}
-              onClick={() => setOnlyTextless((current) => !current)}
-              title='Shows whose poster or landscape thumb has no clean picture with the title on it: choose one in Artwork'
-            >
-              <ImageOff data-icon='inline-start' /> No text artwork ({textlessCount})
-            </Button>
-          )}
-          {(bulkCounts.upgrade > 0 || bulkRunning === 'upgrade') && (
-            <Button
-              variant='secondary'
-              onClick={() => void openBulk('upgrade')}
-              disabled={bulkRunning === 'upgrade'}
-              title='Replace every AVC episode an HEVC release with German subtitles was found for. Shows the list first.'
-            >
-              <CircleArrowUp data-icon='inline-start' /> {bulkRunning === 'upgrade' ? 'Upgrading…' : 'Upgrade all (' + bulkCounts.upgrade + ')'}
-            </Button>
-          )}
-          {(bulkCounts.missing > 0 || bulkRunning === 'missing') && (
-            <Button
-              variant='secondary'
-              onClick={() => void openBulk('missing')}
-              disabled={bulkRunning === 'missing'}
-              title='Download every missing episode a German-subtitled release was found for. Shows the list first.'
-            >
-              <Download data-icon='inline-start' /> {bulkRunning === 'missing' ? 'Queuing…' : 'Download available (' + bulkCounts.missing + ')'}
-            </Button>
-          )}
-          {blacklistedCount > 0 && (
-            <Button
-              variant='secondary'
-              aria-pressed={onlyBlacklisted}
-              onClick={() => setOnlyBlacklisted((current) => !current)}
-              title='Only the shows you blacklisted whose files are still in the library. Nothing new is downloaded for them; open the show to delete them.'
-            >
-              <Ban data-icon='inline-start' /> Blacklisted ({blacklistedCount})
-            </Button>
-          )}
-          </>
+          <div className='no-bar flex min-w-0 items-center gap-0.5 max-sm:w-full max-sm:overflow-x-auto'>
+            <Attention count={unmatchedCount} on={onlyUnmatched} onChange={setOnlyUnmatched} title='Files no AniList entry is known for'>Unmatched</Attention>
+            <Attention count={twiceShows} on={onlyTwice} onChange={setOnlyTwice} title='One video filed as two episodes: one of them is the wrong file'>Same video twice</Attention>
+            <Attention count={textlessCount} on={onlyTextless} onChange={setOnlyTextless} title='No clean poster or thumb with the title on it'>No text artwork</Attention>
+            <Attention count={blacklistedCount} on={onlyBlacklisted} onChange={setOnlyBlacklisted} title='Blacklisted, their files still here'>Blacklisted</Attention>
+            {(bulkCounts.missing > 0 || bulkRunning === 'missing') && (
+              <Button size='sm' variant='secondary' className='ml-2 shrink-0' onClick={() => void openBulk('missing')} disabled={bulkRunning === 'missing'} title='Missing episodes a release with German subtitles was found for'>
+                <Download data-icon='inline-start' /> {bulkRunning === 'missing' ? 'Queuing…' : `Download ${bulkCounts.missing} missing`}
+              </Button>
+            )}
+            {(bulkCounts.upgrade > 0 || bulkRunning === 'upgrade') && (
+              <Button size='sm' variant='secondary' className='ml-1 shrink-0' onClick={() => void openBulk('upgrade')} disabled={bulkRunning === 'upgrade'} title='AVC episodes an HEVC release with German subtitles was found for'>
+                <CircleArrowUp data-icon='inline-start' /> {bulkRunning === 'upgrade' ? 'Upgrading…' : `Upgrade ${bulkCounts.upgrade} to HEVC`}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -2253,8 +2033,8 @@ export default function AnimeLibrary() {
         loading={loading}
         count={visible.length}
         empty={{
-          title: shows.length ? 'No matching Anime' : 'No Anime in your library yet',
-          description: 'Completed and staged episodes are grouped into collections of AniList entries.',
+          title: shows.length ? 'Nothing matches' : 'No anime yet',
+          icon: <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>,
         }}
         view={view}
         split={split}
@@ -2267,18 +2047,21 @@ export default function AnimeLibrary() {
             onIntent={() => prefetchShow(show.key)}
             onLeave={stopPrefetch}
             topLeft={show.blacklisted ? <StatusTag variant='destructive' className={CORNER_TAG}>Blacklisted</StatusTag>
-              : <TextArtTag art={show.artwork_text} className={CORNER_TAG} />}
+              // Said only where it is being looked for: a tag on every other cover hides the covers.
+              : onlyTextless ? <TextArtTag art={show.artwork_text} className={CORNER_TAG} /> : null}
             topRight={isUnmatched(show)
-              ? <StatusTag variant='warning' className={CORNER_TAG} title='No AniList entry is known for these files: match it from its details'>Unmatched</StatusTag>
+              ? <StatusTag variant='warning' className={CORNER_TAG} title='No AniList entry is known for these files'>Unmatched</StatusTag>
+              : (show.verify_wrong ?? 0) > 0
+                ? <StatusTag variant='destructive' className={CORNER_TAG}>{show.verify_wrong} wrong</StatusTag>
               : (show.twice_count ?? 0) > 0
-                ? <StatusTag variant='warning' className={CORNER_TAG} title='One video is filed as two episodes. Open the show to see which one is wrong.'>Same video twice</StatusTag>
+                ? <StatusTag variant='warning' className={CORNER_TAG} title='One video is filed as two episodes. One of them is the wrong file.'>Same video twice</StatusTag>
                 : null}
-            // The completion colour, as the rule between the cover and what is written under it.
-            rule={COMPLETION[show.completion_state] ?? COMPLETION.unknown}
+            // What is not whole, as a rule along the cover's foot.
+            rule={show.completion_state === 'complete' ? null : COMPLETION[show.completion_state] ?? COMPLETION.unknown}
           >
             <div className='flex items-center gap-2'>
               <Progress show={show} fill />
-              <span className='shrink-0 whitespace-nowrap font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{shortSize(show.size)}</span>
+              <span className='shrink-0 whitespace-nowrap font-mono text-[12px] text-muted-foreground'>{shortSize(show.size)}</span>
             </div>
           </PosterCard>
         ))}
@@ -2287,7 +2070,7 @@ export default function AnimeLibrary() {
         splitId='anime'
         open={Boolean(selected)}
         onClose={closeShow}
-        splitEmpty={{ title: 'Pick a show', description: 'Its seasons and episodes open here, beside the list.' }}
+        splitEmpty={{ title: 'No show open', description: '', icon: <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span> }}
       />
 
       {!loading && visible.length > 0 && (

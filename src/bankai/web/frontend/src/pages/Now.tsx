@@ -9,6 +9,7 @@ import { Gauge, Section } from '@/components/section';
 import { TitleModal, opensInModal } from '@/components/library/title-modal';
 import { api, pagePaths, recall, type Dashboard, type DashboardDueItem, type DashboardLane, type DashboardRecent, type NowPlaying, type SystemUsage, type TitleRow } from '@/lib/api';
 import { DRIVE_SLOW_MS, driveSlow } from '@/lib/drives';
+import { jobParts, plainName as plain } from '@/lib/job-title';
 import { ago, lasting, timeUntil } from '@/lib/time';
 import { toast } from '@/lib/toast';
 import { formatBytes } from '@/lib/utils';
@@ -34,17 +35,6 @@ function useLive<T>(ask: () => Promise<T>, ms: number, first?: () => T | undefin
 }
 
 type Task = NonNullable<DashboardLane['workers'][number]['task']>;
-
-const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
-
-/** "Resident Evil (2026) · German release · Resident.Evil.2026…" as its parts. */
-function jobParts(title: string) {
-  const parts = title.split(' · ');
-  const release = parts.length > 1 ? parts[parts.length - 1] : '';
-  const middle = parts.slice(1, -1).filter((part) => part !== 'German release').join(', ');
-  const year = /\((\d{4})\)$/.exec(parts[0]);
-  return { name: parts[0].replace(/ \(\d{4}\)$/, ''), year: year?.[1], middle, release };
-}
 
 /**
  * One thing being fetched or made, the row itself its progress: it fills from the left behind the text and ends in
@@ -94,13 +84,14 @@ function Moving({ lanes, rows }: { lanes: DashboardLane[]; rows: TitleRow[] }) {
   const made = ['encoding', 'publishing', 'transfers', 'moves', 'actions'].flatMap(tasks).map((task) => ({ task, speed: undefined, percent: task.percent, poster: undefined }));
   const all = [...made, ...movers, ...loose].sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0));
   const passes = [...tasks('automation'), ...tasks('scheduler')];
-  const down = lanes.filter((item) => item.state === 'down' || item.note);
+  const down = lanes.filter((item) => item.state === 'down');
+  const notes = lanes.filter((item) => item.note && item.state !== 'down');
 
   return (
     <div className='flex min-w-0 flex-col gap-px'>
       {down.map((item) => (
         <p key={item.key} className='bg-card px-4 py-2 text-[13px] text-warning' title={item.description}>
-          <span className='font-[640]'>{item.label}</span> {item.state === 'down' ? 'does not answer' : item.note}
+          <span className='font-[640]'>{item.label}</span> does not answer{item.note ? `: ${item.note}` : ''}
         </p>
       ))}
       {all.map((item, index) => <Mover key={item.task.title + index} {...item} />)}
@@ -110,7 +101,7 @@ function Moving({ lanes, rows }: { lanes: DashboardLane[]; rows: TitleRow[] }) {
           <span className='text-muted-foreground'>Nothing is moving.</span>
         </div>
       )}
-      {passes.length > 0 && (
+      {passes.length + notes.length > 0 && (
         <ul className='flex flex-wrap gap-x-6 gap-y-1 bg-card px-4 py-2.5 font-mono text-[12.5px]'>
           {passes.map((task, index) => (
             <li key={index} className='flex min-w-0 items-center gap-2' title={task.detail ?? undefined}>
@@ -119,6 +110,7 @@ function Moving({ lanes, rows }: { lanes: DashboardLane[]; rows: TitleRow[] }) {
               {task.started_at && <span className='shrink-0 text-muted-foreground'>{lasting(Date.now() / 1000 - task.started_at)}</span>}
             </li>
           ))}
+          {notes.map((item) => <li key={item.key} className='truncate text-muted-foreground' title={item.note ?? undefined}>{item.label}: {item.note}</li>)}
         </ul>
       )}
     </div>
@@ -139,7 +131,10 @@ function Waiting({ counts, failed }: { counts: Record<string, number | null | un
       {rows.length === 0 && <p className='flex flex-1 items-center justify-center bg-card p-6 text-muted-foreground'>All decided.</p>}
       {rows.map((row) => (
         <Link key={row.to} to={row.to} className='press group flex min-h-[4.25rem] flex-1 items-center justify-between gap-4 bg-card px-4 outline-none hover:bg-raised focus-visible:bg-lifted'>
-          <span className='text-[15px] font-[600]'>{row.label}</span>
+          <span className='flex flex-col'>
+            <span className='text-[15px] font-[600]'>{row.label}</span>
+            <span className='font-mono text-[12.5px] text-muted-foreground'>{row.to === '/mas/queue' ? 'to try again' : 'to decide'}</span>
+          </span>
           <span className={cn('wide text-[34px] font-[660] leading-none tracking-[-0.045em] tabular-nums', row.to === '/mas/queue' ? 'text-destructive' : 'text-brand')}>{row.count!.toLocaleString('en')}</span>
         </Link>
       ))}
@@ -172,6 +167,8 @@ function Arrivals({ recent }: { recent: Dashboard['recent'] }) {
     return from
       .filter((row) => what === 'changes' || !['encoded', 'remuxed'].includes(row.change ?? (row.encoded ? 'encoded' : 'added')))
       .sort((a, b) => b.added_at - a.added_at)
+      // One poster a title, its latest.
+      .filter((row, index, all) => all.findIndex((other) => other.href === row.href) === index)
       .slice(0, 40);
   }, [recent, shelf, what]);
   return (

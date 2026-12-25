@@ -57,7 +57,7 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
     setPreview(null);
     setError(null);
     if (!magnet) {
-      setError('No magnet for it: its files cannot be read before it is downloaded');
+      setError('No magnet: its files cannot be read yet');
       return;
     }
     let alive = true;
@@ -129,12 +129,12 @@ export function ReleaseMatching({ magnet, paths, missing = [], onChange, classNa
     })));
   }, [command, preview, videos]);
 
-  if (error) return <p className={'text-xs text-destructive ' + (className ?? '')}>{error}</p>;
+  if (error) return <p className={'text-[13px] text-destructive ' + (className ?? '')}>{error}</p>;
   if (!preview) {
-    return <p className={'flex items-center gap-1.5 text-xs text-muted-foreground ' + (className ?? '')}><Spinner className='size-3' /> Reading its files…</p>;
+    return <p className={'flex items-center gap-1.5 text-[13px] text-muted-foreground ' + (className ?? '')}><Spinner className='size-3' /> Reading its files</p>;
   }
   if (targets.length === 0 && !anilistId) {
-    return <p className={'text-xs text-warning ' + (className ?? '')}>The library has no episodes of its seasons to match its {videos.length} file{videos.length === 1 ? '' : 's'} to.</p>;
+    return <p className={'text-[13px] text-warning ' + (className ?? '')}>The library has no episodes to match its {videos.length} file{videos.length === 1 ? '' : 's'} to.</p>;
   }
   return (
     <div className={bare ? (className ?? '') : 'flex max-h-[32rem] flex-col gap-1.5 ' + (className ?? '')}>

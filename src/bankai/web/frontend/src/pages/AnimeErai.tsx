@@ -1,27 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Magnet, RefreshCw, Replace, Subtitles } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { copyText } from '@/lib/clipboard';
-import { SuggestField, type Suggestion } from '@/components/suggest-field';
-
-import { StatusTag } from '@/components/status-tag';
+import { Download, ExternalLink, Magnet, RefreshCw, Replace } from 'lucide-react';
+import {
+  Button, NativeSelect, NativeSelectOption, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
+} from '@zonsh/ui';
+import { FindBar, FindPager, Quiet } from '@/components/find/find-bar';
 import { ReplaceDialog, replaceLabel, type ReplaceCandidate } from '@/components/ReplaceDialog';
-import { Button } from '@zonsh/ui';
-import { Empty, EmptyActions, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { StatusTag } from '@/components/status-tag';
+import { SuggestField, useSuggestions, type Suggestion } from '@/components/suggest-field';
 import { api, eraiPath, recall, type EraiCodec, type EraiKind, type EraiPage, type EraiRelease, type EraiResolution } from '@/lib/api';
-import { timeAgo } from '@/lib/utils';
-import { cn } from '@zonsh/ui';
+import { copyText } from '@/lib/clipboard';
+import { ago } from '@/lib/time';
+import { toast } from '@/lib/toast';
 
 type GermanFilter = 'all' | 'yes' | 'no';
 
 const RES_KEY = 'bankai:erai:resolution';
 const CODEC_KEY = 'bankai:erai:codec';
 const KIND_KEY = 'bankai:erai:kind';
-const CODECS: Array<[EraiCodec, string]> = [['all', 'All'], ['hevc', 'HEVC'], ['avc', 'AVC']];
+const CODECS: Array<[EraiCodec, string]> = [['all', 'Any codec'], ['hevc', 'HEVC'], ['avc', 'AVC']];
 const RESOLUTIONS: EraiResolution[] = ['1080p', '720p', 'SD', 'all'];
 // What Erai's category says a release is. A finale counts as airing; a batch of encodes is both.
 const KINDS: Array<{ value: EraiKind; label: string }> = [
@@ -29,7 +26,7 @@ const KINDS: Array<{ value: EraiKind; label: string }> = [
   { value: 'airing', label: 'Airing' },
   { value: 'encoded', label: 'Encoded' },
   { value: 'batch', label: 'Batch' },
-  { value: 'special', label: 'Movies & specials' },
+  { value: 'special', label: 'Films and specials' },
 ];
 
 // 1080p unless this browser chose otherwise: the other qualities rarely matter.
@@ -117,45 +114,37 @@ const STATUS: Record<string, { label: string; variant: 'success' | 'warning' | '
 // A release bankai is already fetching or has: nothing to replace with it.
 const TAKEN = new Set(['done', 'existing', 'queued', 'downloading', 'complete', 'transferring', 'deleting']);
 
-function SubtitleChips({ row, languages }: { row: EraiRelease; languages: Record<string, string> }) {
-  // German first: it is the one this page is for.
-  const codes = [...row.subs].sort((a, b) => Number(b === 'de') - Number(a === 'de'));
+/** Its subtitle languages in a line, German first and lit. */
+function Subtitles({ row, languages }: { row: EraiRelease; languages: Record<string, string> }) {
+  const rest = row.subs.filter((code) => code !== 'de');
   return (
-    <div className='flex flex-wrap gap-1'>
-      {codes.map((code) => (
-        <span
-          key={code}
-          title={languages[code] ?? code}
-          className={cn(
-            'rounded-item px-1.5 py-0.5 font-mono text-[0.65rem] uppercase',
-            code === 'de' ? 'bg-success/20 font-semibold text-success' : 'bg-foreground/[0.06] text-muted-foreground',
-          )}
-        >
-          {code}
-        </span>
-      ))}
-      {codes.length === 0 && <span className='text-xs text-muted-foreground'>none listed</span>}
-    </div>
+    <span className='flex gap-1.5 overflow-hidden font-mono text-[12.5px] uppercase text-muted-foreground' title={row.subs.map((code) => languages[code] ?? code).join(', ') || undefined}>
+      {row.subs.includes('de') && <span className='font-[640] text-success'>de</span>}
+      <span className='truncate'>{rest.join(' ')}</span>
+      {row.subs.length === 0 && '–'}
+    </span>
   );
 }
 
 /**
- * The Erai-raws listing. ``embedded`` drops the page header, for showing one
+ * The Erai-raws listing. ``embedded``: showing one
  * anime's releases in a dialog opened from review; ``initialQuery`` is what
  * it opens searched for. ``replaceFor`` is the review card it was opened
- * from: each row can then replace what that card holds. ``inSearch``: one of
- * Search's sources (Nov 2026; its own tab before), under Search's heading.
+ * from: each row can then replace what that card holds. ``scope``: the source
+ * switch of Search, whose source it is; ``asked``: words handed to it there.
  */
 export default function AnimeErai({
   initialQuery = '',
   embedded = false,
-  inSearch = false,
+  scope,
+  asked,
   replaceFor,
   onReplaced,
 }: {
   initialQuery?: string;
   embedded?: boolean;
-  inSearch?: boolean;
+  scope?: ReactNode;
+  asked?: { query: string } | null;
   replaceFor?: { key: string; label: string };
   onReplaced?: () => void;
 } = {}) {
@@ -172,7 +161,8 @@ export default function AnimeErai({
   const [data, setData] = useState<EraiPage | undefined>(() => recall<EraiPage>(eraiPath(start.page, start.query, start.german, storedResolution(), storedCodec(), storedKind())));
   const [loading, setLoading] = useState(() => recall(eraiPath(start.page, start.query, start.german, storedResolution(), storedCodec(), storedKind())) === undefined);
   const [refreshing, setRefreshing] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const suggest = useSuggestions({ value: query, onValueChange: setQuery, load: suggestShows, label: 'Erai-raws' });
+  useEffect(() => { if (asked) setQuery(asked.query); }, [asked]);
   // The row being considered for a replacement.
   const [candidate, setCandidate] = useState<ReplaceCandidate | null>(null);
   // Rows being queued in the background, so several can be replaced in a row.
@@ -238,7 +228,7 @@ export default function AnimeErai({
     setRefreshing(true);
     try {
       const result = await api.refreshErai();
-      toast.success(result.refreshing ? 'Reading Erai-raws feeds; new releases appear within a minute' : 'Set the Erai-raws feed token first');
+      toast.success(result.refreshing ? 'Reading the feeds' : 'Set the feed token first');
       window.setTimeout(() => void load(), 30_000);
     } catch (error: any) {
       toast.error(error.message);
@@ -249,178 +239,107 @@ export default function AnimeErai({
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
-  return (
-    <div className={cn('flex min-h-0 flex-col gap-4', embedded && 'flex-1')}>
-      {!embedded && <div className={cn('flex flex-wrap justify-between gap-3', inSearch ? 'items-center' : 'items-end')}>
-        <p className='text-xs text-muted-foreground'>
-          {data?.configured && (
-            <>
-              {data.known.toLocaleString()} releases read{data.complete ? '' : ', still reading back through the history'}
-              {data.updated_at ? ` · updated ${timeAgo(data.updated_at)}` : ''}
-            </>
-          )}
-        </p>
-        <Button variant='secondary' size={inSearch ? 'sm' : undefined} onClick={() => void refresh()} disabled={refreshing || !data?.configured}>
-          <RefreshCw data-icon='inline-start' className={refreshing ? 'animate-spin' : ''} /> Read feeds now
-        </Button>
-      </div>}
+  const filters_ = (
+    <>
+      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={kind} onChange={(event) => setKind(event.target.value as EraiKind)} aria-label='Kind of release'>
+        {KINDS.map((item) => <NativeSelectOption key={item.value} value={item.value}>{item.label}</NativeSelectOption>)}
+      </NativeSelect>
+      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={res} onChange={(event) => setRes(event.target.value as EraiResolution)} aria-label='Resolution'>
+        {RESOLUTIONS.map((value) => <NativeSelectOption key={value} value={value}>{value === 'all' ? 'Any resolution' : value}</NativeSelectOption>)}
+      </NativeSelect>
+      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={codec} onChange={(event) => setCodec(event.target.value as EraiCodec)} aria-label='Codec'>
+        {CODECS.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+      </NativeSelect>
+      <ToggleGroup<GermanFilter> aria-label='German subtitles' value={[german]} onValueChange={(values) => values[0] && setGerman(values[0])}>
+        <ToggleGroupItem<GermanFilter> value='all'>All</ToggleGroupItem>
+        <ToggleGroupItem<GermanFilter> value='yes'>German</ToggleGroupItem>
+        <ToggleGroupItem<GermanFilter> value='no'>No German</ToggleGroupItem>
+      </ToggleGroup>
+      <span className='ml-auto flex items-center gap-2 font-mono text-[12.5px] text-muted-foreground'>
+        {data && <span title={`${data.known.toLocaleString('en')} read${data.complete ? '' : ', reading back through the history'}${data.updated_at ? `, updated ${ago(data.updated_at)}` : ''}`}><span className='text-foreground'>{data.total.toLocaleString('en')}</span> releases</span>}
+        {!embedded && <Button size='icon-sm' variant='ghost' aria-label='Read the feeds now' title='Read the feeds now' onClick={() => void refresh()} disabled={refreshing || !data?.configured}><RefreshCw className={refreshing ? 'animate-spin' : ''} /></Button>}
+      </span>
+    </>
+  );
 
-      {data?.configured && data.error && (
-        <div className='rounded-control border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning'>
-          {data.error}. <Link to='/a/settings' className='underline underline-offset-4'>Anime Settings</Link>
+  return (
+    <div className={cn('flex min-h-0 flex-col', embedded && 'flex-1 gap-2')}>
+      {embedded ? (
+        <div className='flex flex-wrap items-center gap-1.5'>
+          <SuggestField className='w-64 max-sm:w-full' value={query} onValueChange={setQuery} load={suggestShows} placeholder='Show or release' label='Erai-raws' />
+          {filters_}
+        </div>
+      ) : (
+        <div className='relative z-20'>
+          <FindBar value={query} onChange={suggest.typed} busy={loading} label='Search Erai-raws' placeholder='Show or release' input={suggest.input} onKeyDown={suggest.onKeyDown} scope={scope}>{filters_}</FindBar>
+          <div className='absolute left-0 top-12'>{suggest.list && <div className='relative w-[36rem] max-w-[90vw]'>{suggest.list}</div>}</div>
         </div>
       )}
 
-      {data && !data.configured ? (
-        <Empty>
-          <EmptyMedia><Subtitles /></EmptyMedia>
-          <EmptyTitle>Connect your Erai-raws account</EmptyTitle>
-          <EmptyDescription>On any show page on erai-raws.info, right-click FHD under RSS Links, copy the link and paste it into Anime Settings as "Erai-raws feed token". bankai keeps only the token from it.</EmptyDescription>
-          <EmptyActions>
-            <Button nativeButton={false} render={<Link to='/a/settings' />}>Open Anime Settings</Button>
-          </EmptyActions>
-        </Empty>
-      ) : (
-        <>
-          <div className='flex flex-wrap items-center gap-3'>
-            <SuggestField
-              className='min-w-64 flex-1 sm:max-w-sm'
-              inputRef={searchRef}
-              value={query}
-              onValueChange={setQuery}
-              load={suggestShows}
-              placeholder='Filter by show or release name…'
-              label='Filter Erai-raws releases'
-            />
-            <Select items={KINDS} value={kind} onValueChange={(value) => value !== null && setKind(value as EraiKind)}>
-              <SelectTrigger aria-label='Kind of release' className='w-44'><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {KINDS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <ToggleGroup<EraiResolution> aria-label='Resolution' value={[res]} onValueChange={(values) => values[0] && setRes(values[0])}>
-              {RESOLUTIONS.map((value) => (
-                <ToggleGroupItem<EraiResolution> key={value} value={value}>{value === 'all' ? 'All' : value}</ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <ToggleGroup<EraiCodec> aria-label='Codec' value={[codec]} onValueChange={(values) => values[0] && setCodec(values[0])}>
-              {CODECS.map(([value, label]) => (
-                <ToggleGroupItem<EraiCodec> key={value} value={value}>{label}</ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <ToggleGroup<GermanFilter> aria-label='German subtitles' value={[german]} onValueChange={(values) => values[0] && setGerman(values[0])}>
-              <ToggleGroupItem<GermanFilter> value='all'>All</ToggleGroupItem>
-              <ToggleGroupItem<GermanFilter> value='yes'>German</ToggleGroupItem>
-              <ToggleGroupItem<GermanFilter> value='no'>No German</ToggleGroupItem>
-            </ToggleGroup>
-            <span className='ml-auto text-xs text-muted-foreground'>{data ? data.total.toLocaleString() + ' releases' : ''}</span>
-          </div>
-
-          <Table variant='plain' size='sm' className='min-w-[980px]' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
-              <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
-                <TableRow>
-                  <TableHead>Release</TableHead>
-                  <TableHead>Subtitles</TableHead>
-                  <TableHead>Quality</TableHead>
-                  <TableHead numeric>Size</TableHead>
-                  <TableHead>Released</TableHead>
-                  <TableHead>bankai</TableHead>
-                  <TableHead align='end'>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading && !data && (
-                  <TableRow><TableCell colSpan={7} className='py-8 text-center text-muted-foreground'>Loading…</TableCell></TableRow>
-                )}
-                {data && data.items.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className='py-8 text-center text-muted-foreground'>
-                      {data.empty_show ? (
-                        <>
-                          Erai-raws has a page for this show, but lists no release on it: older shows are often emptied there.
-                          Nyaa may still have its torrents.{' '}
-                          <a href={data.empty_show} target='_blank' rel='noreferrer' className='link'>Open the page</a>
-                        </>
-                      ) : data.known ? 'No release matches.' : 'Nothing read yet; the feeds are read every ten minutes.'}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {data?.items.map((row) => {
-                  const status = row.status ? STATUS[row.status] ?? { label: row.status, variant: 'muted' as const } : null;
-                  return (
-                    <TableRow key={row.info_hash}>
-                      <TableCell className='max-w-[30rem] py-2'>
-                        <p className='truncate text-foreground' title={row.name}>{row.name}</p>
-                        {row.category && <p className='text-[0.68rem] text-muted-foreground'>{row.category.split('][').join(' · ')}</p>}
-                      </TableCell>
-                      <TableCell className='max-w-[18rem] py-2'><SubtitleChips row={row} languages={data.languages} /></TableCell>
-                      <TableCell className='whitespace-nowrap py-2 font-mono text-xs text-muted-foreground'>
-                        {row.resolution}{' '}
-                        <StatusTag variant={row.codec === 'hevc' ? 'success' : 'warning'}>{row.codec.toUpperCase()}</StatusTag>
-                      </TableCell>
-                      <TableCell numeric className='py-2 text-xs text-muted-foreground'>{row.size}</TableCell>
-                      <TableCell className='whitespace-nowrap py-2 text-xs text-muted-foreground'>{timeAgo(row.published)}</TableCell>
-                      <TableCell className='py-2'>
-                        {status ? <StatusTag variant={status.variant} title={row.reason ?? undefined}>{status.label}</StatusTag> : <span className='text-xs text-muted-foreground'>—</span>}
-                      </TableCell>
-                      <TableCell className='whitespace-nowrap py-2'>
-                        {/* Download (or Use, for a review card) and the release's page, side by side. */}
-                        <div className='flex items-center justify-end gap-1'>
-                          {row.episodes ? (
-                            <Button
-                              size='sm'
-                              variant={row.german ? 'primary' : 'secondary'}
-                              disabled={TAKEN.has(row.status ?? '') || queueing.has(row.info_hash)}
-                              title={TAKEN.has(row.status ?? '')
-                                ? 'bankai already has this release'
-                                : replaceFor ? 'Take this release in place of what the card holds' : 'Download it for the AniList entry its name says; what it changes is shown first'}
-                              onClick={() => consider(row)}
-                            >
-                              {replaceFor ? <Replace data-icon='inline-start' /> : <Download data-icon='inline-start' />}{' '}
-                              {queueing.has(row.info_hash) ? 'Queueing…' : replaceFor ? replaceLabel(row.episodes) : 'Download'}
-                            </Button>
-                          ) : <span className='px-2 text-xs text-muted-foreground' title='Its episode numbers cannot be read from the name'>—</span>}
-                          {row.magnet && (
-                            <Button
-                              size='icon-sm'
-                              variant='ghost'
-                              title='Copy magnet link'
-                              aria-label={'Copy the magnet link of ' + row.name}
-                              onClick={() => void copyMagnet(row)}
-                            >
-                              <Magnet />
-                            </Button>
-                          )}
-                          {row.page && (
-                            <Button
-                              size='icon-sm'
-                              variant='ghost'
-                              title='Open on erai-raws.info'
-                              nativeButton={false}
-                              render={<a href={row.page} target='_blank' rel='noreferrer' aria-label={'Open ' + row.name + ' on erai-raws.info'} />}
-                            >
-                              <ExternalLink />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-          </Table>
-
-          {data && pages > 1 && (
-            <div className='flex items-center justify-end gap-2 text-sm text-muted-foreground'>
-              <Button size='icon' variant='secondary' disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} aria-label='Previous page'><ChevronLeft /></Button>
-              <span>Page {page + 1} of {pages}</span>
-              <Button size='icon' variant='secondary' disabled={page + 1 >= pages} onClick={() => setPage((n) => n + 1)} aria-label='Next page'><ChevronRight /></Button>
-            </div>
-          )}
-        </>
+      {data?.configured && data.error && (
+        <p className='py-2 text-[13px] text-warning'>{data.error} <Link to='/a/settings' className='underline underline-offset-4'>Settings</Link></p>
       )}
+
+      {data && !data.configured ? (
+        <Quiet>
+          No feed token. On a show page of erai-raws.info, copy the FHD link under RSS Links into <Link to='/a/settings' className='text-foreground underline underline-offset-4'>Settings</Link>.
+        </Quiet>
+      ) : data && data.items.length === 0 ? (
+        <Quiet>
+          {data.empty_show
+            ? <>Its page there is empty, as older shows' often are; nyaa may still have it. <a href={data.empty_show} target='_blank' rel='noreferrer' className='text-foreground underline underline-offset-4'>Open the page</a></>
+            : data.known ? 'Nothing found.' : 'Nothing read yet; the feeds are read every ten minutes.'}
+        </Quiet>
+      ) : (
+        <Table variant='plain' size='sm' containerProps={{ className: embedded ? 'mx-0 min-h-0 w-full flex-1 overflow-auto' : undefined }}>
+          <TableHeader className={embedded ? 'sticky top-0 z-10 bg-popover' : undefined}>
+            <TableRow>
+              <TableHead className='w-full'>Release</TableHead>
+              <TableHead className='max-lg:hidden'>Subtitles</TableHead>
+              <TableHead className='max-md:hidden'>Picture</TableHead>
+              <TableHead numeric className='max-md:hidden'>Size</TableHead>
+              <TableHead numeric className='max-sm:hidden'>Age</TableHead>
+              <TableHead><span className='sr-only'>Actions</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data?.items.map((row) => {
+              const status = row.status ? STATUS[row.status] ?? { label: row.status, variant: 'muted' as const } : null;
+              const taken = TAKEN.has(row.status ?? '') || queueing.has(row.info_hash);
+              return (
+                <TableRow key={row.info_hash} className='data-row'>
+                  <TableCell className='max-w-0 py-1.5'>
+                    <span className='flex items-center gap-2'>
+                      <span className='truncate' title={row.category ? `${row.name}\n${row.category.split('][').join(', ')}` : row.name}>{row.name}</span>
+                      {status && <StatusTag variant={status.variant} title={row.reason ?? undefined}>{status.label}</StatusTag>}
+                    </span>
+                    <span className='flex gap-2 font-mono text-[12.5px] text-muted-foreground md:hidden'>
+                      <span className='shrink-0'>{[row.resolution, row.codec.toUpperCase(), row.size].filter(Boolean).join(', ')}</span>
+                      {row.subs.includes('de') && <span className='font-[640] text-success'>DE</span>}
+                    </span>
+                  </TableCell>
+                  <TableCell className='max-w-[15rem] py-1.5 max-lg:hidden'><Subtitles row={row} languages={data.languages} /></TableCell>
+                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>{row.resolution} <span className={row.codec === 'hevc' ? 'text-success' : 'text-warning'}>{row.codec.toUpperCase()}</span></TableCell>
+                  <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-md:hidden'>{row.size}</TableCell>
+                  <TableCell numeric className='py-1.5 text-muted-foreground max-sm:hidden'>{ago(row.published)}</TableCell>
+                  <TableCell className='py-1'>
+                    <div className='flex items-center justify-end gap-0.5'>
+                      {replaceFor && row.episodes ? (
+                        <Button size='sm' variant='secondary' disabled={taken} title={taken ? 'bankai has it' : undefined} onClick={() => consider(row)}><Replace data-icon='inline-start' /> {replaceLabel(row.episodes)}</Button>
+                      ) : (
+                        <Button size='icon-sm' variant='ghost' disabled={taken || !row.episodes} aria-label={'Download ' + row.name} title={!row.episodes ? 'Its name says no episode number' : taken ? 'bankai has it' : 'Download'} onClick={() => consider(row)}><Download /></Button>
+                      )}
+                      <Button size='icon-sm' variant='ghost' disabled={!row.magnet} aria-label={'Copy the magnet link of ' + row.name} title='Copy magnet link' onClick={() => void copyMagnet(row)}><Magnet /></Button>
+                      <Button size='icon-sm' variant='ghost' disabled={!row.page} title='On erai-raws.info' nativeButton={false} render={<a href={row.page ?? undefined} target='_blank' rel='noreferrer' aria-label={row.name + ' on erai-raws.info'} />}><ExternalLink /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+      {data && pages > 1 && <FindPager page={page} pages={pages} hasNext={page + 1 < pages} onPage={setPage} />}
 
       <ReplaceDialog
         cardKey={replaceFor?.key ?? ''}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from bankai.web import direct
@@ -123,3 +125,23 @@ def test_a_direct_download_takes_no_pipeline_slot():
     jobs = [Job(["direct-download", "--title", "x"]), Job(["pipeline"])]
     assert webjobs._running_count(jobs) == 1
     assert webjobs._is_direct_job(["direct-download"])
+
+
+def test_a_second_search_after_kept_rows(monkeypatch):
+    """The rows a search left and the searches themselves are two stores: one dict for both failed every search
+    after the first with KeyError 0 (Dec 2026)."""
+    from bankai.web import direct
+
+    async def nothing(*args, **kwargs):
+        return []
+
+    async def search(self, query, **kwargs):
+        from bankai.torrent.prowlarr import TorrentCandidate
+
+        return [TorrentCandidate(title=f"{query} 1080p", size_bytes=1, seeders=1, leechers=0, indexer="x", indexer_id=None, download_url="", info_url=None, publish_date=None, magnet_uri="magnet:?xt=urn:btih:" + "a" * 40, info_hash=query[0] * 40)]
+
+    monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient.search", search)
+    monkeypatch.setattr("bankai.web.avistaz.mas_search", nothing)
+    assert asyncio.run(direct.search("alpha", kind="movie"))["found"] == 1
+    assert asyncio.run(direct.search("beta", kind="movie"))["found"] == 1
+    assert direct.found("a" * 40) is not None

@@ -14,9 +14,9 @@ import { useProgressive } from '@/lib/progressive';
 import { inBackground, toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import {
-  Button, Card, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, Empty, EmptyMedia, EmptyTitle,
+  Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, 
   InputGroup, InputGroupAddon, InputGroupInput, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
-  Skeleton, Slider, Spinner, Switch, Tabs, TabsList, TabsTab,
+  Skeleton, Slider, Spinner, Switch, ToggleGroup, ToggleGroupItem,
 } from '@zonsh/ui';
 
 const SLOTS: ArtworkBoardSlot[] = ['poster', 'landscape', 'logo', 'fanart'];
@@ -36,7 +36,7 @@ const FILTERS: Array<{ value: Filter; label: string; help: string; test: (title:
   { value: 'missing', label: 'Missing', help: 'No thumb or poster with the title, no logo or no backdrop on TMDB', test: (title) => hasFlag(title, 'none') },
   { value: 'dark', label: 'Dark logo', help: 'Hard to see on the TV', test: (title) => hasFlag(title, 'dark') },
   { value: 'tall', label: 'Tall logo', help: 'Shows small on the TV', test: (title) => hasFlag(title, 'tall') },
-  { value: 'hand', label: 'Chosen by you', help: 'The rules leave these alone', test: (title) => SLOTS.some((slot) => title.art[slot].by_hand) },
+  { value: 'hand', label: 'By hand', help: 'The rules leave these alone', test: (title) => SLOTS.some((slot) => title.art[slot].by_hand) },
 ];
 
 const asParams = (rules: ArtworkTuning): Record<string, string> =>
@@ -112,34 +112,31 @@ export default function Artwork() {
   };
 
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='flex flex-col gap-3'>
       <div className='flex flex-wrap items-center gap-2'>
         {changed ? (
-          <div className='flex items-center gap-2 text-sm'>
-            {trying ? <Spinner /> : null}
-            <span><span className='font-mono tabular-nums'>{willChange.length}</span> title{willChange.length === 1 ? '' : 's'} would change</span>
-          </div>
+          <p className='flex min-h-8 items-center gap-2 text-[13px]'>
+            <span className='wide text-[17px] font-[680] text-brand'>{willChange.length}</span> would change {trying && <Spinner className='size-3.5' />}
+          </p>
         ) : (
-          <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)} className='w-auto max-w-full overflow-x-auto'>
-            <TabsList>
-              {FILTERS.map((one) => (
-                <TabsTab key={one.value} value={one.value} title={one.help}>
-                  {one.label} <span className='font-mono text-xs tabular-nums text-muted-foreground'>{titles ? titles.filter(one.test).length : '–'}</span>
-                </TabsTab>
-              ))}
-            </TabsList>
-          </Tabs>
+          <ToggleGroup aria-label='Titles' className='flex-wrap' value={[filter]} onValueChange={(value) => value[0] && setFilter(value[0] as Filter)}>
+            {FILTERS.map((one) => (
+              <ToggleGroupItem key={one.value} value={one.value} title={one.help}>
+                {one.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{titles ? titles.filter(one.test).length : ''}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         )}
         <InputGroup className='w-56 max-md:w-full'>
           <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput placeholder='Any title' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Find a title' />
+          <InputGroupInput placeholder='Title' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Find a title' />
         </InputGroup>
         <Button className='ml-auto' variant={draft ? 'ghost' : 'secondary'} disabled={!saved} onClick={() => setDraft(draft ? null : saved)}>
           {draft ? <X data-icon='inline-start' /> : <SlidersHorizontal data-icon='inline-start' />} {draft ? 'Close rules' : 'Rules'}
         </Button>
       </div>
 
-      <div className={cn('grid items-start gap-4', draft && 'lg:grid-cols-[minmax(0,1fr)_20rem]')}>
+      <div className={cn('grid items-start gap-4', draft && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
         {draft && standard && (
           <RulesPanel
             draft={draft} standard={standard} changed={changed} trying={trying} count={willChange.length}
@@ -148,12 +145,12 @@ export default function Artwork() {
           />
         )}
         {titles === null ? (
-          <div className={GRID}>{Array.from({ length: 12 }, (_, n) => <Skeleton key={n} className='h-52' />)}</div>
+          <div className={GRID}>{Array.from({ length: 12 }, (_, n) => <Skeleton key={n} className='h-32' />)}</div>
         ) : cards.length === 0 ? (
-          <Empty>
-            <EmptyMedia><Check /></EmptyMedia>
-            <EmptyTitle>{query ? 'No such title' : changed ? 'These rules change nothing' : 'Nothing here'}</EmptyTitle>
-          </Empty>
+          <div className='flex flex-col items-center gap-3 py-20'>
+            <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>無</span>
+            <p className='text-muted-foreground'>{query ? 'No such title' : changed ? 'Nothing changes' : 'Nothing here'}</p>
+          </div>
         ) : (
           <div className={GRID}>
             {cards.map((title) => (
@@ -176,7 +173,9 @@ export default function Artwork() {
   );
 }
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3';
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,29rem),1fr))] gap-x-6 gap-y-4';
+// Each picture as wide as its shape asks, all of a row one height.
+const SHAPE: Record<ArtworkBoardSlot, number> = { poster: 2 / 3, landscape: 16 / 9, logo: 16 / 9, fanart: 16 / 9 };
 const idOf = (title: ArtworkBoardTitle) => `${title.kind}:${title.tmdb_id}`;
 
 /** One picture as the TV shows it: a poster upright, a thumb or backdrop wide, a logo on black. */
@@ -185,7 +184,7 @@ function Art({ url, slot, className }: { url: string | null | undefined; slot: s
   useEffect(() => setFailed(false), [url]);
   const upright = slot === 'poster' || slot.startsWith('season:');
   return (
-    <span className={cn('block w-full overflow-hidden rounded-md', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
+    <span className={cn('block w-full overflow-hidden rounded-[2px]', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
       {url && !failed ? (
         <img src={url} alt='' loading='lazy' onError={() => setFailed(true)} className={cn('size-full', slot === 'logo' ? 'object-contain p-[8%]' : 'object-cover')} />
       ) : (
@@ -195,20 +194,21 @@ function Art({ url, slot, className }: { url: string | null | undefined; slot: s
   );
 }
 
-function SlotButton({ title, slot, onOpen, className }: { title: ArtworkBoardTitle; slot: ArtworkBoardSlot; onOpen: (slot: string) => void; className?: string }) {
+function SlotButton({ title, slot, onOpen }: { title: ArtworkBoardTitle; slot: ArtworkBoardSlot; onOpen: (slot: string) => void }) {
   const art = title.art[slot];
   const flags = title.flags[slot] ?? [];
   // A poster or thumb is there all the same, without the title on it.
   const words = flags.map((flag) => (flag === 'none' && art.url ? 'no title' : FLAG_WORDS[flag])).join(', ');
   return (
-    <button type='button' onClick={() => onOpen(slot)} className={cn('group relative block rounded-md focus-ring', className)}
+    <button type='button' onClick={() => onOpen(slot)} style={{ flex: `${SHAPE[slot]} 1 0` }}
+      className='group relative block min-w-0 cursor-pointer focus-ring'
       aria-label={`${SLOT_NAME[slot]} of ${title.name}${words ? `: ${words}` : ''}`}>
       <Art url={art.preview} slot={slot} className='transition-opacity group-hover:opacity-80' />
       {flags.length > 0 && (
-        <span className='absolute left-1 top-1 max-w-[calc(100%-0.5rem)] truncate rounded bg-black/80 px-1.5 py-0.5 text-[0.68rem] leading-tight text-warning'>{words}</span>
+        <span className='absolute inset-x-0 bottom-0 truncate bg-background/90 px-1.5 py-0.5 text-left font-mono text-[12px] leading-tight text-warning' title={words}>{words}</span>
       )}
       {art.by_hand && (
-        <span className='absolute right-1 top-1 rounded-full bg-black/80 p-1 text-white' title='Chosen by you'><Hand className='size-3' aria-hidden='true' /></span>
+        <span className='absolute right-1 top-1 rounded-item bg-background/90 p-1 text-brand' title='Chosen by hand'><Hand className='size-3' aria-hidden='true' /></span>
       )}
     </button>
   );
@@ -216,46 +216,35 @@ function SlotButton({ title, slot, onOpen, className }: { title: ArtworkBoardTit
 
 function TitleCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot: string) => void }) {
   return (
-    <Card className='flex flex-col gap-2 p-3'>
+    <div className='offscreen-skip flex flex-col gap-1.5 [contain-intrinsic-size:auto_130px]'>
       <Name title={title} />
-      {/* The poster's height is the two wide pictures' beside it. */}
-      <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,1.62fr)] gap-2'>
-        <SlotButton title={title} slot='poster' onOpen={onOpen} />
-        <div className='flex flex-col justify-between gap-2'>
-          <SlotButton title={title} slot='landscape' onOpen={onOpen} />
-          <div className='grid grid-cols-2 gap-2'>
-            <SlotButton title={title} slot='logo' onOpen={onOpen} />
-            <SlotButton title={title} slot='fanart' onOpen={onOpen} />
-          </div>
-        </div>
-      </div>
-    </Card>
+      <div className='flex gap-1'>{SLOTS.map((slot) => <SlotButton key={slot} title={title} slot={slot} onOpen={onOpen} />)}</div>
+    </div>
   );
 }
 
 function ChangeCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot: string) => void }) {
   return (
-    <Card className='flex flex-col gap-2 p-3'>
+    <div className='flex flex-col gap-1.5'>
       <Name title={title} />
-      {SLOTS.filter((slot) => title.after?.[slot]).map((slot) => (
-        <button key={slot} type='button' onClick={() => onOpen(slot)} className='flex flex-col gap-1 rounded-md text-left focus-ring' aria-label={`${SLOT_NAME[slot]} of ${title.name}`}>
-          <span className='text-xs text-muted-foreground'>{SLOT_NAME[slot]}</span>
-          <span className='grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2'>
-            <Art url={title.art[slot].preview} slot={slot} />
+      <div className='flex flex-col gap-2'>
+        {SLOTS.filter((slot) => title.after?.[slot]).map((slot) => (
+          <button key={slot} type='button' onClick={() => onOpen(slot)} className='grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 focus-ring' aria-label={`${SLOT_NAME[slot]} of ${title.name}`}>
+            <Art url={title.art[slot].preview} slot={slot} className={slot === 'poster' ? 'ml-auto max-w-28' : undefined} />
             <ArrowRight className='size-4 text-muted-foreground' aria-label='becomes' />
-            <Art url={title.after?.[slot]?.preview} slot={slot} />
-          </span>
-        </button>
-      ))}
-    </Card>
+            <Art url={title.after?.[slot]?.preview} slot={slot} className={slot === 'poster' ? 'max-w-28' : undefined} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
 function Name({ title }: { title: ArtworkBoardTitle }) {
   return (
-    <div className='flex min-w-0 items-baseline gap-1.5 text-sm'>
-      <span className='truncate font-medium' title={title.name}>{title.name}</span>
-      <span className='shrink-0 text-xs text-muted-foreground'>{[title.year, title.kind === 'show' ? 'Show' : null].filter(Boolean).join(' · ')}</span>
+    <div className='flex min-w-0 items-baseline gap-2 text-[13.5px]'>
+      <span className='truncate font-[620]' title={title.name}>{title.name}</span>
+      <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{title.year}{title.kind === 'show' ? ' show' : ''}</span>
     </div>
   );
 }
@@ -299,8 +288,8 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
   useEffect(() => {
     if (!title) return;
     const onKey = (event: KeyboardEvent) => {
-      // The slot tabs move with the arrows themselves.
-      if ((event.target as HTMLElement).closest('[role="tab"], input')) return;
+      // The slots' buttons move with the arrows themselves.
+      if ((event.target as HTMLElement).closest('[data-slot=toggle-group], input')) return;
       if (event.key === 'ArrowLeft') onPrevious?.();
       if (event.key === 'ArrowRight') onNext?.();
     };
@@ -352,15 +341,13 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
           <DialogTitle>{title?.name} {title?.year && <span className='text-muted-foreground'>{title.year}</span>}</DialogTitle>
           <DialogDescription className='sr-only'>Its artwork, and the other pictures it could have</DialogDescription>
           <div className='flex flex-wrap items-center gap-2'>
-            <Tabs value={current?.slot ?? slot} onValueChange={(value) => onSlot(String(value))} className='w-auto max-w-full overflow-x-auto'>
-              <TabsList>
-                {(report ? slots : SLOTS.map((one) => ({ slot: one, label: SLOT_NAME[one] }))).map((one) => (
-                  <TabsTab key={one.slot} value={one.slot}>{one.label}</TabsTab>
-                ))}
-              </TabsList>
-            </Tabs>
+            <ToggleGroup aria-label='Picture' className='flex-wrap' value={[current?.slot ?? slot]} onValueChange={(value) => value[0] && onSlot(value[0])}>
+              {(report ? slots : SLOTS.map((one) => ({ slot: one, label: SLOT_NAME[one] }))).map((one) => (
+                <ToggleGroupItem key={one.slot} value={one.slot}>{one.label}</ToggleGroupItem>
+              ))}
+            </ToggleGroup>
             <div className='ml-auto flex items-center gap-1'>
-              {position && <span className='mr-1 font-mono text-xs tabular-nums text-muted-foreground'>{position}</span>}
+              {position && <span className='mr-1 font-mono text-[12.5px] text-muted-foreground'>{position}</span>}
               <Button size='icon-sm' variant='ghost' aria-label='Previous title' title='Previous title (←)' disabled={!onPrevious} onClick={onPrevious}><ChevronLeft /></Button>
               <Button size='icon-sm' variant='ghost' aria-label='Next title' title='Next title (→)' disabled={!onNext} onClick={onNext}><ChevronRight /></Button>
             </div>
@@ -371,13 +358,13 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
             <div className='grid items-start gap-6 md:grid-cols-[18rem_minmax(0,1fr)]'>
               <div className='flex flex-col gap-3 md:sticky md:top-0'>
                 <div className={cn(upright && 'max-md:w-40')}><Art url={sized(now, upright)} slot={current.slot} /></div>
-                <div className='flex flex-col gap-1 text-sm'>
-                  <span className='font-medium'>{current.by_hand ? 'Chosen by you' : now ? 'Chosen automatically' : 'No picture'}</span>
-                  <span className='text-muted-foreground'>{why(current, chosen, report)}</span>
+                <div className='flex flex-col gap-0.5 text-[13px]'>
+                  <span className={cn('font-[620]', current.by_hand && 'text-brand')}>{current.by_hand ? 'By hand' : now ? 'Automatic' : 'No picture'}</span>
+                  {!current.by_hand && <span className='text-muted-foreground'>{why(current, chosen, report)}</span>}
                 </div>
                 {current.by_hand && (
                   <Button size='sm' variant='secondary' className='self-start' disabled={saving !== null} onClick={() => void choose(current, null)}>
-                    <RotateCcw data-icon='inline-start' /> Back to automatic
+                    <RotateCcw data-icon='inline-start' /> Automatic
                   </Button>
                 )}
                 {unread > 0 && report.reader && (
@@ -388,7 +375,7 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
                 )}
               </div>
               {current.candidates.length === 0 ? (
-                <p className='text-sm text-muted-foreground'>TMDB has no {current.label.toLowerCase()} for it.</p>
+                <p className='text-muted-foreground'>TMDB has none</p>
               ) : (
                 <div className={cn('grid gap-3', upright ? 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))]')}>
                   {current.candidates.map((row) => (
@@ -417,20 +404,19 @@ const extraWords = (row: ArtworkLabCandidate) => (row.words ?? []).filter((word)
 
 /** Why the slot shows what it shows, in a sentence. */
 function why(slot: ArtworkLabSlot, chosen: ArtworkLabCandidate | null, report: ArtworkLabReport): string {
-  if (slot.by_hand) return 'The rules leave it alone.';
-  if (!chosen) return slot.candidates.length ? 'None of these fits the rules.' : 'TMDB has none.';
+  if (!chosen) return slot.candidates.length ? 'None fits the rules' : 'TMDB has none';
   const language = languageName(chosen.lang);
-  if (slot.slot === 'fanart') return 'The best voted backdrop without text on it.';
+  if (slot.slot === 'fanart') return 'Best voted without text';
   if (slot.slot === 'logo') {
-    if (chosen.tone !== null && chosen.tone < report.tuning.dark) return `Only dark logos in the languages wanted; the best voted ${language} one.`;
-    return `The best voted ${language} logo light enough for the TV${report.tuning.wide ? ', wide ones first' : ''}.`;
+    if (chosen.tone !== null && chosen.tone < report.tuning.dark) return `Only dark ones, best voted ${language}`;
+    return `Best voted light ${language}${report.tuning.wide ? ', wide first' : ''}`;
   }
   const passed = slot.candidates.filter((row) => row.looked && !row.chosen).length;
-  const after = passed ? ` ${passed} before it ${passed === 1 ? 'was' : 'were'} passed over.` : '';
-  if (slot.verdict === 'clean') return `The best voted ${language} one with only the title on it.${after}`;
-  if (slot.verdict === 'unread') return 'Taken for now: its text is not read yet.';
-  if (slot.verdict === 'ad') return `No picture with only the title was found among the first ${report.tuning.look} of each language, so the best voted one stays.`;
-  return 'No picture with the title on it, so one without text.';
+  const after = passed ? `, ${passed} passed over` : '';
+  if (slot.verdict === 'clean') return `Best voted ${language} with only the title${after}`;
+  if (slot.verdict === 'unread') return 'For now: its text is not read yet';
+  if (slot.verdict === 'ad') return `None with only the title among the first ${report.tuning.look} a language`;
+  return 'None with the title, so one without text';
 }
 
 function Candidate({ row, slot, dark, inUse, saving, disabled, onPick }: {
@@ -445,22 +431,22 @@ function Candidate({ row, slot, dark, inUse, saving, disabled, onPick }: {
     if (!row.read) notes.push({ text: 'Not read', tone: 'text-muted-foreground' });
     else if (row.verdict === 'foreign') notes.push({ text: 'Other script', tone: 'text-warning' });
     else if (row.verdict === 'clean') notes.push({ text: 'Only the title', tone: 'text-success' });
-    else notes.push({ text: `Also says: ${extra.join(' ')}`, tone: 'text-warning', title: extra.join(' ') });
+    else notes.push({ text: `Also: ${extra.join(' ')}`, tone: 'text-warning', title: extra.join(' ') });
   }
   return (
     <button type='button' disabled={disabled || inUse} aria-pressed={inUse} onClick={onPick}
       aria-label={inUse ? 'In use' : `Use this ${languageName(row.lang)} picture`}
-      className={cn('group flex min-w-0 flex-col gap-1 rounded-md text-left focus-ring', !inUse && 'cursor-pointer')}>
+      className={cn('group flex min-w-0 flex-col gap-1 text-left focus-ring', !inUse && 'cursor-pointer')}>
       <span className='relative block w-full'>
-        <Art url={row.preview} slot={slot} className={cn('ring-2 ring-transparent transition-shadow', inUse ? 'ring-success' : 'group-hover:ring-border')} />
-        {inUse && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-success text-black'><Check className='size-3.5' /></span>}
-        {saving && <span className='absolute inset-0 flex items-center justify-center rounded-md bg-background/60'><Spinner /></span>}
+        <Art url={row.preview} slot={slot} className={cn('outline-2 outline-transparent', inUse ? 'outline-brand' : 'group-hover:outline-field-edge')} />
+        {inUse && <span className='absolute right-0 top-0 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
+        {saving && <span className='absolute inset-0 flex items-center justify-center bg-background/60'><Spinner /></span>}
       </span>
-      <span className='flex w-full items-baseline justify-between gap-2 text-xs'>
+      <span className='flex w-full items-baseline justify-between gap-2 text-[12.5px]'>
         <span className='truncate'>{languageName(row.lang)}</span>
-        <span className='shrink-0 font-mono text-[0.68rem] tabular-nums text-muted-foreground' title={`${row.count ?? 0} votes on TMDB, ${row.width}×${row.height}`}>★ {(row.votes ?? 0).toFixed(1)}</span>
+        <span className='shrink-0 font-mono text-muted-foreground' title={`${row.count ?? 0} votes on TMDB, ${row.width}×${row.height}`}>{(row.votes ?? 0).toFixed(1)}</span>
       </span>
-      {notes.map((note) => <span key={note.text} className={cn('line-clamp-2 text-xs', note.tone)} title={note.title}>{note.text}</span>)}
+      {notes.map((note) => <span key={note.text} className={cn('line-clamp-2 text-[12.5px] leading-tight', note.tone)} title={note.title}>{note.text}</span>)}
     </button>
   );
 }
@@ -480,16 +466,15 @@ function RulesPanel({ draft, standard, changed, trying, count, onChange, onUndo,
     </Rule>
   );
   return (
-    <Card className='flex flex-col gap-5 p-4 lg:sticky lg:top-0 lg:order-last lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto'>
+    <aside aria-label='Rules' className='flex flex-col gap-4 bg-card p-4 lg:sticky lg:top-0 lg:order-last lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto'>
       <div className='flex flex-col gap-2'>
         <Button disabled={!changed || trying} onClick={onSave}>
-          {changed && count > 0 ? `Save and change ${count} title${count === 1 ? '' : 's'}` : 'Save'}
+          {changed && count > 0 ? `Save, ${count} change` : 'Save'}
         </Button>
         <div className='flex gap-2'>
           <Button size='sm' variant='ghost' disabled={!changed} onClick={onUndo}><RotateCcw data-icon='inline-start' /> Undo</Button>
-          <Button size='sm' variant='ghost' disabled={JSON.stringify(draft) === JSON.stringify(standard)} onClick={onStandard}>Standard rules</Button>
+          <Button size='sm' variant='ghost' disabled={JSON.stringify(draft) === JSON.stringify(standard)} onClick={onStandard}>Standard</Button>
         </div>
-        <p className='text-xs text-muted-foreground'>Nothing is written until you save. Pictures you chose stay. Anime artwork follows the same rules at its next update.</p>
       </div>
 
       <Rule label='Title language' help='For the German folders. Automatic takes the German artwork only where the German title is another one.'>
@@ -524,7 +509,7 @@ function RulesPanel({ draft, standard, changed, trying, count, onChange, onUndo,
           {slider('tone_look', 'Logos looked at', 'Of each language, for a light one.', 1, 15, 1, (value) => String(value))}
         </>
       )}
-    </Card>
+    </aside>
   );
 }
 
@@ -534,25 +519,21 @@ const LANGUAGES = [
 
 function Rule({ label, help, value, children }: { label: string; help: string; value?: string; children: ReactNode }) {
   return (
-    <div className='flex flex-col gap-2'>
-      <div className='flex items-baseline justify-between gap-2 text-sm'>
+    <div className='flex flex-col gap-2' title={help}>
+      <div className='flex items-baseline justify-between gap-2 text-[13.5px]'>
         <span>{label}</span>
-        {value && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{value}</span>}
+        {value && <span className='font-mono text-[13px] text-muted-foreground'>{value}</span>}
       </div>
       {children}
-      <p className='text-xs text-muted-foreground'>{help}</p>
     </div>
   );
 }
 
 function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className='flex flex-col gap-1'>
-      <div className='flex items-center justify-between gap-2 text-sm'>
-        <span>{label}</span>
-        <Switch checked={checked} aria-label={label} onCheckedChange={onChange} />
-      </div>
-      <p className='text-xs text-muted-foreground'>{help}</p>
+    <div className='flex items-center justify-between gap-2 text-[13.5px]' title={help}>
+      <span>{label}</span>
+      <Switch checked={checked} aria-label={label} onCheckedChange={onChange} />
     </div>
   );
 }

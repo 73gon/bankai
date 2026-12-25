@@ -1,27 +1,24 @@
-import { useState, type FormEvent } from 'react';
-import { BookOpen, Download, ExternalLink, Search, Star } from 'lucide-react';
+import { useState } from 'react';
+import { Download, ExternalLink, Star } from 'lucide-react';
+import { FindBar, Quiet, Seeds, useAskedQuery } from '@/components/find/find-bar';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type MangaEntry, type MangaSearchRow } from '@/lib/api';
 import { anilistName } from '@/lib/anilist';
 import { formatBytes } from '@/lib/utils';
 import { MangaPickDialog } from '@/components/MangaPickDialog';
 import { StatusTag } from '@/components/status-tag';
-import { TruncatedText } from '@/components/TruncatedText';
 import { releaseSpan } from '@/pages/MangaReview';
 import { Button } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { Spinner } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 
 const KNOWN: Record<string, string> = {
-  review: 'In the review',
+  review: 'In Decide',
   queued: 'Downloading',
   downloading: 'Downloading',
   publishing: 'Filing',
   done: 'In the library',
   discarded: 'Discarded',
-  owned: 'Had it all',
+  owned: 'Have it all',
   failed: 'Failed',
 };
 
@@ -33,9 +30,8 @@ export default function MangaSearch() {
   const [downloadFor, setDownloadFor] = useState<MangaSearchRow | null>(null);
   const [follow, setFollow] = useState<string | null>(null);
 
-  async function search(event?: FormEvent) {
-    event?.preventDefault();
-    const q = query.trim();
+  async function search(words = query) {
+    const q = words.trim();
     if (!q) return;
     setSearching(true);
     try {
@@ -48,73 +44,64 @@ export default function MangaSearch() {
     }
   }
 
+  useAskedQuery((asked) => {
+    setQuery(asked);
+    void search(asked);
+  });
+
   return (
-    <div className='flex flex-col gap-6'>
-      <div className='flex flex-wrap items-end justify-between gap-3'>
-        <Button variant='secondary' onClick={() => setFollow(query.trim() || ' ')}>
-          <Star data-icon='inline-start' /> Follow a series
-        </Button>
-      </div>
-      <form onSubmit={(event) => void search(event)} className='flex items-center gap-2'>
-        <InputGroup className='w-full max-w-xl'>
-          <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput placeholder='A series, as releases name it: Frieren, Oshi no Ko, Mushoku Tensei' value={query} onChange={(event) => setQuery(event.target.value)} />
-        </InputGroup>
-        <Button type='submit' disabled={searching || !query.trim()}>{searching ? <Spinner label='Searching nyaa' /> : 'Search'}</Button>
-      </form>
-      {rows.length === 0 ? (
-        <Empty>
-          <EmptyMedia><BookOpen /></EmptyMedia>
-          <EmptyTitle>{searched ? 'Nothing found on nyaa' : 'Search nyaa'}</EmptyTitle>
-          <EmptyDescription>Fewer words find more: nyaa wants every word of the search in the release’s name.</EmptyDescription>
-        </Empty>
-      ) : (
-        <Table>
+    <div className='flex flex-col'>
+      <FindBar
+        value={query}
+        onChange={setQuery}
+        onSearch={() => void search()}
+        onClear={() => { setRows([]); setSearched(false); }}
+        busy={searching}
+        label='Search manga releases on nyaa'
+        placeholder='Series, in as few words as will do'
+        scope={<Button size='sm' variant='ghost' onClick={() => setFollow(query.trim() || ' ')} title='Every release of it waits in Decide from then on'><Star data-icon='inline-start' /> Follow a series</Button>}
+      />
+      {searched && rows.length === 0 && !searching && <Quiet>nyaa has nothing under those words. Fewer find more.</Quiet>}
+      {rows.length > 0 && (
+        <Table variant='plain' size='sm'>
           <TableHeader>
             <TableRow>
-              <TableHead>Release</TableHead>
-              <TableHead>Series</TableHead>
-              <TableHead className='text-right'>Size</TableHead>
-              <TableHead className='text-right'>Seeders</TableHead>
-              <TableHead className='text-right' />
+              <TableHead className='w-full'>Release</TableHead>
+              <TableHead className='max-md:hidden'>Holds</TableHead>
+              <TableHead className='max-lg:hidden'>Series</TableHead>
+              <TableHead numeric className='max-sm:hidden'>Size</TableHead>
+              <TableHead numeric>Seeds</TableHead>
+              <TableHead><span className='sr-only'>Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.info_hash}>
-                <TableCell className='max-w-xl'>
-                  <TruncatedText text={row.title} className='line-clamp-2 break-words text-sm' />
-                  <div className='mt-1 flex flex-wrap gap-1'>
-                    {releaseSpan(row) && <StatusTag variant='secondary'>{releaseSpan(row)}</StatusTag>}
-                    {row.kind && <StatusTag variant='muted'>{row.kind === 'novel' ? 'Light novel' : 'Manga'}</StatusTag>}
-                    {row.audiobook && <StatusTag variant='muted'>Audiobook</StatusTag>}
-                    {row.trusted && <StatusTag variant='success'>Trusted</StatusTag>}
-                    {row.status && <StatusTag variant='info'>{KNOWN[row.status] ?? row.status}</StatusTag>}
-                  </div>
-                </TableCell>
-                <TableCell className='max-w-56 text-sm'>
-                  {row.match ? <TruncatedText text={anilistName(row.match)} className='line-clamp-2' /> : <span className='text-muted-foreground'>Not followed</span>}
-                </TableCell>
-                <TableCell className='whitespace-nowrap text-right font-mono text-xs tabular-nums'>{formatBytes(row.size_bytes)}</TableCell>
-                <TableCell className='text-right font-mono text-xs tabular-nums'>{row.seeders}</TableCell>
-                <TableCell>
-                  <div className='flex justify-end gap-1'>
-                    <Button
-                      size='icon-sm'
-                      variant='ghost'
-                      className='text-muted-foreground'
-                      nativeButton={false}
-                      render={<a href={row.detail_url} target='_blank' rel='noreferrer' title='The release on nyaa' aria-label={row.title + ' on nyaa'} />}
-                    >
-                      <ExternalLink />
-                    </Button>
-                    <Button size='sm' variant='secondary' disabled={['queued', 'downloading', 'publishing', 'done'].includes(row.status ?? '')} onClick={() => setDownloadFor(row)}>
-                      <Download data-icon='inline-start' /> Download
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+            {rows.map((row) => {
+              const busy = ['queued', 'downloading', 'publishing', 'done'].includes(row.status ?? '');
+              return (
+                <TableRow key={row.info_hash} className='data-row'>
+                  <TableCell className='max-w-0 py-1.5'>
+                    <span className='flex items-center gap-2'>
+                      <span className='truncate' title={row.title}>{row.title}</span>
+                      {row.status && <StatusTag variant={row.status === 'done' ? 'success' : row.status === 'owned' || row.status === 'discarded' ? 'muted' : row.status === 'failed' ? 'destructive' : 'info'}>{KNOWN[row.status] ?? row.status}</StatusTag>}
+                      {row.audiobook && <StatusTag variant='warning'>Audiobook</StatusTag>}
+                    </span>
+                    <span className='block truncate font-mono text-[12.5px] text-muted-foreground md:hidden'>{[releaseSpan(row), formatBytes(row.size_bytes)].filter(Boolean).join(', ')}</span>
+                  </TableCell>
+                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>
+                    {releaseSpan(row) || '–'}{row.kind === 'novel' && <span className='ml-2 text-muted-foreground'>novel</span>}
+                  </TableCell>
+                  <TableCell className='max-w-56 truncate py-1.5 text-muted-foreground max-lg:hidden' title={row.match ? anilistName(row.match) : undefined}>{row.match ? anilistName(row.match) : '–'}</TableCell>
+                  <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
+                  <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>
+                  <TableCell className='py-1'>
+                    <div className='flex justify-end gap-0.5'>
+                      <Button size='icon-sm' variant='ghost' disabled={busy} onClick={() => setDownloadFor(row)} aria-label={'Download ' + row.title} title='Download'><Download /></Button>
+                      <Button size='icon-sm' variant='ghost' nativeButton={false} render={<a href={row.detail_url} target='_blank' rel='noreferrer' title='On nyaa' aria-label={row.title + ' on nyaa'} />}><ExternalLink /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -122,7 +109,6 @@ export default function MangaSearch() {
         query={downloadFor ? (downloadFor.match ? anilistName(downloadFor.match) : query.trim()) : null}
         kind={downloadFor?.kind ?? null}
         title='Which series is this release?'
-        description='It is downloaded and filed into that series’ folder.'
         action='Download'
         onClose={() => setDownloadFor(null)}
         onPick={async (entry: MangaEntry) => {
@@ -138,7 +124,6 @@ export default function MangaSearch() {
       <MangaPickDialog
         query={follow}
         title='Follow a series'
-        description='bankai searches nyaa for it from the next pass, and every release it finds waits in the review.'
         action='Follow'
         onClose={() => setFollow(null)}
         onPick={async (entry: MangaEntry) => {

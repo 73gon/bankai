@@ -3,14 +3,14 @@ import { Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { api, type AnimeArc, type AnimeArcSeason } from '@/lib/api';
 import { Button } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { Skeleton } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 
 /** An entry's arcs as rows: each arc's first episode and name; its last is the next one's first - 1. */
-function Rows({ arcs, total, onChange }: { arcs: AnimeArc[]; total: number; onChange: (arcs: AnimeArc[]) => void }) {
+function Rows({ arcs, total, first, onChange }: { arcs: AnimeArc[]; total: number; /** The season the first arc is. */ first: number; onChange: (arcs: AnimeArc[]) => void }) {
   function set(index: number, change: Partial<AnimeArc>) {
     onChange(arcs.map((arc, at) => (at === index ? { ...arc, ...change } : arc)));
   }
@@ -19,7 +19,7 @@ function Rows({ arcs, total, onChange }: { arcs: AnimeArc[]; total: number; onCh
       <TableHeader>
         <TableRow>
           <TableHead className='w-16'>Season</TableHead>
-          <TableHead className='w-28'>From episode</TableHead>
+          <TableHead className='w-28'>From</TableHead>
           <TableHead>Episodes</TableHead>
           <TableHead className='w-full'>Name</TableHead>
           <TableHead><span className='sr-only'>Actions</span></TableHead>
@@ -30,10 +30,11 @@ function Rows({ arcs, total, onChange }: { arcs: AnimeArc[]; total: number; onCh
           const last = index + 1 < arcs.length ? arcs[index + 1].from - 1 : total;
           return (
             <TableRow key={index}>
-              <TableCell className='font-mono text-xs text-muted-foreground'>+{index}</TableCell>
+              <TableCell className='font-mono text-xs text-muted-foreground'>{first + index}</TableCell>
               <TableCell>
                 <Input
                   size='sm'
+                  className='w-20 font-mono'
                   type='number'
                   min={1}
                   aria-label={`First episode of arc ${index + 1}`}
@@ -42,8 +43,8 @@ function Rows({ arcs, total, onChange }: { arcs: AnimeArc[]; total: number; onCh
                   onChange={(event) => set(index, { from: Number(event.target.value) || 1 })}
                 />
               </TableCell>
-              <TableCell className='whitespace-nowrap font-mono text-xs text-muted-foreground'>
-                {arc.from}–{last || '…'} · {last ? Math.max(0, last - arc.from + 1) : '?'}
+              <TableCell className='whitespace-nowrap font-mono text-muted-foreground'>
+                {arc.from}–{last || '…'}<span className='ml-3 text-foreground'>{last ? Math.max(0, last - arc.from + 1) : '?'}</span>
               </TableCell>
               <TableCell>
                 <Input size='sm' aria-label={`Name of arc ${index + 1}`} placeholder='Arc name' value={arc.name} onChange={(event) => set(index, { name: event.target.value })} />
@@ -123,32 +124,26 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
     <Dialog open={collectionId !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size='xl' className='max-h-[90dvh]'>
         <DialogHeader>
-          <DialogTitle>Seasons of {title}</DialogTitle>
-          <DialogDescription>
-            Split a long season into arcs: each becomes a season of its own with its name, its episodes keeping their numbers
-            (episode 21 becomes S02E21). The seasons after it move up. Saving moves the files at once, and Jellyfin may forget which of
-            the moved episodes were watched.
-          </DialogDescription>
+          <DialogTitle>{title}, split into arcs</DialogTitle>
         </DialogHeader>
         <DialogBody className='flex flex-col gap-3'>
           {seasons === null ? <Skeleton className='h-48 w-full' /> : seasons.length === 0 ? (
-            <p className='text-sm text-muted-foreground'>No season of this show is a single entry that could be split.</p>
+            <p className='text-sm text-muted-foreground'>Nothing here can be split.</p>
           ) : (
             <>
               {seasons.length > 1 && (
                 <ToggleGroup<string> aria-label='Season to split' value={[String(picked)]} onValueChange={(values) => values[0] && setPicked(Number(values[0]))}>
                   {seasons.map((row) => (
-                    <ToggleGroupItem<string> key={row.anilist_id} value={String(row.anilist_id)}>Season {row.season} · {row.title}</ToggleGroupItem>
+                    <ToggleGroupItem<string> key={row.anilist_id} value={String(row.anilist_id)}>{row.title}</ToggleGroupItem>
                   ))}
                 </ToggleGroup>
               )}
               {season && (
                 <>
-                  <p className='text-xs text-muted-foreground'>
-                    {season.title}: {season.episodes} episodes, {season.on_disk} on disk; now season {season.season}
-                    {season.arcs.length ? `, split into ${season.arcs.length} arcs` : ', one season'}.
+                  <p className='font-mono text-[12.5px] text-muted-foreground'>
+                    <span className='text-foreground'>{season.title}</span>, {season.on_disk}/{season.episodes} episodes, season {season.season}{season.arcs.length ? `, ${season.arcs.length} arcs` : ''}
                   </p>
-                  <Rows arcs={draft} total={season.episodes} onChange={setDraft} />
+                  <Rows arcs={draft} total={season.episodes} first={season.season} onChange={setDraft} />
                   <div className='flex flex-wrap items-center gap-2'>
                     <Button size='sm' variant='secondary' onClick={() => setDraft([...sorted, { from: (sorted[sorted.length - 1]?.from ?? 0) + 1, name: '' }])}>
                       <Plus data-icon='inline-start' /> Add arc
@@ -158,7 +153,7 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
                         <Sparkles data-icon='inline-start' /> Fill in {season.suggested.length} known arcs
                       </Button>
                     )}
-                    {problem && <span className='text-xs text-destructive'>{problem}</span>}
+                    {problem && <span className='text-[13px] text-destructive'>{problem}</span>}
                   </div>
                 </>
               )}
@@ -172,7 +167,7 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
             </Button>
           )}
           <Button variant='secondary' onClick={onClose}>Close</Button>
-          <Button disabled={!season || saving || Boolean(problem) || !draft[0]?.name.trim()} onClick={() => void save(sorted)}>
+          <Button title='Moves the files at once; Jellyfin may forget what was watched of them' disabled={!season || saving || Boolean(problem) || !draft[0]?.name.trim()} onClick={() => void save(sorted)}>
             <Save data-icon='inline-start' /> {saving ? 'Moving files…' : 'Save and move files'}
           </Button>
         </DialogFooter>

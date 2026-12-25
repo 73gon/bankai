@@ -41,7 +41,7 @@ export function SortHeader<K extends string>({
         type='button'
         onClick={() => onSort(column)}
         className={cn(
-          'group inline-flex w-full cursor-pointer items-center gap-1 rounded-item whitespace-nowrap uppercase transition-colors hover:text-foreground focus-ring',
+          'group inline-flex w-full cursor-pointer items-center gap-1 rounded-item whitespace-nowrap transition-colors hover:text-foreground focus-ring',
           active && 'text-foreground',
           align === 'right' && 'flex-row-reverse',
         )}

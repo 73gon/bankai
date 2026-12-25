@@ -5,7 +5,7 @@ import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPrevi
 import { formatBytes, timeAgo } from '@/lib/utils';
 import { Button, Checkbox, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { TorrentLinkField } from '@/components/torrent-link-field';
 import { AnimePicker } from '@/components/anime-picker';
 import { catalogOf, entryName, entryTargets, fileNumber, loadCatalog, remapEntry, useCatalogs } from '@/lib/match-catalog';
@@ -64,10 +64,10 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
   const twice = useMemo(() => pickedTwice(assignments), [assignments]);
   const filling = missing.length;
   const heading = count && filling
-    ? `Replace ${count} ${what}${count === 1 ? '' : 's'} and download ${filling} with a magnet link or .torrent`
+    ? `Replace ${count} ${what}${count === 1 ? '' : 's'} and download ${filling}`
     : filling
-      ? `Download ${filling} missing ${what}${filling === 1 ? '' : 's'} with a magnet link or .torrent`
-      : `Replace ${count} ${what}${count === 1 ? '' : 's'} with a magnet link or .torrent`;
+      ? `Download ${filling} missing ${what}${filling === 1 ? '' : 's'}`
+      : `Replace ${count} ${what}${count === 1 ? '' : 's'}`;
   async function submit() {
     setBusy(true);
     try {
@@ -84,21 +84,19 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
       <DialogContent size='xl'>
         <DialogHeader>
           <DialogTitle>{heading}</DialogTitle>
-          <DialogDescription>
-            Paste the magnet link, or drop the .torrent file, of a torrent that holds {count + filling === 1 ? `this ${what}` : `these ${what}s`} — one episode for one
-            episode, a season pack for a season. Each file of the torrent replaces the ticked one of its episode{filling ? ', or fills a ticked missing one' : ''};
-            the rest of the torrent is left out. The old files go once the new ones are in the library.
-          </DialogDescription>
         </DialogHeader>
         <DialogBody className='flex flex-col gap-3'>
-          <TorrentLinkField
-            multiline
-            autoFocus
-            value={magnet}
-            onChange={(next) => { setMagnet(next); setConfirm(null); }}
-            disabled={busy}
-          />
-          {magnet.trim() && !valid && <p className='text-xs text-warning'>That is not a magnet link (magnet:?xt=urn:btih:…).</p>}
+          {/* A release picked elsewhere brings its magnet: nothing to paste. */}
+          {!initialMagnet && (
+            <TorrentLinkField
+              multiline
+              autoFocus
+              value={magnet}
+              onChange={(next) => { setMagnet(next); setConfirm(null); }}
+              disabled={busy}
+            />
+          )}
+          {magnet.trim() && !valid && <p className='text-[13px] text-warning'>Not a magnet link</p>}
           {preview.state !== 'idle' && (
             <PreviewPanel
               preview={preview}
@@ -146,7 +144,7 @@ function useMagnetPreview(magnet: string, paths: string[], scope: 'anime' | 'sho
         const data = await api.magnetPreview(magnet, paths, scope, missing);
         if (!alive) return;
         if (!data.pending) setResult({ state: 'ready', data });
-        else if (Date.now() - since > 120_000) setResult({ state: 'failed', error: 'No peer answered with the torrent\'s files in two minutes: it may be dead.' });
+        else if (Date.now() - since > 120_000) setResult({ state: 'failed', error: 'No peer answered in two minutes: it may be dead' });
         else {
           setResult({ state: 'asking', since, name: data.name });
           window.setTimeout(() => { if (alive) void ask(); }, 2000);
@@ -210,7 +208,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
   if (preview.state === 'asking') {
     return (
       <p className='flex items-center gap-2 text-sm text-muted-foreground'>
-        <Spinner className='size-4' /> Asking the swarm for the torrent's files{preview.name ? ' — ' + preview.name : ''}…
+        <Spinner className='size-4' /> Asking the swarm for its files{preview.name ? ': ' + preview.name : ''}
       </p>
     );
   }
@@ -221,24 +219,21 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
   const replacing = files.filter((file) => file.replaces);
   const erai = data.known?.erai;
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-2 rounded-control surface-container p-3 text-sm'>
-      <p className='break-all font-medium text-foreground'>{data.name}</p>
-      <p className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+    <div className='flex min-h-0 flex-1 flex-col gap-2 text-[13px]'>
+      <p className='text-[15px] font-[640] [overflow-wrap:anywhere]'>{data.name}</p>
+      <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[12.5px] text-muted-foreground'>
         <span>{formatBytes(data.size ?? 0)}</span>
         <span>{files.length} file{files.length === 1 ? '' : 's'}</span>
-        <span className='font-mono'>{data.info_hash.slice(0, 12)}…</span>
+        <span title={data.info_hash}>{data.info_hash.slice(0, 12)}</span>
         {data.private && <StatusTag variant='warning'>Private torrent</StatusTag>}
-        {erai && <span>Erai-raws{erai.resolution ? ' · ' + erai.resolution : ''}{erai.published ? ' · ' + timeAgo(erai.published) : ''}</span>}
+        {erai && <span>Erai-raws{erai.resolution ? ', ' + erai.resolution : ''}{erai.published ? ', ' + timeAgo(erai.published) : ''}</span>}
         {erai && <StatusTag variant={erai.german ? 'success' : 'warning'} title={erai.subtitles.join(', ')}>{erai.german ? 'German subtitles' : 'No German subtitles'}</StatusTag>}
         {data.known?.release && <StatusTag variant='muted' title={data.known.release.title}>bankai: {data.known.release.status}</StatusTag>}
       </p>
       {data.disc_image && (
         <p className='text-xs text-warning'>
-          A Blu-ray disc image: {data.disc_image.discs} disc{data.disc_image.discs === 1 ? '' : 's'}, {data.disc_image.long_streams} stream{data.disc_image.long_streams === 1 ? '' : 's'} of a GiB
-          or more (episodes and extras), none with an episode in its name. It downloads whole ({formatBytes(data.size ?? 0)}); then its
-          episodes are read from the discs' playlists — every one of 15 minutes or more, numbered on across the discs — and
-          the {data.ticked} ticked episode{data.ticked === 1 ? '' : 's'} taken by those numbers. An extra that long before an
-          episode shifts the numbers: the episode check marks such files as wrong episodes.
+          Blu-ray image: {data.disc_image.discs} disc{data.disc_image.discs === 1 ? '' : 's'}, {data.disc_image.long_streams} long stream{data.disc_image.long_streams === 1 ? '' : 's'}, no episode named. It downloads whole
+          ({formatBytes(data.size ?? 0)}), then the {data.ticked} ticked episode{data.ticked === 1 ? ' is' : 's are'} taken by playlist order; a long extra in between shifts the numbers.
         </p>
       )}
       {adjustable && !data.disc_image ? (
@@ -255,15 +250,15 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
               {(data.uncovered?.length ?? 0) > 0 && <StatusTag variant='warning' title={data.uncovered!.join(', ')}>Not in it: {data.uncovered!.length}</StatusTag>}
             </>
           ) : (
-            <span className='text-warning'>None of its files is one of the ticked episodes: nothing would be taken.</span>
+            <span className='text-warning'>None of its files is a ticked episode</span>
           )}
         </div>
       )}
       {/* What it takes, a row each: the episode, the torrent's file, the library file it replaces or fills.
           Fills the dialog (80% of the window); what it leaves out is folded away below. */}
       {replacing.length > 0 && (
-        <div className='min-h-40 flex-1 overflow-y-auto rounded-item border border-border/60'>
-          <table className='w-full table-fixed text-xs'>
+        <div className='min-h-40 flex-1 overflow-y-auto border-t border-border'>
+          <table className='w-full table-fixed text-[13px]'>
             <colgroup>
               <col className='w-20' />
               <col />
@@ -271,7 +266,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
               <col />
               <col className='w-20' />
             </colgroup>
-            <thead className='sticky top-0 bg-[var(--card)] text-left text-muted-foreground'>
+            <thead className='sticky top-0 eyebrow bg-popover text-left'>
               <tr className='border-b border-border/60'>
                 <th className='px-2 py-1.5 font-medium'>Episode</th>
                 <th className='px-2 py-1.5 font-medium'>In the torrent</th>
@@ -282,7 +277,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
             </thead>
             <tbody>
               {replacing.map((file) => (
-                <tr key={file.path} className='border-b border-border/40 last:border-0 hover:bg-control-hover'>
+                <tr key={file.path} className='border-b border-border hover:bg-raised'>
                   <td className='px-2 py-1'><StatusTag variant={file.fills ? 'info' : 'success'}>{episodeCode(file)}</StatusTag></td>
                   <td className='truncate px-2 py-1 font-mono text-foreground' title={file.path}>{file.name}</td>
                   <td className='text-center text-muted-foreground'>→</td>
@@ -318,10 +313,10 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
     reasons.set(why, [...(reasons.get(why) ?? []), file]);
   }
   return (
-    <details className='text-xs text-muted-foreground'>
+    <details className='text-[12.5px] text-muted-foreground'>
       <summary className='cursor-pointer select-none hover:text-foreground'>
-        {files.length} other file{files.length === 1 ? '' : 's'} left out —{' '}
-        {[...reasons.entries()].map(([why, rows]) => `${rows.length} ${why}`).join(' · ')}
+        {files.length} left out:{' '}
+        {[...reasons.entries()].map(([why, rows]) => `${rows.length} ${why}`).join(', ')}
       </summary>
       <ul className='mt-1.5 flex max-h-48 flex-col gap-0.5 overflow-y-auto'>
         {files.map((file) => (
@@ -383,7 +378,7 @@ function EntryPicker({ entry, catalog, onPick, label, className }: {
   className?: string;
 }) {
   const name = entryName(catalog, entry);
-  const suggestions = (catalog?.entries ?? []).map((one) => ({ anilist_id: one.anilist_id, name: one.name, facts: 'S' + String(one.season).padStart(2, '0') + ' · id ' + one.anilist_id }));
+  const suggestions = (catalog?.entries ?? []).map((one) => ({ anilist_id: one.anilist_id, name: one.name, facts: 'S' + String(one.season).padStart(2, '0') + ', id ' + one.anilist_id }));
   return (
     <AnimePicker
       value={entry ? { anilist_id: entry, name: name ?? (catalog ? 'AniList ' + entry : '…') } : null}
@@ -406,7 +401,7 @@ export function BulkPlace({ entry, onEntry, label = 'All files' }: {
   useCatalogs([entry]);
   return (
     <div className='flex items-center gap-1.5'>
-      <span className='shrink-0 text-[0.7rem] text-muted-foreground'>{label}</span>
+      <span className='shrink-0 text-[12.5px] text-muted-foreground'>{label}</span>
       <EntryPicker entry={entry} catalog={catalogOf(entry)} onPick={onEntry} label={label + ': AniList entry'} className='w-72' />
     </div>
   );
@@ -456,7 +451,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
       {!bare && files.length > 1 && (
         <BulkPlace entry={entries.size === 1 ? [...entries][0] : undefined} onEntry={(aid) => files.forEach((file) => moveTo(file, aid))} />
       )}
-      <div className={bare ? '' : 'min-h-0 flex-1 overflow-y-auto rounded-item border border-border/60'}>
+      <div className={bare ? '' : 'min-h-0 flex-1 overflow-y-auto border-t border-border'}>
         {rows.map((file) => {
           const pick = picks[file.path] ?? { on: false, target: '' };
           const { entry, catalog } = placeOf(pick, fallbackEntry, targets);
@@ -468,16 +463,16 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
             { value: NONE, label: 'Not taken', hint: '' },
             ...episodes.map((one) => ({
               value: one.key,
-              label: 'E' + String(one.anilist_episode).padStart(2, '0') + (one.title ? ' · ' + one.title : ''),
+              label: 'E' + String(one.anilist_episode).padStart(2, '0') + (one.title ? '  ' + one.title : ''),
               hint: one.label,
             })),
           ];
           // A pick outside the entry listed (its catalogue still coming): kept in the list so it shows.
           if (pick.on && pick.target && !items.some((item) => item.value === pick.target)) {
-            items.push({ value: pick.target, label: target ? 'E' + String(target.anilist_episode).padStart(2, '0') + (target.title ? ' · ' + target.title : '') : pick.target, hint: target?.label ?? '' });
+            items.push({ value: pick.target, label: target ? 'E' + String(target.anilist_episode).padStart(2, '0') + (target.title ? '  ' + target.title : '') : pick.target, hint: target?.label ?? '' });
           }
           return (
-            <div key={file.path} className={'flex items-center gap-2.5 px-2 py-1 text-xs ' + (bare ? '' : 'border-b border-border/40 last:border-0 ')}>
+            <div key={file.path} className={'flex items-center gap-2.5 border-b border-border py-1 text-[13px] ' + (bare ? 'last:border-0 ' : '')}>
               <RowTick id={file.path} checked={pick.on} disabled={!pick.target} label={'Take ' + file.name} onChange={(on) => onPick(file.path, { on })} />
               <div className={'flex min-w-0 flex-1 items-baseline gap-2 ' + (pick.on ? '' : 'opacity-55')} title={file.path}>
                 {tag && <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
@@ -491,7 +486,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
                   value={pick.on ? pick.target : NONE}
                   onValueChange={(value) => onPick(file.path, { target: value ?? NONE, on: Boolean(value), entry })}
                 >
-                  <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target ? target.label + (target.file ? ' · ' + target.file : '') : ''}>
+                  <SelectTrigger size='sm' className={'min-w-0 flex-1 ' + (clash ? 'border-destructive text-destructive' : '')} aria-label={'Episode of ' + file.name} title={target ? target.label + (target.file ? ', ' + target.file : '') : ''}>
                     <SelectValue className='truncate' />
                   </SelectTrigger>
                   <SelectContent>
@@ -501,9 +496,9 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
                         return (
                           <SelectItem key={item.value || 'none'} value={item.value}>
                             <span className='truncate'>{item.label}</span>
-                            {item.hint && <span className='ml-auto pl-2 font-mono text-[0.68rem] text-muted-foreground'>{item.hint}</span>}
-                            {option && !option.file && <span className='pl-2 text-[0.68rem] text-info'>new</span>}
-                            {option?.german && <span className='pl-2 text-[0.68rem] text-warning'>German</span>}
+                            {item.hint && <span className='ml-auto pl-2 font-mono text-[12px] text-muted-foreground'>{item.hint}</span>}
+                            {option && !option.file && <span className='pl-2 text-[12px] text-info'>new</span>}
+                            {option?.german && <span className='pl-2 text-[12px] text-warning'>German</span>}
                           </SelectItem>
                         );
                       })}
@@ -518,10 +513,10 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
         })}
       </div>
       {(twice.size > 0 || german > 0 || taken.length < files.length) && (
-        <p className={'text-[0.7rem] text-muted-foreground ' + (bare ? 'px-2' : '')}>
-          {taken.length} of {files.length} taken
-          {german > 0 && <span className='text-warning'> · {german} with German audio replaced</span>}
-          {twice.size > 0 && <span className='text-destructive'> · an episode is picked twice</span>}
+        <p className='flex gap-4 py-1 font-mono text-[12.5px] text-muted-foreground'>
+          <span>{taken.length} of {files.length} taken</span>
+          {german > 0 && <span className='text-warning'>{german} with German replaced</span>}
+          {twice.size > 0 && <span className='text-destructive'>an episode picked twice</span>}
         </p>
       )}
     </>

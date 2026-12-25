@@ -234,3 +234,8 @@
 [data-slot='checkbox'] { background: transparent; border-color: oklch(0.95 0.03 20 / 28%); box-shadow: none; }
 [data-slot='checkbox'][data-checked], [data-slot='checkbox'][data-indeterminate] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: none; }
 [data-slot='switch'][data-checked] { background: var(--brand); }
+
+/* A dialog is one flat sheet, its name the size of a section's. */
+[data-slot='dialog-content'], [data-slot='alert-dialog-content'] { background: var(--card); border-radius: 4px; box-shadow: 0 24px 70px rgb(0 0 0 / 0.6); }
+[data-slot='dialog-title'], [data-slot='alert-dialog-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 680; line-height: 1.2; letter-spacing: -0.012em; }
+[data-slot='empty-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 640; letter-spacing: -0.012em; }

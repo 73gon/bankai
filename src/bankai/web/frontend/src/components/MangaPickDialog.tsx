@@ -4,14 +4,14 @@ import { anilistMangaUrl, formatLabel } from '@/lib/anilist';
 import { AniListPicker } from '@/components/AniListPickDialog';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 
-/** What a manga entry is, in one line: "Manga · 16 vols · 2020 · id 117195". */
+/** What a manga entry is, in one line: "Manga, 16 vols, 2020, id 117195". */
 export function mangaFacts(entry: Pick<MangaEntry, 'format' | 'volumes' | 'chapters' | 'year' | 'anilist_id'>): string {
   return [
     formatLabel(entry.format),
     entry.volumes ? entry.volumes + ' vols' : entry.chapters ? entry.chapters + ' ch' : null,
     entry.year,
     'id ' + entry.anilist_id,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }
 
 /** Pick a manga or light novel on AniList: searched by title, or found from a pasted anilist.co link or id. */
@@ -53,7 +53,6 @@ export function MangaPickDialog({
       facts={mangaFacts}
       url={anilistMangaUrl}
       linkHint='anilist.co/manga'
-      emptyHint='Try the romaji title, the English one, or paste the anilist.co link.'
       searchKey={kind}
       controls={
         <ToggleGroup

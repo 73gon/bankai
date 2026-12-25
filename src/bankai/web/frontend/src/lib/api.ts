@@ -281,6 +281,12 @@ export interface TitleFacts {
   original_title: string | null;
   trailer_youtube: string | null;
   imdb_id: string | null;
+  /** A film's files as the track reader found them. */
+  files?: Array<{
+    path: string; container: string | null; duration: number | null; video_codec: string | null; bit_depth: number | null;
+    width: number | null; height: number | null; hdr: string | null;
+    tracks: Array<{ kind: string; lang: string | null; codec: string | null; channels: number | null; name: string | null; forced: number | null }>;
+  }>;
 }
 
 export interface DashboardTask {
@@ -2346,6 +2352,8 @@ export interface Job {
   started_at: number;
   updated_at: number | null;
   finished_at: number | null;
+  /** The release it came from. */
+  torrent_source_title?: string | null;
   exit_code: number | null;
   final_path: string | null;
   step: number | null;

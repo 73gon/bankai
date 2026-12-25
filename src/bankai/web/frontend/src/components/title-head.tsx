@@ -9,12 +9,16 @@ import { AnimePoster } from '@/components/AnimePoster';
  * The head of an open title: its backdrop fading into the page, its logo (or its name, set wide), a line of facts,
  * the plot, and what can be done with it. Anything of the page's own goes in `facts` (small, inline) and `actions`.
  */
-export function TitleHead({ art, title, sub, poster, facts, actions, children, className }: {
+export function TitleHead({ art, title, sub, poster, cover = false, plot, facts, actions, children, className }: {
   art?: TitleArt;
   title: string;
   /** Under the name: another title, the folder. */
   sub?: ReactNode;
   poster?: string | null;
+  /** The poster beside a backdrop too (a manga: its cover says more than its banner). */
+  cover?: boolean;
+  /** The plot, where the library index does not know the title. */
+  plot?: string | null;
   facts?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
@@ -44,13 +48,13 @@ export function TitleHead({ art, title, sub, poster, facts, actions, children, c
         </div>
       )}
       <div className='flex items-end gap-5'>
-        {!art?.backdrop && <AnimePoster url={poster ?? art?.poster} title={title} className='w-32 shrink-0 max-sm:hidden' />}
+        {(cover || !art?.backdrop) && <AnimePoster url={poster ?? art?.poster} title={title} className='w-32 shrink-0 max-sm:hidden' />}
         <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
           {logo ? (
             <h1 className='m-0'>
               <img src={logo} alt={title} onError={() => setLogoGone(art!.logo)} className='max-h-28 max-w-[min(24rem,80%)] object-contain object-left-bottom drop-shadow-[0_2px_14px_rgb(0_0_0/0.55)]' />
             </h1>
-          ) : <h1 className='max-w-[24ch] text-[clamp(1.6rem,3.2vw,2.75rem)] leading-[1.02] font-[760]'>{title}</h1>}
+          ) : <h1 className={cn('leading-[1.02] font-[760]', title.length > 34 ? 'max-w-[34ch] text-[clamp(1.3rem,2.2vw,1.9rem)]' : 'max-w-[24ch] text-[clamp(1.6rem,3.2vw,2.75rem)]')}>{title}</h1>}
           <div className='flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[13px] text-foreground-soft'>
             {logo && <span className='font-semibold text-foreground'>{title}</span>}
             {sub}
@@ -66,9 +70,9 @@ export function TitleHead({ art, title, sub, poster, facts, actions, children, c
             )}
             {facts}
           </div>
-          {text?.plot && (
-            <button type='button' onClick={() => setWhole((on) => !on)} className={cn('max-w-[72ch] cursor-pointer whitespace-pre-line text-left text-[13.5px] leading-snug text-foreground-soft focus-ring', !whole && 'line-clamp-2')}>
-              {text.plot}
+          {(text?.plot || plot) && (
+            <button type='button' onClick={() => setWhole((on) => !on)} className={cn('max-w-[72ch] cursor-pointer text-left text-[13.5px] leading-snug text-foreground-soft focus-ring', whole ? 'whitespace-pre-line' : 'line-clamp-2')}>
+              {text?.plot || plot}
             </button>
           )}
           {actions && <div className='mt-1 flex flex-wrap items-center gap-1.5'>{actions}</div>}

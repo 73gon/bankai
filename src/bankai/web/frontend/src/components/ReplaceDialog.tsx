@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Pencil, Replace } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Button } from '@zonsh/ui';
-import { Checkbox } from '@zonsh/ui';
+import { Checkbox, Spinner } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { api, type ReplacementPlan } from '@/lib/api';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
@@ -124,59 +124,58 @@ export function ReplaceDialog({
       query={picking && candidate ? candidate.name.replace(/^\[[^\]]*\]\s*/, '').replace(/\s+-\s+\d.*$/, '') : null}
       onClose={() => setPicking(false)}
       onPick={async (anime) => { setChosen(anime.anilist_id); setPicking(false); }}
-      title='Which anime is this release?'
-      description='For this download alone; what other releases of this name are matched to stays as it is.'
+      title='Which anime is it, this once?'
       action='Choose'
     />
     <Dialog open={candidate !== null && !picking} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className='max-w-xl'>
+      <DialogContent size='sm' className='max-w-xl'>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className='break-words'>{candidate?.name}</DialogDescription>
+          <DialogDescription className='font-mono text-[12.5px] [overflow-wrap:anywhere]'>{candidate?.name}</DialogDescription>
         </DialogHeader>
         <DialogBody>
         {planError ? (
           <div className='flex flex-col items-start gap-2'>
-            <p className='rounded-control border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive'>{planError}</p>
+            <p className='text-destructive'>{planError}</p>
             {change}
           </div>
         ) : !plan ? (
-          <p className='text-sm text-muted-foreground'>Working out what it would change…</p>
+          <Spinner />
         ) : (
-          <ul className='flex flex-col gap-1.5 text-sm'>
-            <li>
-              Downloads {episodesLabel([plan.first, plan.last])} of{' '}
-              <span className='font-medium text-foreground'>{plan.anilist_title}</span>
-              {plan.anilist_year ? <span className='text-muted-foreground'> ({plan.anilist_year})</span> : null}
+          <dl className='grid grid-cols-[6.5rem_1fr] text-[13px] [&>*]:border-t [&>*]:border-border [&>*]:py-1.5 [&>dt]:text-muted-foreground'>
+            <dt>Anime</dt>
+            <dd>
+              <span className='font-[620]'>{plan.anilist_title}</span>
+              {plan.anilist_year ? <span className='ml-1.5 font-mono text-muted-foreground'>{plan.anilist_year}</span> : null}
+              {plan.chosen && <span className='ml-1.5 text-muted-foreground'>picked by hand</span>}
               {change}
-              {plan.german ? ', with German subtitles as listed for it.' : '. No German subtitles are listed for it; it is taken as it is.'}
-            </li>
-            {plan.chosen && <li className='text-muted-foreground'>Picked by hand for this download.</li>}
-            <li>{plan.held_count ? `Replaces ${plan.held_count} held release${plan.held_count === 1 ? '' : 's'} in review.` : `No release held in review falls in its episodes.`}</li>
-            <li>
-              {plan.file_count
-                ? `Replaces ${plan.file_count} file${plan.file_count === 1 ? '' : 's'} already in the library, removed once the new ones are published.`
-                : 'Nothing of these episodes is in the library yet.'}
-            </li>
-            {plan.replaces_german > 0 && (
-              <li className='flex flex-col gap-2 rounded-control border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive'>
-                <span>
-                  {plan.replaces_german} of the files it replaces can be watched in German; this release lists no German subtitles, so
-                  they would lose it.
-                </span>
-                <label className='flex items-center gap-2 text-foreground'>
-                  <Checkbox checked={loseGerman} onCheckedChange={(next) => setLoseGerman(Boolean(next))} />
-                  Take it anyway, without German
-                </label>
-              </li>
-            )}
+            </dd>
+            <dt>Takes</dt>
+            <dd>{episodesLabel([plan.first, plan.last])}</dd>
+            <dt>Subtitles</dt>
+            <dd className={plan.german ? 'text-success' : 'text-warning'}>{plan.german ? 'German' : 'no German listed'}</dd>
+            <dt>Held</dt>
+            <dd>{plan.held_count ? `replaces ${plan.held_count} release${plan.held_count === 1 ? '' : 's'}` : 'none of its episodes'}</dd>
+            <dt>Library</dt>
+            <dd>{plan.file_count ? `replaces ${plan.file_count} file${plan.file_count === 1 ? '' : 's'}` : 'has none of them'}</dd>
             {plan.german_dubs_kept.length > 0 && (
-              <li className='text-transfer'>
-                Keeps {plan.german_dubs_kept.length === 1 ? 'episode' : 'episodes'} {plan.german_dubs_kept.map(pad).join(', ')}: German dub, never replaced.
-              </li>
+              <>
+                <dt>Kept</dt>
+                <dd className='text-transfer'>{plan.german_dubs_kept.map(pad).join(', ')}, German dub</dd>
+              </>
             )}
-            <li className='text-muted-foreground'>If publishing fails for good, the held releases go back to review.</li>
-          </ul>
+            {plan.replaces_german > 0 && (
+              <>
+                <dt className='text-destructive!'>Loses German</dt>
+                <dd>
+                  <label className='flex items-center gap-2'>
+                    <Checkbox checked={loseGerman} onCheckedChange={(next) => setLoseGerman(Boolean(next))} />
+                    Take it anyway, {plan.replaces_german} file{plan.replaces_german === 1 ? '' : 's'} lose{plan.replaces_german === 1 ? 's' : ''} German
+                  </label>
+                </dd>
+              </>
+            )}
+          </dl>
         )}
         </DialogBody>
         <DialogFooter>

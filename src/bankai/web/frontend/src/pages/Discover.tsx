@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Compass, Loader2, Plus, Search as SearchIcon } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type DiscoverItem, type PagedDiscover, type SearchResult } from '@/lib/api';
-import { Tabs, TabsList, TabsTab, TabsPanel } from '@zonsh/ui';
-import { Button } from '@zonsh/ui';
-import { StatusTag } from '@/components/status-tag';
+import { Link } from 'react-router-dom';
+import { Skeleton, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { FindGrid, FindPager, Quiet } from '@/components/find/find-bar';
+import { PageSize } from '@/components/find/page-size';
+import { TitleDialog } from '@/components/find/title-dialog';
 import { PosterCard } from '@/components/poster-card';
-import { Skeleton } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { linkAsResult, MovieSourceList, OwnMovieSource, queueGermanMovie } from '@/components/german-movie-source';
-import { CATALOG_PAGE_SIZES, loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
-
-const PAGE_SIZE_ITEMS = CATALOG_PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} per page` }));
+import { api, type DiscoverItem, type PagedDiscover } from '@/lib/api';
+import { loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
+import { toast } from '@/lib/toast';
 
 const discoverCache = new Map<string, PagedDiscover>();
 let discoverView = { kind: 'movie', page: 0 };
@@ -44,18 +37,8 @@ export default function Discover() {
   const [loading, setLoading] = useState(!initial);
   const [configured, setConfigured] = useState(true);
   const [selected, setSelected] = useState<DiscoverItem | null>(null);
-  const [season, setSeason] = useState('1');
-  const [episodes, setEpisodes] = useState('');
-  const [busy, setBusy] = useState(false);
   const [serverNames, setServerNames] = useState<Set<string>>(serverNamesCache[kind] ?? new Set());
 
-  // Movie -> resolve German title -> filmpalast picker
-  const [german, setGerman] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filmResults, setFilmResults] = useState<SearchResult[]>([]);
-  const [loadingFilm, setLoadingFilm] = useState(false);
-  const [busyUrl, setBusyUrl] = useState<string | null>(null);
-  const [directMovieUrl, setDirectMovieUrl] = useState('');
 
   useEffect(() => {
     discoverView = { kind, page };
@@ -154,282 +137,36 @@ export default function Discover() {
   const visibleItems = useMemo(() => items.filter((it) => !serverNames.has(normalizeTitle(it.name))), [items, serverNames]);
   const totalPages = total == null ? null : Math.max(1, Math.ceil(total / pageSize));
 
-  async function openItem(item: DiscoverItem) {
-    setSelected(item);
-    setGerman(null);
-    setDirectMovieUrl('');
-    const verifiedResult: SearchResult | null =
-      item.available && item.filmpalast_url
-        ? {
-            site: 'filmpalast',
-            title: item.name,
-            year: item.year,
-            kind: 'movie',
-            url: item.filmpalast_url,
-          }
-        : null;
-    setFilmResults(verifiedResult ? [verifiedResult] : []);
-    setSeason('1');
-    setEpisodes('');
-    let canonicalName = item.name;
-    let sourceName = item.name;
-    if (item.tmdb_id) {
-      try {
-        const details = await api.discoverGerman(item.tmdb_id, item.kind);
-        canonicalName = details.english || canonicalName;
-        sourceName = details.german || sourceName;
-        setSelected((current) =>
-          current
-            ? {
-                ...current,
-                name: canonicalName,
-                year: details.year || current.year,
-                release_date: details.release_date || current.release_date,
-              }
-            : current,
-        );
-        if (details.german) setGerman(details.german);
-      } catch (e: any) {
-        toast.error(e.message);
-      }
-    }
-    if (item.kind !== 'movie') return;
-    // Movies: resolve the German title and search filmpalast so the user
-    // picks the actual source (instead of blind-queuing by English name).
-    setLoadingFilm(true);
-    try {
-      setSearchTerm(sourceName);
-      const r = await api.search(sourceName, 'movie');
-      const verifiedSearchResult = verifiedResult
-        ? r.results.find((result) => result.url === verifiedResult.url)
-        : undefined;
-      const first = verifiedResult
-        ? [{ ...verifiedResult, title: sourceName, release_name: verifiedSearchResult?.release_name }]
-        : [];
-      setFilmResults([
-        ...first,
-        ...r.results.filter((result) => !first.some((verified) => verified.url === result.url)),
-      ]);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setLoadingFilm(false);
-    }
-  }
-
-  async function reSearchMovie() {
-    const term = searchTerm.trim();
-    if (!term) return;
-    // Accept a pasted stream link directly (no search) — recognise a URL and
-    // build a single result the user can queue as-is.
-    const link = linkAsResult(term, selected ?? { name: term });
-    if (link) {
-      setFilmResults([link]);
-      return;
-    }
-    setLoadingFilm(true);
-    try {
-      const r = await api.search(term, 'movie');
-      setFilmResults(r.results);
-      if (r.results.length === 0) toast.info('No filmpalast match for that term');
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setLoadingFilm(false);
-    }
-  }
-
-  async function queueMovie(r: SearchResult) {
-    if (!selected) return;
-    setBusyUrl(r.url);
-    if (await queueGermanMovie(selected, german, r)) setSelected(null);
-    setBusyUrl(null);
-  }
-
-  async function enqueueShow() {
-    if (!selected) return;
-    setBusy(true);
-    try {
-      const eps = episodes
-        .split(',')
-        .flatMap((p) => {
-          const m = p.trim().match(/^(\d+)\s*-\s*(\d+)$/);
-          if (m) {
-            const out = [];
-            for (let i = +m[1]; i <= +m[2]; i++) out.push(i);
-            return out;
-          }
-          return p.trim() ? [Number(p.trim())] : [];
-        })
-        .filter((n) => !Number.isNaN(n));
-      await api.queueShow({
-        show: selected.name,
-        season: Number(season) || 1,
-        episodes: eps.length ? eps : undefined,
-      });
-      toast.success(`Queued ${selected.name}`);
-      setSelected(null);
-      setEpisodes('');
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const hidden = items.length - visibleItems.length;
 
   return (
-    <div className='space-y-6'>
+    <div className='flex min-h-full flex-col'>
+      <div className='flex items-center gap-3'>
+        <ToggleGroup aria-label='Films or shows' value={[kind]} onValueChange={(values) => { if (values[0]) { setKind(values[0]); setPage(0); } }}>
+          <ToggleGroupItem value='movie'>Films</ToggleGroupItem>
+          <ToggleGroupItem value='show'>Shows</ToggleGroupItem>
+        </ToggleGroup>
+        {hidden > 0 && <span className='font-mono text-[12.5px] text-muted-foreground'>{hidden} in the library left out</span>}
+      </div>
 
-      <Tabs
-        value={kind}
-        onValueChange={(value) => {
-          setKind(value);
-          setPage(0);
-        }}
-      >
-        <TabsList>
-          <TabsTab value='movie'>Movies</TabsTab>
-          <TabsTab value='show'>Shows</TabsTab>
-        </TabsList>
-
-        <TabsPanel value={kind}>
-          {!configured ? (
-            <Empty>
-              <EmptyMedia><Compass /></EmptyMedia>
-              <EmptyTitle>TMDB key not configured</EmptyTitle>
-              <EmptyDescription>Add your TMDB API key in Settings to browse trending titles.</EmptyDescription>
-            </Empty>
-          ) : loading ? (
-            <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-              {Array.from({ length: Math.min(pageSize, 24) }).map((_, i) => (
-                <Skeleton key={i} shape='item' className='aspect-[2/3] rounded-control' />
-              ))}
-            </div>
-          ) : visibleItems.length === 0 ? (
-            <Empty>
-              <EmptyMedia><Compass /></EmptyMedia>
-              <EmptyTitle>Nothing to show</EmptyTitle>
-            </Empty>
-          ) : (
-            <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-              {visibleItems.map((it) => (
-                <PosterCard hoverPlus key={`${it.kind}-${it.tmdb_id}-${it.name}`} item={it} onClick={() => openItem(it)} />
-              ))}
-            </div>
-          )}
-        </TabsPanel>
-      </Tabs>
-
-      {!loading && configured && (
-        <div className='flex items-center justify-center gap-3'>
-          <Button variant='secondary' disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>
-            Previous
-          </Button>
-          <span className='font-mono text-sm tabular-nums text-foreground'>
-            Page {page + 1}{totalPages ? ` of ${totalPages}` : ''}
-          </span>
-          <Select
-            items={PAGE_SIZE_ITEMS}
-            value={String(pageSize)}
-            onValueChange={(value) => {
-              if (!value) return;
-              const next = Number(value) as CatalogPageSize;
-              setPageSize(next);
-              saveCatalogPageSize(next);
-              setPage(0);
-            }}
-          >
-            <SelectTrigger className='w-36 min-w-0' aria-label='Entries per page'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CATALOG_PAGE_SIZES.map((size) => (
-                <SelectItem key={size} value={String(size)}>{size} per page</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button variant='secondary' disabled={!hasNext} onClick={() => setPage((value) => value + 1)}>
-            Next
-          </Button>
-        </div>
+      {!configured ? (
+        <Quiet>No TMDB key. <Link to='/settings' className='text-foreground underline underline-offset-4'>Settings</Link></Quiet>
+      ) : loading ? (
+        <FindGrid>{Array.from({ length: Math.min(pageSize, 30) }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
+      ) : visibleItems.length === 0 ? (
+        <Quiet>Nothing here that the library does not have.</Quiet>
+      ) : (
+        <FindGrid>
+          {visibleItems.map((item, index) => <PosterCard key={`${item.kind}-${item.tmdb_id}-${item.name}`} item={item} onClick={() => setSelected(item)} eager={index < 12} priority={index === 0} />)}
+        </FindGrid>
       )}
 
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent size={selected?.kind === 'movie' ? 'lg' : 'default'}>
-          <DialogHeader>
-            <DialogTitle className='flex flex-wrap items-center gap-2'>
-              {selected?.name}
-              {selected?.year && <span className='font-mono text-sm font-normal tabular-nums text-muted-foreground'>({selected.year})</span>}
-              {german && german !== selected?.name && <StatusTag variant='accent'>DE: {german}</StatusTag>}
-            </DialogTitle>
-            <DialogDescription>
-              {selected?.kind === 'movie'
-                ? loadingFilm
-                  ? 'Searching German sources…'
-                  : 'Pick a source result or paste a direct VOE / Vinovo mirror.'
-                : 'Pick a season and optional episode list to queue.'}
-            </DialogDescription>
-          </DialogHeader>
-
-          {selected?.kind === 'show' ? (
-            <>
-              <div className='grid grid-cols-2 gap-3'>
-                <div className='space-y-1'>
-                  <label className='text-xs text-muted-foreground'>Season</label>
-                  <Input value={season} onChange={(e) => setSeason(e.target.value)} type='number' min={1} />
-                </div>
-                <div className='space-y-1'>
-                  <label className='text-xs text-muted-foreground'>Episodes (e.g. 1-9 or blank=all)</label>
-                  <Input value={episodes} onChange={(e) => setEpisodes(e.target.value)} placeholder='all' />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button onClick={enqueueShow} disabled={busy}>
-                  {busy ? <Loader2 className='h-4 w-4 animate-spin' /> : <Plus className='h-4 w-4' />}
-                  Queue
-                </Button>
-              </DialogFooter>
-            </>
-          ) : (
-            <div className='space-y-3'>
-              <div className='flex flex-col gap-1'>
-                <label className='text-xs text-muted-foreground'>Search German source title</label>
-                <div className='flex gap-2'>
-                  <Input
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && reSearchMovie()}
-                    placeholder='Search the German movie title…'
-                    className='flex-1'
-                  />
-                  <Button variant='secondary' onClick={reSearchMovie} disabled={loadingFilm || !searchTerm.trim()}>
-                    {loadingFilm ? <Loader2 className='h-4 w-4 animate-spin' /> : <SearchIcon className='h-4 w-4' />}
-                    Search
-                  </Button>
-                </div>
-              </div>
-
-              {loadingFilm ? (
-                <div className='space-y-2'>
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <Skeleton key={i} shape='item' className='h-14' />
-                  ))}
-                </div>
-              ) : filmResults.length === 0 ? (
-                <Empty className='py-8 md:py-10'>
-                  <EmptyMedia><SearchIcon /></EmptyMedia>
-                  <EmptyTitle>No German source match</EmptyTitle>
-                  <EmptyDescription>Try another title or use the direct German source field below.</EmptyDescription>
-                </Empty>
-              ) : (
-                <MovieSourceList results={filmResults} busyUrl={busyUrl} verifiedUrl={selected?.filmpalast_url} onQueue={queueMovie} />
-              )}
-
-              {selected && <OwnMovieSource film={selected} value={directMovieUrl} onChange={setDirectMovieUrl} busyUrl={busyUrl} onQueue={queueMovie} />}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {!loading && configured && (
+        <FindPager page={page} pages={totalPages} hasNext={hasNext} onPage={setPage}>
+          <PageSize value={pageSize} onChange={(size) => { setPageSize(size); saveCatalogPageSize(size); setPage(0); }} />
+        </FindPager>
+      )}
+      <TitleDialog item={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

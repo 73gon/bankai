@@ -1,57 +1,83 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CircleStop, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { CirclePause, CirclePlay, RotateCcw, Trash2 } from 'lucide-react';
+import { Button } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { animeQueuePath, api, recall, type AnimeQueuePage, type Job } from '@/lib/api';
-import { StatusTag } from '@/components/status-tag';
-import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { AnimePoster } from '@/components/AnimePoster';
 import {
   QueueBody,
   QueueDeleteDialog,
   QueueFilters,
   QueueHeader,
+  QueueList,
+  QueueOrder,
   QueuePager,
-  QueueProgress,
   QueueSelectionBar,
-  QueueTick,
+  RowAction,
   retryJobs,
-  formatQueueTime,
   titleCase,
   useQueueChips,
   useQueuePicks,
   useSettled,
+  type QueueEntry,
+  type QueueGroupKey,
 } from '@/components/queue/queue-page';
 
-function phaseVariant(phase: string) {
-  if (phase === 'done') return 'success' as const;
-  if (phase === 'failed' || phase === 'cancelled') return 'destructive' as const;
-  if (phase === 'stopped' || phase === 'queued') return 'warning' as const;
-  if (phase === 'downloading') return 'torrent' as const;
-  if (phase === 'complete') return 'starting' as const;
-  if (phase === 'transferring') return 'transfer' as const;
-  if (phase === 'deleting') return 'repack' as const;
-  return 'info' as const;
+const PHASE: Record<string, { group: QueueGroupKey; tone: string }> = {
+  queued: { group: 'waiting', tone: 'text-foreground-soft' },
+  downloading: { group: 'running', tone: 'text-torrent' },
+  running: { group: 'running', tone: 'text-info' },
+  complete: { group: 'running', tone: 'text-starting' },
+  transferring: { group: 'running', tone: 'text-transfer' },
+  deleting: { group: 'running', tone: 'text-repack' },
+  done: { group: 'done', tone: 'text-success' },
+  stopped: { group: 'failed', tone: 'text-warning' },
+  failed: { group: 'failed', tone: 'text-destructive' },
+  cancelled: { group: 'failed', tone: 'text-muted-foreground' },
+};
+
+/** "The Ramparts of Ice Season 2 - 13": what comes after the series, "Episode 13". */
+function partOf(job: Job): string | null {
+  const series = job.series_title;
+  if (!series || !job.title.startsWith(series)) return null;
+  const rest = job.title.slice(series.length).replace(/^[\s\-–·:]+/, '');
+  return /^\d+$/.test(rest) ? `Episode ${rest}` : rest || null;
 }
 
-/** One bar: once the copy into the library starts, the transfer's own bytes, as overall progress
- * stops near the end of the last stage. */
-function JobProgress({ job }: { job: Job }) {
-  const transferring = job.phase === 'transferring' && job.transfer_percent != null;
-  return transferring
-    ? <QueueProgress percent={job.transfer_percent} label='Transfer' tone='transfer' />
-    : <QueueProgress percent={job.overall_percent} speed={job.download_speed} secondsLeft={job.download_eta} swarm={job.swarm} />;
+function entryOf(job: Job): QueueEntry {
+  const phase = job.phase || job.status;
+  const look = PHASE[phase] ?? { group: 'running' as const, tone: 'text-info' };
+  const part = partOf(job);
+  // Once the copy into the library starts, the transfer's own bytes: overall progress stands still near its end.
+  const transferring = phase === 'transferring' && job.transfer_percent != null;
+  return {
+    id: job.id,
+    group: look.group,
+    name: part ? job.series_title! : job.title,
+    part,
+    release: job.torrent_source_title,
+    poster: job.poster_url,
+    state: titleCase(phase),
+    tone: look.tone,
+    step: job.step_label || job.kind,
+    percent: transferring ? job.transfer_percent : job.overall_percent,
+    fill: transferring ? 'transfer' : 'job',
+    speed: job.download_speed,
+    secondsLeft: job.download_eta,
+    swarm: job.swarm,
+    position: job.queue_position,
+    reason: look.group === 'done' ? null : job.reason,
+    reasonDetail: job.reason_detail,
+    updated: job.updated_at,
+    added: job.started_at,
+    tickable: true,
+  };
 }
 
 // The release lifecycle, in the order work actually flows through it, so the
 // chips never reshuffle under the pointer as counts change. These are the same
 // states the reconciler tracks; the queue should not invent its own vocabulary.
 type QueueSortKey = 'title' | 'status' | 'progress' | 'updated';
-
-// Text reads A-Z; a number or a time is most interesting at its largest.
-const QUEUE_FIRST_DIRECTION: Record<QueueSortKey, SortDir> = {
-  title: 'asc', status: 'asc', progress: 'desc', updated: 'desc',
-};
+const SORT_COLUMNS: Array<[QueueSortKey, string]> = [['title', 'Title'], ['status', 'Status'], ['progress', 'Progress'], ['updated', 'Changed']];
 
 const STATUS_ORDER = [
   'queued',
@@ -81,11 +107,11 @@ export default function AnimeQueue() {
   // Typing must not fire a request per keystroke; the queue snapshot is a filesystem walk on the server.
   const search = useSettled(query);
   const [status, setStatus] = useState('all');
-  const [sort, setSort] = useState<SortState<QueueSortKey> | null>(null);
+  const [sort, setSort] = useState<{ key: QueueSortKey; dir: 'asc' | 'desc' } | null>(null);
   const [loading, setLoading] = useState(() => firstView() === undefined);
   const [busy, setBusy] = useState<string | null>(null);
   // Ticked jobs, by id: only those on the page as it is now count; another view, other rows.
-  const { picked, setPicked, pick } = useQueuePicks(jobs.map((job) => job.id), [search, status, showCompleted, page, sort]);
+  const { picked, setPicked } = useQueuePicks(jobs.map((job) => job.id), [search, status, showCompleted, page, sort]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pageSize = 100;
 
@@ -99,12 +125,6 @@ export default function AnimeQueue() {
   useEffect(() => {
     if (!showCompleted && status === 'done') setStatus('all');
   }, [showCompleted, status]);
-
-  function toggleSort(key: QueueSortKey) {
-    setSort((current) => nextSort(current, key, QUEUE_FIRST_DIRECTION));
-    // A different order means a different first page.
-    setPage(0);
-  }
 
   const load = useCallback(async (silent = false) => {
     const filters = { q: search, status, sort: sort?.key, dir: sort?.dir };
@@ -171,7 +191,6 @@ export default function AnimeQueue() {
 
   const pickedJobs = jobs.filter((job) => picked.has(job.id));
   const pickedRunning = pickedJobs.filter((job) => job.status === 'running').length;
-  const allPicked = jobs.length > 0 && pickedJobs.length === jobs.length;
 
   function deletePicked() {
     const targets = pickedJobs;
@@ -195,13 +214,19 @@ export default function AnimeQueue() {
       success: (failed) => {
         const removed = targets.length - failed.length;
         return `${removed} job${removed === 1 ? '' : 's'} deleted`
-          + (failed.length ? ` · ${failed.length} could not be: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}` : '');
+          + (failed.length ? `, ${failed.length} could not be: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}` : '');
       },
     }).finally(() => void load(true)).catch(() => undefined);
   }
 
+  const groupCounts: Partial<Record<QueueGroupKey, number>> = {};
+  for (const [phase, count] of Object.entries(counts)) {
+    const group = PHASE[phase]?.group ?? 'running';
+    if (status === 'all' || status === phase) groupCounts[group] = (groupCounts[group] ?? 0) + count;
+  }
+  const byId = new Map(jobs.map((job) => [job.id, job]));
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex flex-col gap-3'>
       <QueueHeader
         filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Anime downloads' />}
         showCompleted={showCompleted}
@@ -209,7 +234,18 @@ export default function AnimeQueue() {
         completedLabel='Anime downloads'
         loading={loading}
         onRefresh={() => void load()}
-      />
+      >
+        <QueueOrder
+          value={sort?.key ?? null}
+          dir={sort?.dir ?? 'asc'}
+          options={SORT_COLUMNS}
+          onChange={(key, dir) => {
+            setSort(key && { key, dir });
+            // Another order, another first page.
+            setPage(0);
+          }}
+        />
+      </QueueHeader>
 
       <QueueBody
         loading={loading}
@@ -218,71 +254,30 @@ export default function AnimeQueue() {
         filtered={filtered}
         onClearFilters={clearFilters}
       >
-        <Table variant='plain' className='min-w-[900px] table-fixed'>
-          <colgroup>
-            <col className='w-10' />
-            <col />
-            <col className='w-28' />
-            <col className='w-80' />
-            <col className='w-32' />
-            <col className='w-24' />
-          </colgroup>
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                <QueueTick
-                  label='Select every job on this page'
-                  checked={allPicked}
-                  indeterminate={pickedJobs.length > 0 && !allPicked}
-                  onChange={(on) => setPicked(on ? new Set(jobs.map((job) => job.id)) : new Set())}
-                />
-              </TableHead>
-              <SortHeader label='Title' column='title' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Status' column='status' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Progress' column='progress' sort={sort} onSort={toggleSort} />
-              <SortHeader label='Updated' column='updated' sort={sort} onSort={toggleSort} />
-              {/* Actions are buttons, not a value, so there is nothing to order by. */}
-              <TableHead numeric>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {jobs.map((job) => (
-              <TableRow key={job.id} className='data-row' data-selected={picked.has(job.id) ? '' : undefined}>
-                <TableCell>
-                  <QueueTick label={'Select ' + job.title} checked={picked.has(job.id)} onChange={(on) => pick(job.id, on)} />
-                </TableCell>
-                <TableCell>
-                  <div className='flex items-center gap-2.5'>
-                    <AnimePoster url={job.poster_url} title={job.series_title || job.title} className='w-8 shrink-0 rounded' />
-                    <div className='min-w-0'>
-                      <p className='truncate font-medium text-foreground' title={job.title}>{job.title}</p>
-                      <p className='truncate text-xs text-muted-foreground' title={job.reason || job.step_label || job.kind}>{job.reason || job.step_label || job.kind}</p>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <StatusTag variant={phaseVariant(job.phase || job.status)}>{titleCase(job.phase || job.status)}</StatusTag>
-                </TableCell>
-                <TableCell><JobProgress job={job} /></TableCell>
-                <TableCell className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{formatQueueTime(job.updated_at)}</TableCell>
-                <TableCell>
-                  <div className='flex justify-end gap-1'>
-                    {job.status === 'running' && (
-                      <Button size='icon-sm' variant='ghost' aria-label={'Stop ' + job.title} onClick={() => void act(job, 'stop')} disabled={busy === job.id}><CircleStop /></Button>
-                    )}
-                    {job.status === 'stopped' && (
-                      <Button size='icon-sm' variant='ghost' aria-label={'Continue ' + job.title} onClick={() => void act(job, 'continue')} disabled={busy === job.id}><Play /></Button>
-                    )}
-                    {job.status === 'failed' && (
-                      <Button size='icon-sm' variant='ghost' aria-label={'Retry ' + job.title} onClick={() => void act(job, 'retry')} disabled={busy === job.id}><RotateCcw /></Button>
-                    )}
-                    <Button size='icon-sm' variant='ghost' aria-label={'Remove ' + job.title} onClick={() => void act(job, 'delete')} disabled={busy === job.id}><Trash2 /></Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <QueueList
+          entries={jobs.map(entryOf)}
+          counts={groupCounts}
+          picked={picked}
+          onPicked={setPicked}
+          row={(entry) => {
+            const job = byId.get(entry.id)!;
+            const locked = busy === job.id;
+            return {
+              main: (
+                <>
+                  {job.status === 'failed' && <Button size='sm' variant='secondary' disabled={locked} onClick={() => void act(job, 'retry')}><RotateCcw data-icon='inline-start' /> Retry</Button>}
+                  {job.status === 'stopped' && <Button size='sm' variant='secondary' disabled={locked} onClick={() => void act(job, 'continue')}><CirclePlay data-icon='inline-start' /> Go on</Button>}
+                </>
+              ),
+              actions: (
+                <>
+                  {job.status === 'running' && <RowAction label='Stop; it can go on later' icon={<CirclePause />} disabled={locked} onClick={() => void act(job, 'stop')} />}
+                  <RowAction label='Remove' icon={<Trash2 />} danger disabled={locked} onClick={() => void act(job, 'delete')} />
+                </>
+              ),
+            };
+          }}
+        />
       </QueueBody>
 
       <QueueSelectionBar
@@ -301,7 +296,7 @@ export default function AnimeQueue() {
         open={confirmDelete}
         titles={pickedJobs.map((job) => job.title)}
         running={pickedRunning}
-        description='They leave the queue for good, and their torrents leave qBittorrent with them (unless another job still needs one): a deleted job is a download given up. Files already in the library are never touched.'
+        description='Their torrents leave qBittorrent too, unless another job needs one. Files in the library stay.'
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => deletePicked()}
       />

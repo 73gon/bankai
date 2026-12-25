@@ -1,7 +1,7 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePolled } from '@/lib/polling';
-import { Film, Tv, Search, ExternalLink, HardDrive, Magnet, Link2, Undo2, Image, Trash2, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AnimeLibraryEpisode, type DiscoverItem, type FollowOverview, type MasMovie, type MasShow } from '@/lib/api';
@@ -12,15 +12,22 @@ import { SortHeader, nextSort, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
 import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
+import { Empty, EmptyTitle } from '@zonsh/ui';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@zonsh/ui';
+import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@zonsh/ui';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { FollowPanel, FollowedShowView } from '@/components/EnglishTorrent';
 import { ArtworkDialog, type MasArtworkTarget } from '@/components/ArtworkDialog';
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
+import { Attention } from '@/components/library/attention';
+import { FileTracks } from '@/components/library/file-tracks';
+import { SelectionBar } from '@/components/selection-bar';
+import { TitleHead } from '@/components/title-head';
+import { useTitleArt } from '@/lib/title-art';
+import { useEscape } from '@/lib/use-escape';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { Checkbox } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
@@ -79,7 +86,7 @@ const LANGUAGE_TIERS: Record<string, StripTier> = {
  *  The number is the episodes on disk. */
 function ShowEpisodes({ show, className }: { show: MasShow; className?: string }) {
   const count = (
-    <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{show.downloaded_count}/{show.total_count}</span>
+    <span className='font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{show.total_count}</span>
   );
   if (!show.strip?.length) {
     // A followed show with nothing on disk yet, or an answer from before the strip: the plain ratio.
@@ -101,7 +108,7 @@ function ShowEpisodes({ show, className }: { show: MasShow; className?: string }
   return (
     <div className='flex items-center gap-2'>
       <EpisodeBar strip={show.strip} tiers={LANGUAGE_TIERS} className={className} label={label} />
-      <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{show.downloaded_count}/{total}</span>
+      <span className='font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{total}</span>
     </div>
   );
 }
@@ -110,7 +117,9 @@ function ShowEpisodes({ show, className }: { show: MasShow; className?: string }
 /** German or English, as the followed shows' episodes say it: the same badge everywhere. */
 /** ``short``: DE / EN, on a poster card, where the word ran into the size. */
 function Dub({ german, short = false }: { german: boolean | null | undefined; short?: boolean }) {
-  if (german == null) return <span className='text-xs text-muted-foreground' title='Its tracks are not read yet'>—</span>;
+  if (german == null) return <span className='text-muted-foreground' title='Its tracks are not read yet'>–</span>;
+  // Nearly everything is German: on a card and in a list of episodes only what is not stands out.
+  if (german && short) return <span className='font-mono text-[12px] text-muted-foreground' title='Carries a German dub'>DE</span>;
   return (
     <StatusTag variant={german ? 'success' : 'info'} title={german ? 'Carries a German dub' : 'No German audio'}>
       {short ? (german ? 'DE' : 'EN') : german ? 'German' : 'English'}
@@ -119,7 +128,7 @@ function Dub({ german, short = false }: { german: boolean | null | undefined; sh
 }
 
 function Quality({ value }: { value: string | null | undefined }) {
-  return <span className='font-mono text-xs tabular-nums text-muted-foreground'>{value ?? '—'}</span>;
+  return <span className='font-mono text-[12.5px] text-muted-foreground'>{value ?? '–'}</span>;
 }
 
 /**
@@ -186,11 +195,6 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
       <DialogContent size='lg' className='max-h-[90vh] max-w-3xl overflow-y-auto'>
         <DialogHeader><DialogTitle>Match {row?.folders[0] ?? row?.title}</DialogTitle></DialogHeader>
         <DialogBody className='flex flex-col gap-3'>
-          <p className='text-xs text-muted-foreground'>
-            Pick the TMDB {kind === 'show' ? 'series' : 'film'} this folder is. It gets that cover and,
-            for a series, that episode list, and its folder and files take that title&apos;s name on disk, as a
-            download of it would (the toast can put them back).
-          </p>
           <form className='flex gap-2' onSubmit={(event) => { event.preventDefault(); void search(query); }}>
             <InputGroup className='flex-1'>
               <InputGroupAddon><Search /></InputGroupAddon>
@@ -201,9 +205,9 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
           {results === null ? (
             <div className='flex min-h-32 items-center justify-center'><Spinner /></div>
           ) : results.length === 0 ? (
-            <p className='text-sm text-muted-foreground'>TMDB found nothing by that name.</p>
+            <p className='py-6 text-center text-muted-foreground'>Nothing by that name.</p>
           ) : (
-            <ul className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+            <ul className='grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]'>
               {results.map((item) => {
                 const current = row?.tmdb_id === item.tmdb_id;
                 return (
@@ -212,13 +216,13 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
                       type='button'
                       onClick={() => void choose(item)}
                       className={cn(
-                        'flex w-full flex-col gap-1.5 rounded-item p-1.5 text-left transition-colors hover:bg-muted disabled:opacity-60',
-                        current && 'ring-2 ring-primary',
+                        'group flex w-full cursor-pointer flex-col text-left focus-ring',
+                        current && 'outline-2 outline-offset-2 outline-brand',
                       )}
                     >
-                      <AnimePoster url={item.poster_url} title={item.name} className='w-full' />
-                      <span className='text-sm leading-tight'>{item.name}</span>
-                      <span className='font-mono text-xs tabular-nums text-muted-foreground'>{item.year ?? '—'}{current ? ' · current' : ''}</span>
+                      <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[2px]' />
+                      <span className='mt-1.5 text-[13px] font-[600] leading-tight group-hover:text-brand'>{item.name}</span>
+                      <span className='font-mono text-[12px] text-muted-foreground'>{item.year ?? '–'}{current && <span className='ml-2 text-brand'>now</span>}</span>
                     </button>
                   </li>
                 );
@@ -246,10 +250,10 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
 function followHint(show: MasShow): { label: string; title: string } | null {
   const missing = show.total_count - show.downloaded_count;
   if (missing > 0) {
-    return { label: `Follow · get ${missing} missing`, title: 'Download the missing episodes from torrents, and each new one as it airs' };
+    return { label: `Follow, get ${missing} missing`, title: 'Download the missing episodes from torrents, and each new one as it airs' };
   }
   if (!show.finished) {
-    return { label: 'Follow new episodes', title: 'The library has every episode so far; new ones are downloaded from torrents as they air' };
+    return { label: 'Follow', title: 'The library has every episode so far; new ones are downloaded from torrents as they air' };
   }
   return null;
 }
@@ -292,16 +296,16 @@ function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; f
       // More than one file of the film, or of an episode (a followed show keeps German and English apart).
       topRight={copiesText(row) && !following ? <StatusTag variant='warning' className={CORNER_TAG}>{copiesText(row)}</StatusTag> : null}
     >
-      <div className='flex items-center justify-between gap-2'>
+      <div className='flex w-full items-center justify-between gap-2'>
         {show ? (
-          <ShowEpisodes show={show} className='w-[96px]' />
+          <ShowEpisodes show={show} className='w-14' />
         ) : (
           <div className='flex min-w-0 items-center gap-2'>
             <Quality value={(row as MasMovie).quality} />
             <Dub german={(row as MasMovie).german} short />
           </div>
         )}
-        <span className='shrink-0 whitespace-nowrap font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{shortSize(row.size)}</span>
+        <span className='shrink-0 whitespace-nowrap font-mono text-[12px] text-muted-foreground'>{shortSize(row.size)}</span>
       </div>
     </PosterCard>
   );
@@ -350,11 +354,9 @@ function TitleCell({ row }: { row: Row }) {
   return (
     <TableCell>
       <span className='inline-flex max-w-full items-center gap-2.5 align-middle'>
-        <AnimePoster url={row.poster_url} title={row.title} className='w-8 shrink-0 rounded' />
-        <span className='flex min-w-0 flex-col'>
-          <span className='font-medium text-foreground'>{row.title}</span>
-          {row.year ? <span className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{row.year}</span> : null}
-        </span>
+        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
+        <span className='min-w-0 truncate font-[600] text-foreground'>{row.title}</span>
+        {row.year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{row.year}</span> : null}
       </span>
     </TableCell>
   );
@@ -503,7 +505,7 @@ export default function MasLibrary() {
       <LibraryBody
         loading={loading}
         count={rows.length}
-        empty={{ title: empty, description: 'Add a directory in Settings, then rescan.' }}
+        empty={{ title: empty, icon: <span className='font-kanji text-[56px] text-lifted'>空</span> }}
         view={view}
         split={split}
         grid={() => rows.map((row) => <TitleCard key={row.key} row={row} following={isShow(row) && !!row.tmdb_id && followed.has(row.tmdb_id)} onOpen={() => goRow(row)} />)}
@@ -512,7 +514,7 @@ export default function MasLibrary() {
         splitId='mas'
         open={Boolean(active)}
         onClose={closeRow}
-        splitEmpty={{ title: 'Pick a title', description: 'Its files, or its seasons and episodes, open here beside the list.' }}
+        splitEmpty={{ title: 'No title open', description: '', icon: <span className='font-kanji text-[56px] text-lifted'>蔵</span> }}
       />
     );
   }
@@ -549,7 +551,7 @@ export default function MasLibrary() {
       onClick: () => goRow(row),
       onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goRow(row); } },
       'aria-current': split && row.key === active?.key ? ('true' as const) : undefined,
-      className: 'data-row cursor-pointer items-center aria-current:bg-control-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus',
+      className: 'data-row cursor-pointer items-center aria-current:bg-lifted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus',
     };
   }
 
@@ -565,8 +567,8 @@ export default function MasLibrary() {
   const sortShows = (key: ShowSort) => setShowSort(nextSort(showSort, key, SHOW_FIRST));
 
   const moviesTable = (
-    <Table fit variant='plain' className='page-ground' containerProps={tableContainer}>
-      <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
+    <Table fit size='sm' variant='plain' className='page-ground' containerProps={tableContainer}>
+      <TableHeader className='sticky top-0 z-10 bg-card'>
         <TableRow>
           <SortHeader label='Title' column='title' sort={movieSort} onSort={sortMovies} />
           {/* The title cell names the year under the title already: the first to go, and nothing is lost. */}
@@ -580,7 +582,7 @@ export default function MasLibrary() {
         {movieRows.map((row) => (
           <TableRow key={row.key} {...rowProps(row)}>
             <TitleCell row={row} />
-            <TableCell className='font-mono text-xs tabular-nums text-muted-foreground'>{row.year ?? '—'}</TableCell>
+            <TableCell className='font-mono text-[12.5px] text-muted-foreground'>{row.year ?? '–'}</TableCell>
             <TableCell className='align-middle'><Quality value={row.quality} /></TableCell>
             <TableCell className='align-middle'>
               <div className='flex items-center gap-1.5 whitespace-nowrap'>
@@ -592,7 +594,7 @@ export default function MasLibrary() {
                 <TextArtTag art={row.artwork_text} />
               </div>
             </TableCell>
-            <TableCell numeric className='align-middle text-xs text-foreground'>{formatSize(row.size)}</TableCell>
+            <TableCell numeric className='align-middle text-foreground'>{formatSize(row.size)}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -600,8 +602,8 @@ export default function MasLibrary() {
   );
 
   const showsTable = (
-    <Table fit variant='plain' className='page-ground' containerProps={tableContainer}>
-      <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
+    <Table fit size='sm' variant='plain' className='page-ground' containerProps={tableContainer}>
+      <TableHeader className='sticky top-0 z-10 bg-card'>
         <TableRow>
           <SortHeader label='Series' column='title' sort={showSort} onSort={sortShows} />
           <SortHeader label='Seasons' column='seasons' sort={showSort} onSort={sortShows} inline priority={1} />
@@ -618,15 +620,15 @@ export default function MasLibrary() {
           return (
             <TableRow key={row.key} {...rowProps(row)}>
               <TitleCell row={row} />
-              <TableCell className='align-middle font-mono text-xs tabular-nums text-muted-foreground'>
-                {row.season_count ? `${row.season_count} season${row.season_count === 1 ? '' : 's'}` : '—'}
+              <TableCell className='align-middle font-mono text-[12.5px] text-muted-foreground'>
+                {row.season_count ? `${row.season_count} season${row.season_count === 1 ? '' : 's'}` : '–'}
               </TableCell>
               <TableCell className='align-middle'><ShowEpisodes show={row} /></TableCell>
-              <TableCell numeric className='align-middle text-xs text-foreground'>{row.size ? formatSize(row.size) : '—'}</TableCell>
+              <TableCell numeric className='align-middle text-foreground'>{row.size ? formatSize(row.size) : '–'}</TableCell>
               <TableCell>
                 <div className='flex flex-wrap items-center gap-1.5'>
-                  <span className={cn('size-1.5 rounded-full', tone.className)} />
-                  <span className='text-xs text-muted-foreground'>{tone.label}</span>
+                  <span className={cn('size-1.5', tone.className)} />
+                  <span className='font-mono text-[12.5px] text-muted-foreground'>{tone.label}</span>
                   {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
                   {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
                   <BetterTag row={row} better={betterOf(row)} />
@@ -641,6 +643,12 @@ export default function MasLibrary() {
     </Table>
   );
 
+  const art = useTitleArt();
+  useEscape(picked.paths.length > 0, () => setPicked({ key: '', paths: [] }));
+  // The film's file whose tracks are shown, and the season open.
+  const [tracksOf, setTracksOf] = useState<string | null>(null);
+  const [seasonOpen, setSeasonOpen] = useState<{ key: string; season: number | null } | null>(null);
+  useEffect(() => setTracksOf(null), [active?.key]);
   const activeShow = active && isShow(active) ? active : null;
   // A film is replaced whole: every file of it.
   const moviePaths = active && !activeShow ? (active as MasMovie).files.map((file) => file.path) : null;
@@ -689,191 +697,171 @@ export default function MasLibrary() {
     germanEpisodes: (visibleShows as MasShow[]).reduce((sum, row) => sum + (row.german_count ?? 0), 0),
   };
 
+  const isFollowedShow = Boolean(activeShow?.tmdb_id && followed.has(activeShow.tmdb_id));
+  const season = activeShow ? (seasonOpen?.key === activeShow.key && seasons.includes(seasonOpen.season) ? seasonOpen.season
+    // The first the library has something of.
+    : seasons.find((number) => activeShow.episodes.some((entry) => entry.season_number === number && !entry.missing)) ?? seasons[0] ?? null) : null;
+  const inSeason = activeShow ? activeShow.episodes.filter((entry) => entry.season_number === season) : [];
+  const seasonFiles = [
+    ...new Set(inSeason.filter((entry) => !entry.missing && entry.path).map((entry) => entry.path)),
+    ...inSeason.filter((entry) => entry.missing && !entry.tba && entry.episode != null).map(missingKey),
+  ];
+  const seasonName = (number: number | null) => (number === null ? 'Other files' : number === 0 ? 'Specials' : 'Season ' + number);
+
+  function headActions(row: Row) {
+    const film = !isShow(row);
+    const hint = activeShow?.tmdb_id && !isFollowedShow ? followHint(activeShow) : null;
+    const onDisk = !row.key.startsWith('follow:');
+    const canMatch = followsLoaded && !isFollowedShow;
+    return (
+      <>
+        {/* A followed show's own buttons are drawn in here. */}
+        <div ref={setHeaderActions} className='contents' />
+        {canMatch && !row.tmdb_id && <Button size='sm' onClick={() => setMatching(row)}><Link2 data-icon='inline-start' /> Match</Button>}
+        {film && (row as MasMovie).files.length > 0 && (
+          <Button variant='secondary' size='sm' onClick={() => setMagnetOpen(true)} title='Replace the film with the torrent of a magnet link or a .torrent file'><Magnet data-icon='inline-start' /> Replace</Button>
+        )}
+        {followsLoaded && hint && (
+          <Button variant='secondary' size='sm' onClick={() => setFollowing(activeShow!.tmdb_id)} title={hint.title}><Magnet data-icon='inline-start' /> {hint.label}</Button>
+        )}
+        {row.tmdb_id && onDisk && (
+          <Button variant='secondary' size='sm' onClick={() => setArtwork({ kind: film ? 'movie' : 'show', key: row.key, title: row.title })}><Image data-icon='inline-start' /> Artwork</Button>
+        )}
+        <Menu>
+          <MenuTrigger render={<Button variant='ghost' size='icon-sm' aria-label='More' title='More' className='bg-background/40' />}><MoreHorizontal /></MenuTrigger>
+          <MenuContent align='start'>
+            {row.tmdb_id && <MenuItem onClick={() => window.open(`https://www.themoviedb.org/${film ? 'movie' : 'tv'}/${row.tmdb_id}`, '_blank', 'noreferrer')}><ExternalLink /> TMDB</MenuItem>}
+            {canMatch && row.tmdb_id && <MenuItem onClick={() => setMatching(row)}><Link2 /> Change match</MenuItem>}
+            {/* Several folders taken for one title: one of them matched to another becomes a card of its own. */}
+            {row.folders.length > 1 && !isFollowedShow && row.folders.map((folder) => (
+              <MenuItem key={folder} onClick={() => setMatching({ ...row, key: folder, folders: [folder], tmdb_id: null, matched_by_hand: false } as Row)}><Link2 /> Match only {folder}</MenuItem>
+            ))}
+            {onDisk && <MenuItem className='text-destructive' onClick={() => setDeleting(row)}><Trash2 /> Delete from disk</MenuItem>}
+          </MenuContent>
+        </Menu>
+      </>
+    );
+  }
+
+  const files = active && !activeShow ? (active as MasMovie).files : [];
   // One title: its own page (?movie= / ?show=), or the right half of the split view.
   // relative: a followed show's own selection bar is placed inside it.
   const showDetail = (
-    <div className='relative flex flex-col gap-6'>
+    <div className='relative flex min-h-0 flex-1 flex-col gap-4'>
       {active && (
         <>
-          <div className='flex flex-col gap-2'>
-            <div className='flex items-start gap-4'>
-              <AnimePoster url={active.poster_url} title={active.title} className='w-16 shrink-0' />
-              <div className='flex min-w-0 flex-col gap-2'>
-                <h2 className='font-heading text-xl leading-tight font-light tracking-[-0.02em] text-balance text-foreground'>
-                  {active.title}{active.year ? ' (' + active.year + ')' : ''}
-                </h2>
-                <p className='text-xs text-muted-foreground'>
-                  {activeShow
-                    ? `${activeShow.downloaded_count}/${activeShow.total_count} episodes${activeShow.season_count ? ` · ${activeShow.season_count} seasons` : ''} · ${formatSize(active.size)}`
-                    : `${(active as MasMovie).file_count} file${(active as MasMovie).file_count === 1 ? '' : 's'} · ${formatSize(active.size)}`}
-                </p>
-                {isDuplicate(active) && (
-                  <p className='text-xs text-warning'>Stored more than once: {copiesText(active)}.</p>
-                )}
-                {(isLow(active) || betterOf(active)) && (
-                  <div className='flex flex-wrap gap-1.5'><LowTag row={active} /><BetterTag row={active} better={betterOf(active)} /></div>
-                )}
-                {/* Several folders taken for one title: match one of them to another, and it
-                    becomes a card of its own (the rest stay as they are). */}
-                {active.folders.length > 1 && !(activeShow && activeShow.tmdb_id && followed.has(activeShow.tmdb_id)) && (
-                  <ul className='flex flex-col gap-1'>
-                    {active.folders.map((folder) => (
-                      <li key={folder} className='flex items-center gap-2 text-xs'>
-                        <span className='min-w-0 truncate font-mono text-[0.68rem] text-muted-foreground' title={folder}>{folder}</span>
-                        <Button
-                          size='sm'
-                          variant='ghost'
-                          onClick={() => setMatching({ ...active, key: folder, folders: [folder], tmdb_id: null, matched_by_hand: false } as Row)}
-                          title={`Match only ${folder} to a TMDB title`}
-                        >
-                          <Link2 data-icon='inline-start' /> Match…
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {!active.tmdb_id && (
-                  <p className='text-xs text-warning'>
-                    Not matched to TMDB: the folder name fits more than one title, or none. Match it to get its cover{activeShow ? ' and episode list' : ''}.
-                  </p>
-                )}
-                <div ref={setHeaderActions} className='flex flex-wrap gap-2'>
-                  {followsLoaded && !(activeShow && activeShow.tmdb_id && followed.has(activeShow.tmdb_id)) && (
-                    <Button variant={active.tmdb_id ? 'ghost' : 'primary'} size='sm' onClick={() => setMatching(active)}>
-                      <Link2 data-icon='inline-start' /> {active.tmdb_id ? 'Change match' : 'Match to TMDB…'}
-                    </Button>
-                  )}
-                  {followsLoaded && activeShow && activeShow.tmdb_id && !followed.has(activeShow.tmdb_id) && followHint(activeShow) && (
-                    <Button variant='secondary' size='sm' onClick={() => setFollowing(activeShow.tmdb_id)} title={followHint(activeShow)!.title}>
-                      <Magnet data-icon='inline-start' /> {followHint(activeShow)!.label}
-                    </Button>
-                  )}
-                  {active.tmdb_id && !active.key.startsWith('follow:') && (
-                    <Button variant='secondary' size='sm' onClick={() => setArtwork({ kind: activeShow ? 'show' : 'movie', key: active.key, title: active.title })}>
-                      <Image data-icon='inline-start' /> Artwork
-                    </Button>
-                  )}
-                  {active.tmdb_id && (
-                    <Button
-                      variant='secondary'
-                      size='sm'
-                      nativeButton={false}
-                      render={<a href={`https://www.themoviedb.org/${activeShow ? 'tv' : 'movie'}/${active.tmdb_id}`} target='_blank' rel='noreferrer' />}
-                    >
-                      <ExternalLink data-icon='inline-start' /> TMDB
-                    </Button>
-                  )}
-                  {/* A film is one entry: its file is replaced whole, no ticking. */}
-                  {!activeShow && (active as MasMovie).files.length > 0 && (
-                    <Button variant='secondary' size='sm' onClick={() => setMagnetOpen(true)} title='Replace the film with the torrent of a magnet link or a .torrent file'>
-                      <Magnet data-icon='inline-start' /> Replace with magnet or .torrent…
-                    </Button>
-                  )}
-                  {!active.key.startsWith('follow:') && (
-                    <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setDeleting(active)} title='Delete it from disk'>
-                      <Trash2 data-icon='inline-start' /> Delete
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <TitleHead
+            art={art.tmdb(activeShow ? 'show' : 'movie', active.tmdb_id)}
+            title={active.title}
+            poster={active.poster_url}
+            facts={(
+              <>
+                {activeShow ? <ShowEpisodes show={activeShow} className='w-24' /> : <Quality value={(active as MasMovie).quality} />}
+                {active.size > 0 && <span>{formatSize(active.size)}</span>}
+                {!active.tmdb_id && <StatusTag variant='warning' title='The folder name fits more than one title, or none'>Not matched</StatusTag>}
+                {isDuplicate(active) && <StatusTag variant='warning'>{copiesText(active)}</StatusTag>}
+                <LowTag row={active} />
+                <BetterTag row={active} better={betterOf(active)} />
+                <TextArtTag art={active.artwork_text} />
+              </>
+            )}
+            actions={headActions(active)}
+          />
 
-          {activeShow && activeShow.tmdb_id && followed.has(activeShow.tmdb_id) ? (
-            <FollowedShowView tmdbId={activeShow.tmdb_id} onChanged={() => void loadFollows()} actions={headerActions} cardKey={activeShow.key.startsWith('follow:') ? null : activeShow.key} />
+          {activeShow && isFollowedShow ? (
+            <FollowedShowView tmdbId={activeShow.tmdb_id!} onChanged={() => void loadFollows()} actions={headerActions} cardKey={activeShow.key.startsWith('follow:') ? null : activeShow.key} />
           ) : activeShow ? (
-            <Tabs key={active.key} defaultValue={String(seasons[0])} className='flex min-h-0 flex-1 flex-col gap-3'>
-              <TabsList className='h-auto max-w-full flex-wrap'>
-                {seasons.map((season) => (
-                  <TabsTab key={String(season)} value={String(season)}>
-                    {season === null ? 'Other files' : season === 0 ? 'Specials' : 'Season ' + season}
-                  </TabsTab>
-                ))}
-              </TabsList>
-              {seasons.map((season) => (
-                <TabsPanel key={String(season)} value={String(season)} className='flex flex-col'>
-                  {(() => {
-                    const inSeason = activeShow.episodes.filter((entry) => entry.season_number === season);
-                    const files = [
-                      ...new Set(inSeason.filter((entry) => !entry.missing && entry.path).map((entry) => entry.path)),
-                      ...inSeason.filter((entry) => entry.missing && !entry.tba && entry.episode != null).map(missingKey),
-                    ];
-                    return files.length > 0 && (
-                      <label className='flex items-center gap-2 pb-1 text-xs text-muted-foreground'>
-                        {tick(files, 'Select every episode of this season')} Select the season
-                      </label>
+            <div className='@container flex flex-col'>
+              <div className='flex flex-wrap items-center gap-x-3 gap-y-1 pb-1.5'>
+                {seasonFiles.length > 0 && tick(seasonFiles, 'Select every episode of this season')}
+                <ToggleGroup aria-label='Season' className='flex-wrap [&>*]:flex-none' value={[String(season)]} onValueChange={(values) => values[0] && setSeasonOpen({ key: activeShow.key, season: values[0] === 'null' ? null : Number(values[0]) })}>
+                  {seasons.map((number) => {
+                    const lacking = activeShow.episodes.filter((entry) => entry.season_number === number && entry.missing && !entry.tba).length;
+                    return (
+                      <ToggleGroupItem key={String(number)} value={String(number)} title={lacking ? `${lacking} missing` : undefined}>
+                        {seasons.length > 8 && number ? number : seasonName(number)}
+                        {lacking > 0 && <span className='font-mono text-[11.5px] text-warning'>{lacking}</span>}
+                      </ToggleGroupItem>
                     );
-                  })()}
-                  <table className='w-full border-collapse text-sm'>
-                    <tbody>
-                      {activeShow.episodes.filter((entry) => entry.season_number === season).map((entry) => (
-                        <tr key={entry.path ? entry.path + ':' + entry.episode : String(entry.season_number) + ':' + entry.episode} className='border-b border-border/60 last:border-0'>
-                          <td className='w-8 py-2.5 pr-1'>
-                            {!entry.missing && entry.path && tick([entry.path], 'Select ' + entry.name)}
-                            {entry.missing && !entry.tba && entry.episode != null && tick([missingKey(entry)], `Select missing episode ${entry.episode}, to add it from a torrent`)}
-                          </td>
-                          <td className='w-10 py-2.5 pr-3 font-mono text-xs tabular-nums'>{entry.episode ?? '—'}</td>
-                          <td className='px-3 py-2.5 text-xs text-muted-foreground'>
-                            {entry.episode_title && <p className='text-sm text-foreground'>{entry.episode_title}</p>}
-                            {!entry.missing && (entry.part_of
-                              ? <p className='font-mono text-[0.68rem]' title='One file holds several episodes'>in {entry.part_of}</p>
-                              : <p className='font-mono text-[0.68rem]'>{entry.name}</p>)}
-                            {entry.missing && <p>{entry.tba ? 'TBA' : 'Missing'}{entry.aired ? ' · ' + entry.aired : ''}</p>}
-                          </td>
-                          <td className='w-16 py-2.5 pl-3 text-right'><Quality value={entry.missing ? null : entry.quality} /></td>
-                          <td className='w-24 whitespace-nowrap py-2.5 pl-3'>
-                            {/* As the bar and a followed show's episodes say it: English without English subtitles. */}
-                            {!entry.missing && (
-                              <span className='inline-flex items-center gap-1.5'>
-                                {!entry.german_dub && entry.english_subs === false && (
-                                  <StatusTag variant='warning' title='English audio without English subtitles, in the file or beside it'>No subtitles</StatusTag>
-                                )}
-                                <Dub german={entry.german_dub} />
-                              </span>
-                            )}
-                          </td>
-                          <td className='w-24 py-2.5 pl-3 text-right font-mono text-xs tabular-nums text-muted-foreground'>
-                            {entry.missing || entry.part_of ? '—' : formatSize(entry.size)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TabsPanel>
-              ))}
-            </Tabs>
-          ) : (
-            <div className='min-h-0 flex-1'>
-              <ul className='flex flex-col gap-1'>
-                {(active as MasMovie).files.map((file) => (
-                  <li key={file.path} className='flex items-center justify-between gap-3 rounded-item px-2 py-1.5'>
-                    <span className='min-w-0 flex-1 truncate font-mono text-[0.68rem]' title={file.path}>{file.rel_path}</span>
-                    <span className='flex shrink-0 items-center gap-3'>
-                      <Quality value={(file as AnimeLibraryEpisode).quality} />
-                      <Dub german={(file as { german?: boolean | null }).german} />
-                      <span className='w-20 text-right font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{formatSize(file.size)}</span>
-                    </span>
-                  </li>
-                ))}
+                  })}
+                </ToggleGroup>
+              </div>
+              <ul className='gap-x-12 border-t border-border @5xl:columns-2'>
+                {inSeason.map((entry) => {
+                  const key = entry.path ? entry.path + ':' + entry.episode : String(entry.season_number) + ':' + entry.episode;
+                  const id = entry.missing ? (!entry.tba && entry.episode != null ? missingKey(entry) : null) : entry.path;
+                  return (
+                    <li key={key} className={cn('grid min-h-8 break-inside-avoid grid-cols-[1.25rem_1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border py-1 text-[13px]', id && pickedKeys.has(id) && 'bg-raised')}>
+                      <span>{id && tick([id], entry.missing ? `Select missing episode ${entry.episode}` : 'Select ' + entry.name)}</span>
+                      <span className='text-right font-mono text-[13px] text-foreground-soft'>{entry.episode ?? '–'}</span>
+                      <span className='flex min-w-0 items-baseline gap-3' title={entry.path || undefined}>
+                        <span className={cn('truncate', entry.missing && 'text-muted-foreground')}>{entry.episode_title || entry.name || 'Episode ' + entry.episode}</span>
+                        {/* One file can hold several episodes. */}
+                        {!entry.missing && (entry.part_of || entry.episode_title) && <span className='hidden min-w-0 truncate font-mono text-[12px] text-muted-foreground @3xl:inline @5xl:hidden @7xl:inline'>{entry.part_of ? 'in ' + entry.part_of : entry.name}</span>}
+                      </span>
+                      <span className='flex items-center gap-3 font-mono text-[12.5px]'>
+                        {entry.missing ? (
+                          <span className={entry.tba ? 'text-muted-foreground' : 'text-warning'}>{entry.tba ? 'Not aired' : 'Missing'}{entry.aired ? <span className='ml-2 text-muted-foreground'>{entry.aired}</span> : null}</span>
+                        ) : (
+                          <>
+                            {!entry.german_dub && entry.english_subs === false && <StatusTag variant='warning' title='English audio without English subtitles, in the file or beside it'>No subtitles</StatusTag>}
+                            <Dub german={entry.german_dub} short />
+                            <span className='w-11 text-right text-muted-foreground max-sm:hidden'>{entry.quality ?? '–'}</span>
+                            <span className='w-16 text-right max-sm:hidden'>{entry.part_of ? '' : formatSize(entry.size)}</span>
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
+          ) : (
+            // Out to the edges in the Now page's modal too.
+            <Table variant='plain' size='sm' containerProps={{ className: '-mx-(--page-gutter) w-auto max-w-none' }}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>File</TableHead>
+                  <TableHead>Quality</TableHead>
+                  <TableHead className='max-sm:hidden'>Bitrate</TableHead>
+                  <TableHead>Audio</TableHead>
+                  <TableHead className='max-sm:hidden'>English subtitles</TableHead>
+                  <TableHead numeric>Size</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {files.map((file, index) => {
+                  const facts = file as AnimeLibraryEpisode & { german?: boolean | null };
+                  // The only file is read at once; of several the one clicked.
+                  const open = (tracksOf ?? (files.length === 1 ? file.path : null)) === file.path;
+                  return (
+                    <Fragment key={file.path}>
+                      <TableRow className='data-row cursor-pointer' onClick={() => setTracksOf(open ? '' : file.path)}>
+                        <TableCell className='w-full max-w-0'>
+                          <button type='button' aria-expanded={open} className='flex max-w-full items-center gap-1.5 focus-ring' title={file.path}>
+                            <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+                            <span className='truncate font-mono'>{file.name}</span>
+                          </button>
+                        </TableCell>
+                        <TableCell><Quality value={facts.quality} /></TableCell>
+                        <TableCell className='whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-sm:hidden'>{index === 0 && (active as MasMovie).bitrate ? `${(active as MasMovie).bitrate} Mbit/s` : '–'}</TableCell>
+                        <TableCell><Dub german={facts.german} /></TableCell>
+                        <TableCell className='font-mono text-[12.5px] text-muted-foreground max-sm:hidden'>{facts.english_subs == null ? '–' : facts.english_subs ? 'yes' : 'no'}</TableCell>
+                        <TableCell numeric className='whitespace-nowrap'>{formatSize(file.size)}</TableCell>
+                      </TableRow>
+                      {open && <TableRow className='hover:bg-transparent'><TableCell colSpan={6} className='whitespace-normal bg-card py-3 pl-9'><FileTracks titleId={art.tmdb('movie', active.tmdb_id)?.id} path={file.path} /></TableCell></TableRow>}
+                    </Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
           )}
-          {/* Under the rows and kept in sight at the bottom, as the anime library's: ticking never moves the rows. */}
           {pickedKeys.size > 0 && (
-            <div className='sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-control surface-container px-3 py-2 shadow-overlay'>
-              <span className='text-xs text-muted-foreground'>
-                {[
-                  pickedPaths.size > 0 && <><span className='font-mono tabular-nums text-foreground'>{pickedPaths.size}</span> file{pickedPaths.size === 1 ? '' : 's'}</>,
-                  pickedMissing.length > 0 && <><span className='font-mono tabular-nums text-foreground'>{pickedMissing.length}</span> missing</>,
-                ].filter(Boolean).map((part, index) => <span key={index}>{index ? ' and ' : ''}{part}</span>)} selected
-              </span>
-              <Button size='sm' onClick={() => setMagnetOpen(true)} title='Replace the selected files, and add the selected missing episodes, from one torrent'>
-                <Magnet data-icon='inline-start' /> {pickedPaths.size ? 'Replace' : 'Add'} with magnet or .torrent…
+            <SelectionBar count={pickedKeys.size} noun='episode' onClear={() => setPicked({ key: '', paths: [] })}>
+              <Button size='sm' onClick={() => setMagnetOpen(true)} title='From one torrent: replaces the files, adds the missing ones'>
+                <Magnet data-icon='inline-start' /> {pickedPaths.size ? 'Replace' : 'Add'}{pickedPaths.size > 0 && pickedMissing.length > 0 ? `, add ${pickedMissing.length} missing` : ''}
               </Button>
-              <Button size='sm' variant='ghost' className='ml-auto' onClick={() => setPicked({ key: '', paths: [] })}>
-                <X data-icon='inline-start' /> Clear
-              </Button>
-            </div>
+            </SelectionBar>
           )}
         </>
       )}
@@ -919,9 +907,7 @@ export default function MasLibrary() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting?.title}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Its folder{(deleting?.folders?.length ?? 1) > 1 ? 's' : ''} ({(deleting?.folders ?? []).join(', ') || deleting?.title}, {formatSize(deleting?.size ?? 0)})
-              {' '}go from disk with everything in them: {deleting && isShow(deleting) ? 'every episode, subtitles and pictures' : 'the film, its subtitles, extras and pictures'}.
-              This cannot be undone.
+              {(deleting?.folders ?? []).join(', ') || deleting?.title}, {formatSize(deleting?.size ?? 0)}, with everything in it. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -970,9 +956,8 @@ export default function MasLibrary() {
           <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
         ) : (
           <Empty>
-            <EmptyMedia><HardDrive /></EmptyMedia>
+            <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>
             <EmptyTitle>Not in the library</EmptyTitle>
-            <EmptyDescription>This title is no longer in the library, or it was matched to another one.</EmptyDescription>
           </Empty>
         )}
         {dialogs}
@@ -980,61 +965,50 @@ export default function MasLibrary() {
     );
   }
 
+  const lead = (
+    <ToggleGroup aria-label='Films or shows' value={[tab]} onValueChange={(values) => { if (values[0]) { setTab(values[0] as 'movies' | 'shows'); setOnly(null); } }}>
+      <ToggleGroupItem value='movies'>Films</ToggleGroupItem>
+      <ToggleGroupItem value='shows'>Shows</ToggleGroupItem>
+    </ToggleGroup>
+  );
+  const attention = (
+    <Attention
+      value={only}
+      onChange={setOnly}
+      items={[
+        { value: 'unmatched', label: 'Unmatched', count: unmatchedCount, title: 'Not matched to TMDB' },
+        { value: 'duplicates', label: 'Duplicates', count: duplicateCount, title: 'A film, or an episode, stored more than once' },
+        { value: 'better', label: 'Better found', count: betterCount, title: 'The review has a better release' },
+        { value: 'low', label: 'Low quality', count: lowCount, title: 'Below 1080p, or little bitrate for the picture' },
+        { value: 'text-art', label: 'Artwork', count: textlessCount, title: 'No clean poster or landscape thumb with the title on it' },
+      ]}
+    />
+  );
   return (
-    <div className='flex h-full min-h-0 flex-col gap-4'>
+    <div className='flex h-full min-h-0 flex-col gap-3'>
       <LibraryHeader
-        search={{ value: query, onChange: setQuery, placeholder: 'Search titles…', label: 'Search the library' }}
+        lead={lead}
+        search={{ value: query, onChange: setQuery, placeholder: 'Title', label: 'Search the library' }}
         view={view}
         onView={setView}
         wide={wide}
+        actions={attention}
         onRescan={() => void load(true)}
         rescanning={loading}
       />
-
-      <Tabs value={tab} onValueChange={(value) => { setTab(value as 'movies' | 'shows'); setOnly(null); }} className='min-h-0 flex-1 gap-3'>
-        <div className='flex flex-wrap items-center gap-2'>
-          <TabsList>
-            <TabsTab value='movies'><Film data-icon='inline-start' /> Movies</TabsTab>
-            <TabsTab value='shows'><Tv data-icon='inline-start' /> Shows</TabsTab>
-          </TabsList>
-          {/* Shown only while there is something of the kind to sort out. */}
-          {unmatchedCount > 0 && (
-            <Button size='sm' variant={only === 'unmatched' ? 'secondary' : 'ghost'} aria-pressed={only === 'unmatched'} onClick={() => setOnly(only === 'unmatched' ? null : 'unmatched')} title='Only the titles not matched to TMDB'>
-              Unmatched <span className='font-mono tabular-nums text-muted-foreground'>{unmatchedCount}</span>
-            </Button>
-          )}
-          {duplicateCount > 0 && (
-            <Button size='sm' variant={only === 'duplicates' ? 'secondary' : 'ghost'} aria-pressed={only === 'duplicates'} onClick={() => setOnly(only === 'duplicates' ? null : 'duplicates')} title='Only films, or shows with episodes, stored more than once'>
-              Duplicates <span className='font-mono tabular-nums text-muted-foreground'>{duplicateCount}</span>
-            </Button>
-          )}
-          {lowCount > 0 && (
-            <Button size='sm' variant={only === 'low' ? 'secondary' : 'ghost'} aria-pressed={only === 'low'} onClick={() => setOnly(only === 'low' ? null : 'low')} title='Films below 1080p, or with a low bitrate for their size'>
-              Low quality <span className='font-mono tabular-nums text-muted-foreground'>{lowCount}</span>
-            </Button>
-          )}
-          {betterCount > 0 && (
-            <Button size='sm' variant={only === 'better' ? 'secondary' : 'ghost'} aria-pressed={only === 'better'} onClick={() => setOnly(only === 'better' ? null : 'better')} title='Titles the review has a better release of'>
-              Better one found <span className='font-mono tabular-nums text-muted-foreground'>{betterCount}</span>
-            </Button>
-          )}
-          {textlessCount > 0 && (
-            <Button size='sm' variant={only === 'text-art' ? 'secondary' : 'ghost'} aria-pressed={only === 'text-art'} onClick={() => setOnly(only === 'text-art' ? null : 'text-art')} title='Only the titles whose poster or landscape thumb has no clean picture with the title on it'>
-              No text artwork <span className='font-mono tabular-nums text-muted-foreground'>{textlessCount}</span>
-            </Button>
-          )}
-        </div>
-        <TabsPanel value='movies' className='flex min-h-0 flex-col'>{panel(onlyRows(visibleMovies), only ? 'Nothing left to sort out here' : 'No movies found', moviesTable)}</TabsPanel>
-        <TabsPanel value='shows' className='flex min-h-0 flex-col'>{panel(onlyRows(visibleShows), only ? 'Nothing left to sort out here' : 'No shows found', showsTable)}</TabsPanel>
-      </Tabs>
+      <div className='flex min-h-0 flex-1 flex-col'>
+        {tab === 'movies'
+          ? panel(onlyRows(visibleMovies), 'No films', moviesTable)
+          : panel(onlyRows(visibleShows), 'No shows', showsTable)}
+      </div>
 
       {!loading && (
         <LibraryFooter>
-          <FooterStat value={totals.movies}>movies</FooterStat>
+          <FooterStat value={totals.movies}>films</FooterStat>
           <FooterStat value={totals.shows}>shows</FooterStat>
           <FooterStat value={formatSize(totals.size)}>stored</FooterStat>
           <FooterStat value={totals.germanMovies} dot='bg-transfer'>
-            films and <span className='font-mono tabular-nums text-foreground'>{totals.germanEpisodes.toLocaleString()}</span> episodes German dub
+            films, <span className='text-foreground'>{totals.germanEpisodes.toLocaleString()}</span> episodes in German
           </FooterStat>
         </LibraryFooter>
       )}

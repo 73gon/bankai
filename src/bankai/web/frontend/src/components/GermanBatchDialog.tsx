@@ -100,13 +100,14 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
       <DialogContent size='xl' className='max-h-[85dvh]'>
         <DialogHeader>
           <DialogTitle>Queue {list.length} German dub{list.length === 1 ? '' : 's'}</DialogTitle>
-          <DialogDescription>
-            {waiting > 0 ? `Reading ${waiting} torrent${waiting === 1 ? '' : 's'}' files…` : 'Each torrent file and the AniList entry and episode it becomes. Untick what should not go (Shift-click for a run); a show\'s bar changes all of its releases.'}
-            {doubled > 0 && ` ${doubled} left out: the same episodes as another ticked release.`}
-          </DialogDescription>
+          {(waiting > 0 || doubled > 0) && (
+            <DialogDescription>
+              {[waiting > 0 && `Reading ${waiting} torrent${waiting === 1 ? '' : 's'}`, doubled > 0 && `${doubled} left out, the same episodes as another`].filter(Boolean).join('. ')}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <DialogBody className='min-h-0 overflow-y-auto'>
-          <TickRange className='flex flex-col gap-3'>
+          <TickRange className='flex flex-col gap-5'>
             {groups.map((group) => {
               const states = group.releases.map((release) => matchings[release.id]).filter((one): one is Matching => one?.state === 'ready');
               const entries = new Set(states.map((one) => one.entry));
@@ -114,12 +115,10 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
               return (
                 <section key={group.name} data-group={group.name}>
                   <div className='mb-1 flex flex-wrap items-center justify-between gap-2'>
-                    <h3 className='flex items-center gap-2 text-sm font-medium text-foreground'>
+                    <h3 className='flex items-center gap-2 text-[15px]'>
                       <GroupTick name={group.name} some={taken > 0} />
                       {group.name}
-                      <span className='text-xs font-normal text-muted-foreground'>
-                        {group.releases.length} release{group.releases.length === 1 ? '' : 's'}
-                      </span>
+                      {group.releases.length > 1 && <span className='font-mono text-[12.5px] font-normal text-muted-foreground'>{group.releases.length}</span>}
                     </h3>
                     {states.length > 0 && (
                       <BulkPlace
@@ -129,15 +128,15 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
                       />
                     )}
                   </div>
-                  <div className='rounded-item border border-border/60 py-0.5'>
+                  <div className='border-t border-border py-0.5'>
                     {group.releases.map((release) => {
                       const planned = plans[release.id] ?? { state: 'asking' };
-                      const note = 'px-2 py-1 text-xs';
+                      const note = 'py-1 text-[13px]';
                       const fresh = !isReplace(release);
                       // A batch of several files names its release above them; one file names itself.
                       const heading = (
-                        <div className='truncate px-2 pt-1.5 text-[0.7rem] text-muted-foreground' title={release.title}>
-                          {release.title}{fresh && <span className='text-info'> · new</span>}
+                        <div className='truncate pt-1.5 font-mono text-[12.5px] text-muted-foreground' title={release.title}>
+                          {release.title}{fresh && <span className='ml-2 text-info'>new</span>}
                         </div>
                       );
                       if (planned.state === 'asking') {
@@ -183,7 +182,7 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
             }))}
           >
             {picked.length > 0 && picked.every(isReplace) ? <Replace data-icon='inline-start' /> : <Download data-icon='inline-start' />}
-            Queue {picked.length}{waiting > 0 ? ` (${waiting} still being read)` : ''}
+            Queue {picked.length}{waiting > 0 ? ` (reading ${waiting})` : ''}
           </Button>
         </DialogFooter>
       </DialogContent>

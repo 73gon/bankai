@@ -184,14 +184,14 @@ def _row(candidate: Any) -> dict[str, Any]:
 
 # What Prowlarr, AvistaZ and CinemaZ found per query, kept 90 s: 2.5-3.5 s a search, asked again for every filter changed
 # and every search repeated (Dec 2026). The filters below run on the kept rows each time.
-_FOUND: dict[tuple[str, str], tuple[float, list, str | None]] = {}
-_FOUND_KEEP_SECONDS = 90.0
+_SEARCHES: dict[tuple[str, str], tuple[float, list, str | None]] = {}
+_SEARCH_KEEP_SECONDS = 90.0
 
 
 async def _found(query: str, kind: str) -> tuple[list, str | None]:
     key = (query.casefold(), kind)
-    kept = _FOUND.get(key)
-    if kept is not None and time.monotonic() - kept[0] < _FOUND_KEEP_SECONDS:
+    kept = _SEARCHES.get(key)
+    if kept is not None and time.monotonic() - kept[0] < _SEARCH_KEEP_SECONDS:
         return list(kept[1]), kept[2]
     from bankai.torrent.prowlarr import ProwlarrClient
 
@@ -219,9 +219,9 @@ async def _found(query: str, kind: str) -> tuple[list, str | None]:
         else:
             candidates = [*candidates, *answer]
     if candidates:  # an empty answer (an indexer down) is asked again next time
-        for old_key in [k for k, kept_row in _FOUND.items() if time.monotonic() - kept_row[0] >= _FOUND_KEEP_SECONDS]:
-            _FOUND.pop(old_key, None)
-        _FOUND[key] = (time.monotonic(), candidates, problem)
+        for old_key in [k for k, kept_row in _SEARCHES.items() if time.monotonic() - kept_row[0] >= _SEARCH_KEEP_SECONDS]:
+            _SEARCHES.pop(old_key, None)
+        _SEARCHES[key] = (time.monotonic(), candidates, problem)
     return list(candidates), problem
 
 

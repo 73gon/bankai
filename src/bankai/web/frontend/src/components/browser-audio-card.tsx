@@ -1,15 +1,11 @@
-import { usePolled } from '@/lib/polling';
 import { useMemo, useState } from 'react';
-import { Clock, Loader2 } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type BrowserAudio, type BrowserAudioFile, type BrowserAudioTrack, type TrackScopeName } from '@/lib/api';
+import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
+import { PassLine, PassNote } from '@/components/pass-line';
 import { StatusTag } from '@/components/status-tag';
-import { Button } from '@zonsh/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@zonsh/ui';
-import { Checkbox } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Switch } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
+import { api, type BrowserAudio as BrowserAudioState, type BrowserAudioFile, type BrowserAudioTrack, type TrackScopeName } from '@/lib/api';
+import { usePolled } from '@/lib/polling';
+import { ago } from '@/lib/time';
+import { toast } from '@/lib/toast';
 
 const CODECS: Record<string, string> = { ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', truehd: 'TrueHD', aac: 'AAC', opus: 'Opus', flac: 'FLAC', mp3: 'MP3' };
 
@@ -33,11 +29,6 @@ function kbps(value: number | null) {
   return value ? `${Math.round(value / 1000)}k` : '';
 }
 
-function since(seconds: number) {
-  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
-  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
-}
-
 /** One audio track and what happens to it: "ger AC3 5.1 448k → AAC 448k". */
 function TrackLine({ track }: { track: BrowserAudioTrack }) {
   const source = [track.lang, track.profile && track.codec === 'dts' ? track.profile : CODECS[track.codec ?? ''] ?? track.codec, layout(track.channels), kbps(track.bit_rate)]
@@ -45,7 +36,7 @@ function TrackLine({ track }: { track: BrowserAudioTrack }) {
     .join(' ');
   const aacChannels = track.action === 'add' ? Math.min(track.channels ?? 2, 6) : track.channels;
   return (
-    <li className='flex flex-wrap items-baseline gap-x-1.5 font-mono text-[0.7rem]'>
+    <li className='flex flex-wrap items-baseline gap-x-1.5 font-mono text-[12.5px]'>
       <span className={track.action === 'keep' ? 'text-muted-foreground' : 'text-foreground'}>{source}</span>
       {track.name && <span className='truncate text-muted-foreground'>“{track.name}”</span>}
       {track.action === 'replace' && <span className='text-info'>→ AAC {layout(track.channels)} {kbps(track.aac_bit_rate)}</span>}
@@ -58,16 +49,17 @@ function TrackLine({ track }: { track: BrowserAudioTrack }) {
 }
 
 /**
- * Tracks -> a library: Dolby and DTS audio made AAC, so browsers play the files directly. Off until
- * switched on for every library; ticked files can be tried first, even while it is off.
+ * Tracks -> a library: Dolby and DTS audio made AAC, so browsers play the files directly. One switch for every
+ * library; ticked files are done first, even while it is off.
  */
-export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; label: string }) {
+export function BrowserAudio({ scope }: { scope: TrackScopeName }) {
+  const [listing, setListing] = useState(false);
   const [files, setFiles] = useState<BrowserAudioFile[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const [state, , load] = usePolled<BrowserAudio>(() => api.browserAudio(), 15000);
+  const [state, , load] = usePolled<BrowserAudioState>(() => api.browserAudio(), 15000);
 
   async function loadFiles() {
     try {
@@ -88,7 +80,7 @@ export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; labe
     setBusy(true);
     try {
       const answer = await api.tryBrowserAudio([...picked]);
-      toast.success(`${answer.queued} file${answer.queued === 1 ? '' : 's'} queued; the next pass starts within a minute.`);
+      toast.success(`${answer.queued} file${answer.queued === 1 ? '' : 's'} queued`);
       setPicked(new Set());
       await Promise.all([load(), loadFiles()]);
     } catch (error: any) {
@@ -114,139 +106,86 @@ export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; labe
   const waiting = Object.entries(state.waiting);
 
   return (
-    <Card>
-      <CardHeader className='flex flex-row flex-wrap items-start justify-between gap-3'>
-        <div className='flex min-w-0 flex-col gap-1'>
-          <CardTitle className='text-lg'>Audio every browser plays</CardTitle>
-          <CardDescription>
-            Chrome and Firefox play no AC3, E-AC3, DTS or TrueHD, so Jellyfin converts the sound on every play. Lossy Dolby and DTS
-            tracks are replaced by AAC (same channels, bitrate no lower); TrueHD and DTS-HD MA are kept, and a language with nothing
-            else gets an AAC beside them. The picture and every other track are copied as they are. One switch for all libraries.
-          </CardDescription>
-        </div>
-        <Switch
-          checked={state.enabled}
-          aria-label='Make Dolby and DTS audio AAC in every library'
-          onCheckedChange={(value) => { if (value) setConfirming(true); else void switchTo(false); }}
-        />
-      </CardHeader>
-      <CardContent className='flex flex-col gap-2 text-sm'>
-        <p>
-          {preview.files ? (
-            <>
-              {label}: <b>{count(preview.files)}</b> file{preview.files === 1 ? '' : 's'} — <b>{count(preview.replace)}</b> track{preview.replace === 1 ? '' : 's'} made AAC
-              {preview.add ? <>, <b>{count(preview.add)}</b> AAC added beside lossless</> : null}
-              {preview.default ? <>, the default moved off lossless in <b>{count(preview.default)}</b></> : null}
-              {' · '}about <b>{gigabytes(preview.bytes)}</b>.
-            </>
-          ) : <span className='text-muted-foreground'>Every file in this library already plays in browsers.</span>}
-        </p>
-        {preview.unsure > 0 && (
-          <p className='text-xs text-muted-foreground'>
-            {count(preview.unsure)} of them have DTS not read closely yet (lossy or DTS-HD MA); the counts settle once they are.
-          </p>
+    <>
+      <PassLine
+        name='Dolby and DTS to AAC, all libraries'
+        title='Browsers play no AC3, E-AC3, DTS or TrueHD: lossy tracks become AAC (same channels, bitrate no lower), lossless ones stay and get an AAC beside them.'
+        on={state.enabled}
+        onChange={(value) => { if (value) setConfirming(true); else void switchTo(false); }}
+        figure={preview.files ? gigabytes(preview.bytes) : 'Clean'}
+        failed={failed}
+        actions={preview.files > 0 && (
+          <Button size='sm' variant='ghost' onClick={() => { setListing(true); if (files === null) void loadFiles(); }}>Files</Button>
         )}
-        {state.current && (
-          <p className='flex items-center gap-1.5'>
-            <Loader2 className='size-3.5 animate-spin text-info' aria-hidden='true' />
-            Now ({state.current.step}): <span className='truncate font-mono text-xs'>{fileName(state.current.path)}</span>
-            <span className='text-muted-foreground'>started {since(state.current.started)}</span>
-          </p>
-        )}
-        {done && done.files > 0 && (
-          <p>
-            Done: <b>{count(done.files)}</b> file{done.files === 1 ? '' : 's'}, {gigabytes(done.bytes)}.
-          </p>
-        )}
-        {recent.length > 0 && (
-          <ul className='flex flex-col gap-0.5 text-xs text-muted-foreground'>
-            {recent.map((row) => (
-              <li key={row.path + row.at} className='truncate'>
-                <span className='font-mono'>{fileName(row.path)}</span>: {row.replaced} made AAC{row.added ? `, ${row.added} added` : ''}
-                {row.default_moved ? ', default moved' : ''} · {since(row.at)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {waiting.length > 0 && (state.enabled || state.tried.length > 0) && (
-          <p className='flex items-center gap-1.5 text-muted-foreground'>
-            <Clock className='size-3.5' aria-hidden='true' />
-            Waiting: {waiting.map(([reason, value]) => `${count(value)} ${reason}`).join(' · ')}
-          </p>
-        )}
-        {failed.length > 0 && (
-          <details className='text-xs'>
-            <summary className='cursor-pointer text-warning'>{failed.length} file{failed.length === 1 ? '' : 's'} could not be written anew; each is tried again after a day</summary>
-            <ul className='mt-1.5 flex flex-col gap-1'>
-              {failed.map((row) => (
-                <li key={row.path} className='break-all font-mono text-[0.68rem] text-muted-foreground'>{fileName(row.path)}: {row.error}</li>
-              ))}
-            </ul>
-          </details>
-        )}
+      >
         {preview.files > 0 && (
-          <details className='mt-1' onToggle={(event) => { if ((event.target as HTMLDetailsElement).open && files === null) void loadFiles(); }}>
-            <summary className='cursor-pointer text-sm'>Files, track by track — tick a few to try first</summary>
-            {files === null ? (
-              <p className='mt-2 text-muted-foreground'><Loader2 className='mr-1.5 inline size-3.5 animate-spin' aria-hidden='true' />Loading…</p>
-            ) : (
-              <div className='mt-2 flex flex-col gap-2'>
-                <div className='flex items-center gap-2'>
-                  <Button size='sm' disabled={!picked.size || busy} onClick={() => void tryPicked()}>
-                    {busy && <Loader2 className='size-3.5 animate-spin' aria-hidden='true' />}
-                    Try {picked.size || ''} file{picked.size === 1 ? '' : 's'} now
-                  </Button>
-                  <span className='text-xs text-muted-foreground'>The {files.length} with the most to add first{state.enabled ? '' : '; done one at a time even while the switch is off'}.</span>
-                </div>
-                <Table variant='plain' size='sm'>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className='w-8'><span className='sr-only'>Pick</span></TableHead>
-                      <TableHead>File</TableHead>
-                      <TableHead numeric>Size change</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {files.map((file) => (
-                      <TableRow key={file.path}>
-                        <TableCell className='py-2 align-top'>
-                          <Checkbox
-                            checked={picked.has(file.path)}
-                            disabled={file.tried}
-                            aria-label={'Try ' + fileName(file.path)}
-                            onCheckedChange={(value) => setPicked((current) => {
-                              const next = new Set(current);
-                              if (value) next.add(file.path); else next.delete(file.path);
-                              return next;
-                            })}
-                          />
-                        </TableCell>
-                        <TableCell className='max-w-[40rem] py-2'>
-                          <p className='truncate text-foreground' title={file.path}>
-                            {fileName(file.path)} {file.tried && <StatusTag variant='info' className='ml-1'>Queued</StatusTag>}
-                          </p>
-                          <ul className='mt-0.5 flex flex-col gap-0.5'>
-                            {file.tracks.map((track, index) => <TrackLine key={index} track={track} />)}
-                          </ul>
-                        </TableCell>
-                        <TableCell numeric className='py-2 align-top text-xs text-muted-foreground'>{gigabytes(file.bytes)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </details>
+          <PassNote title={preview.unsure > 0 ? `${count(preview.unsure)} with DTS not read closely yet` : undefined}>
+            {count(preview.replace)} tracks in {count(preview.files)} files{preview.add ? `, ${count(preview.add)} added beside lossless` : ''}{preview.default ? `, default moved in ${count(preview.default)}` : ''}
+          </PassNote>
         )}
-      </CardContent>
+        {state.current && <PassNote running title={state.current.path}>{fileName(state.current.path)}, {state.current.step}, {ago(state.current.started)}</PassNote>}
+        {(state.enabled || state.tried.length > 0) && waiting.map(([reason, value]) => <PassNote key={reason}>{count(value)} {reason}</PassNote>)}
+        {done && done.files > 0 && (
+          <PassNote title={recent.map((row) => `${fileName(row.path)}: ${row.replaced} made AAC${row.added ? `, ${row.added} added` : ''}${row.default_moved ? ', default moved' : ''}, ${ago(row.at)}`).join('\n') || undefined}>
+            {count(done.files)} files done, {gigabytes(done.bytes)}
+          </PassNote>
+        )}
+      </PassLine>
+
+      <Dialog open={listing} onOpenChange={setListing}>
+        <DialogContent size='xl' className='h-[88dvh]'>
+          <DialogHeader className='flex-row items-center gap-3'>
+            <DialogTitle>Dolby and DTS to AAC</DialogTitle>
+            <DialogDescription className='sr-only'>Track by track; ticked files are done first</DialogDescription>
+            <Button size='sm' className='ml-auto mr-8' disabled={!picked.size || busy} onClick={() => void tryPicked()}>
+              {busy && <Spinner />} Do {picked.size || ''} first
+            </Button>
+          </DialogHeader>
+          <DialogBody>
+            {files === null ? <div className='flex h-60 items-center justify-center'><Spinner /></div> : (
+              <Table variant='plain' size='sm'>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className='w-8'><span className='sr-only'>Tick</span></TableHead>
+                    <TableHead>File</TableHead>
+                    <TableHead numeric>Size</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {files.map((file) => (
+                    <TableRow key={file.path}>
+                      <TableCell className='py-2 align-top'>
+                        <Checkbox
+                          checked={picked.has(file.path)}
+                          disabled={file.tried}
+                          aria-label={'First: ' + fileName(file.path)}
+                          onCheckedChange={(value) => setPicked((current) => {
+                            const next = new Set(current);
+                            if (value) next.add(file.path); else next.delete(file.path);
+                            return next;
+                          })}
+                        />
+                      </TableCell>
+                      <TableCell className='max-w-0 w-full py-2'>
+                        <p className='truncate text-[13.5px] font-[580]' title={file.path}>{fileName(file.path)} {file.tried && <StatusTag variant='info' className='ml-1'>Queued</StatusTag>}</p>
+                        <ul className='mt-0.5 flex flex-col gap-0.5'>{file.tracks.map((track, index) => <TrackLine key={index} track={track} />)}</ul>
+                      </TableCell>
+                      <TableCell numeric className='whitespace-nowrap py-2 align-top font-mono text-[13px] text-muted-foreground'>{gigabytes(file.bytes)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
         <DialogContent data-confirm>
           <DialogHeader>
-            <DialogTitle>Make Dolby and DTS audio AAC in every library?</DialogTitle>
+            <DialogTitle>Dolby and DTS to AAC in every library?</DialogTitle>
             <DialogDescription>
-              {count(totals?.files ?? 0)} files in anime, shows and movies will be written anew, one at a time (about {gigabytes(totals?.bytes ?? 0)} in all).
-              The Dolby and DTS tracks replaced are gone for good; lossless tracks stay.
+              {count(totals?.files ?? 0)} files written anew, one at a time, about {gigabytes(totals?.bytes ?? 0)}. The lossy tracks replaced are gone for good.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -255,6 +194,6 @@ export function BrowserAudioCard({ scope, label }: { scope: TrackScopeName; labe
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </>
   );
 }

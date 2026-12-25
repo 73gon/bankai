@@ -144,6 +144,7 @@ export function useLibraryAddress(scope: LibraryScope, params: string[], { split
 
 /** The library's title, a line under it, the search field, the page's own actions and the view switch. */
 export function LibraryHeader({
+  lead,
   search,
   view,
   onView,
@@ -152,6 +153,8 @@ export function LibraryHeader({
   onRescan,
   rescanning = false,
 }: {
+  /** Before the search: which of the library's lists is shown. */
+  lead?: ReactNode;
   search: { value: string; onChange: (value: string) => void; placeholder: string; label: string };
   view: LibraryView;
   onView: (view: LibraryView) => void;
@@ -164,6 +167,7 @@ export function LibraryHeader({
   return (
     <div className='flex flex-wrap items-center justify-between gap-2'>
       <div className='flex flex-wrap items-center gap-2 max-sm:w-full'>
+        {lead}
         <InputGroup className='w-56 max-sm:w-full'>
           <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
           <InputGroupInput aria-label={search.label} placeholder={search.placeholder} value={search.value} onChange={(event) => search.onChange(event.target.value)} />

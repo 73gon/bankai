@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Search } from 'lucide-react';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { cn } from '@zonsh/ui';
+import { InputGroup, InputGroupAddon, InputGroupInput, cn } from '@zonsh/ui';
 
 export interface Suggestion {
   /** What a pick puts into the field. */
@@ -12,26 +11,15 @@ export interface Suggestion {
 }
 
 /**
- * A search field that suggests as one types: a free-text field still (Enter searches what is
- * typed), with a list under it once two letters are in -- arrows move through it, Enter or a
- * click takes one, Escape closes it. zon's Combobox accepts listed values only, so not that.
+ * A free-text field that suggests as one types (Enter searches what is typed): a list once two letters are in --
+ * arrows move through it, Enter or a click takes one, Escape closes it. zon's Combobox accepts listed values only.
+ * `input` goes onto the field, `typed` is called for every letter, `list` stands in a positioned box around it.
  */
-export function SuggestField({
-  value,
-  onValueChange,
-  load,
-  placeholder,
-  label,
-  inputRef,
-  className,
-}: {
+export function useSuggestions({ value, onValueChange, load, label }: {
   value: string;
   onValueChange: (value: string) => void;
   load: (query: string) => Promise<Suggestion[]>;
-  placeholder?: string;
   label: string;
-  inputRef?: Ref<HTMLInputElement>;
-  className?: string;
 }) {
   const id = useId();
   const [items, setItems] = useState<Suggestion[]>([]);
@@ -70,53 +58,39 @@ export function SuggestField({
     setOpen(false);
   }
 
-  return (
-    <div className={cn('relative', className)}>
-      <InputGroup>
-        <InputGroupAddon>
-          <Search aria-hidden='true' />
-        </InputGroupAddon>
-        <InputGroupInput
-          ref={inputRef}
-          value={value}
-          role='combobox'
-          aria-label={label}
-          aria-autocomplete='list'
-          aria-expanded={open}
-          aria-controls={id}
-          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-          autoComplete='off'
-          placeholder={placeholder}
-          onChange={(event) => {
-            typed.current = true;
-            onValueChange(event.target.value);
-          }}
-          onBlur={() => setOpen(false)}
-          onFocus={() => items.length > 0 && typed.current && setOpen(true)}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' && items.length) {
-              event.preventDefault();
-              setOpen(true);
-              setActive((at) => (at + 1) % items.length);
-            } else if (event.key === 'ArrowUp' && open) {
-              event.preventDefault();
-              setActive((at) => (at <= 0 ? items.length - 1 : at - 1));
-            } else if (event.key === 'Enter' && open && active >= 0) {
-              event.preventDefault();
-              pick(items[active]);
-            } else if (event.key === 'Escape' && open) {
-              event.preventDefault();
-              setOpen(false);
-            }
-          }}
-        />
-      </InputGroup>
-      {open && (
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' && items.length) {
+      event.preventDefault();
+      setOpen(true);
+      setActive((at) => (at + 1) % items.length);
+    } else if (event.key === 'ArrowUp' && open) {
+      event.preventDefault();
+      setActive((at) => (at <= 0 ? items.length - 1 : at - 1));
+    } else if (event.key === 'Enter' && open && active >= 0) {
+      event.preventDefault();
+      pick(items[active]);
+    } else if (event.key === 'Enter') {
+      setOpen(false);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  }
+  return {
+    typed: (next: string) => { typed.current = true; onValueChange(next); },
+    onKeyDown,
+    input: {
+      role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': open, 'aria-controls': id,
+      'aria-activedescendant': open && active >= 0 ? `${id}-${active}` : undefined,
+      onBlur: () => setOpen(false),
+      onFocus: () => { if (items.length > 0 && typed.current) setOpen(true); },
+    } as const,
+    list: open ? (
         <ul
           id={id}
           role='listbox'
           aria-label={label + ': suggestions'}
-          className='absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-auto rounded-control surface-container p-1 shadow-overlay'
+          className='absolute left-0 top-full w-full max-w-xl z-30 mt-1 max-h-80 overflow-auto rounded-[4px] border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.55)]'
         >
           {items.map((item, index) => (
             <li
@@ -131,14 +105,43 @@ export function SuggestField({
                 pick(item);
               }}
               onMouseEnter={() => setActive(index)}
-              className='flex cursor-pointer items-baseline gap-2 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-1.5 text-sm text-foreground data-active:bg-control-surface'
+              className='flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-[13px] data-active:bg-lifted'
             >
               <span className='min-w-0 flex-1 truncate'>{item.label}</span>
-              {item.hint && <span className='max-w-[50%] shrink-0 truncate text-xs text-muted-foreground'>{item.hint}</span>}
+              {item.hint && <span className='max-w-[50%] shrink-0 truncate font-mono text-[12.5px] text-muted-foreground'>{item.hint}</span>}
             </li>
           ))}
         </ul>
-      )}
+    ) : null,
+  };
+}
+
+export function SuggestField({ value, onValueChange, load, placeholder, label, inputRef, className }: {
+  value: string;
+  onValueChange: (value: string) => void;
+  load: (query: string) => Promise<Suggestion[]>;
+  placeholder?: string;
+  label: string;
+  inputRef?: Ref<HTMLInputElement>;
+  className?: string;
+}) {
+  const suggest = useSuggestions({ value, onValueChange, load, label });
+  return (
+    <div className={cn('relative', className)}>
+      <InputGroup>
+        <InputGroupAddon><Search aria-hidden='true' /></InputGroupAddon>
+        <InputGroupInput
+          ref={inputRef}
+          {...suggest.input}
+          value={value}
+          aria-label={label}
+          autoComplete='off'
+          placeholder={placeholder}
+          onChange={(event) => suggest.typed(event.target.value)}
+          onKeyDown={suggest.onKeyDown}
+        />
+      </InputGroup>
+      {suggest.list}
     </div>
   );
 }

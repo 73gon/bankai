@@ -1,36 +1,30 @@
-import { usePolled } from '@/lib/polling';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpToLine, ChevronRight, Clock, Loader2, Shrink, X } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type EncodeCandidate, type EncodeOverview, type EncodeScope, type TrackScopeName } from '@/lib/api';
+import { ArrowUpToLine, ChevronRight, Shrink, X } from 'lucide-react';
+import { Button, Checkbox, Skeleton, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { SelectionBar } from '@/components/selection-bar';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { StatusTag } from '@/components/status-tag';
-import { cn } from '@zonsh/ui';
-import { Button } from '@zonsh/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@zonsh/ui';
-import { Checkbox } from '@zonsh/ui';
-import { Progress } from '@zonsh/ui';
-import { ScrollArea } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
+import { api, type EncodeCandidate, type EncodeOverview, type EncodeScope, type TrackScopeName } from '@/lib/api';
+import { usePolled } from '@/lib/polling';
+import { lasting } from '@/lib/time';
+import { toast } from '@/lib/toast';
 
 const SCOPES: Array<{ key: TrackScopeName; label: string }> = [
   { key: 'anime', label: 'Anime' },
   { key: 'shows', label: 'Shows' },
-  { key: 'movies', label: 'Movies' },
+  { key: 'movies', label: 'Films' },
 ];
 
 const STEPS: Record<string, string> = {
-  encode: 'Encoding the picture',
-  dolby_vision: 'Adding Dolby Vision',
-  frame_times: 'Reading the frame times',
-  mux: 'Putting the tracks together',
-  check: 'Checking against the original',
+  encode: 'Picture',
+  dolby_vision: 'Dolby Vision',
+  frame_times: 'Frame times',
+  mux: 'Tracks',
+  check: 'Checking',
 };
 
 function formatBytes(value: number | null | undefined) {
-  if (!value || !Number.isFinite(value) || value <= 0) return '—';
+  if (!value || !Number.isFinite(value) || value <= 0) return '–';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
   return `${(value / 1024 ** index).toFixed(index > 2 ? 1 : 0)} ${units[index]}`;
@@ -38,11 +32,6 @@ function formatBytes(value: number | null | undefined) {
 
 function fileName(path: string) {
   return path.split(/[\\/]/).pop() ?? path;
-}
-
-function duration(seconds: number) {
-  const minutes = Math.max(0, Math.round(seconds / 60));
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
 const CODECS: Record<string, string> = { hevc: 'HEVC', h264: 'H.264', vc1: 'VC-1', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4' };
@@ -103,7 +92,8 @@ function Tick({ checked, indeterminate, disabled, label, onChange }: {
 }
 
 /** What is being encoded, what waits in the queue, what was done. */
-function QueueCard({ data, onChanged }: { data: EncodeOverview; onChanged: () => void }) {
+function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => void }) {
+  const [failures, setFailures] = useState(false);
   const [busy, setBusy] = useState(false);
   const { current } = data;
   const waiting = data.queue.filter((row) => row.path !== current?.path);
@@ -134,82 +124,70 @@ function QueueCard({ data, onChanged }: { data: EncodeOverview; onChanged: () =>
     }
   }
 
+  const percent = current?.step === 'encode' && current.fraction != null ? Math.round(current.fraction * 100) : null;
+  const [all, setAll] = useState(false);
+  const shown = all ? waiting : waiting.slice(0, 6);
   return (
-    <Card>
-      <CardHeader className='flex flex-row flex-wrap items-start justify-between gap-3'>
-        <div className='flex min-w-0 flex-col gap-1'>
-          <CardTitle className='text-lg'>Queue</CardTitle>
-          <CardDescription>Encoded one at a time, in this order, on the graphics card.</CardDescription>
+    <div className='-mx-(--page-gutter) -mt-3.5 flex flex-col gap-px'>
+      {current && (
+        <div className='relative isolate flex h-[4.25rem] items-center gap-4 overflow-hidden bg-card px-(--page-gutter)'>
+          <span aria-hidden='true' className='absolute inset-0 -z-10 bg-brand-deep/70 transition-[clip-path] duration-700 ease-out' style={{ clipPath: `polygon(0 0, ${percent ?? 0}% 0, calc(${percent ?? 0}% - 18px) 100%, 0 100%)` }} />
+          <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+            <span className='truncate text-[16px] font-[660]' title={current.path}>{fileName(current.path)}</span>
+            <span className='font-mono text-[12.5px] text-muted-foreground'>{formatBytes(current.size)} to {codecName(current.codec)}</span>
+          </span>
+          <span className='flex shrink-0 flex-col items-end font-mono text-[12.5px] leading-tight max-sm:hidden'>
+            <span>{STEPS[current.step] ?? 'Encoding'}</span>
+            <span className='text-muted-foreground'>{current.eta != null ? lasting(current.eta) + ' left' : lasting(Date.now() / 1000 - current.started)}</span>
+          </span>
+          <span className='wide w-[4.6rem] shrink-0 text-right text-[30px] font-[640] leading-none tracking-[-0.045em] tabular-nums'>
+            {percent == null ? <Spinner className='ml-auto size-5' /> : <>{percent}<span className='ml-0.5 text-[14px] text-muted-foreground'>%</span></>}
+          </span>
         </div>
-        {waiting.length > 0 && (
-          <Button size='sm' variant='secondary' onClick={() => void remove(null)} disabled={busy}>Clear the queue</Button>
-        )}
-      </CardHeader>
-      <CardContent className='flex flex-col gap-3 text-sm'>
-        {current && (
-          <div className='flex flex-col gap-1.5 rounded-control border border-field-edge p-3'>
-            <p className='flex flex-wrap items-baseline gap-x-2'>
-              <span className='truncate font-mono text-xs text-foreground'>{fileName(current.path)}</span>
-              <span className='text-xs text-muted-foreground'>{formatBytes(current.size)} · as {codecName(current.codec)}</span>
-            </p>
-            <Progress
-              value={current.step === 'encode' && current.fraction != null ? Math.round(current.fraction * 100) : null}
-              label={STEPS[current.step] ?? 'Encoding'}
-              showValue={current.step === 'encode' && current.fraction != null}
-            />
-            <p className='text-xs text-muted-foreground'>
-              Started {duration(Date.now() / 1000 - current.started)} ago{current.eta != null ? `, about ${duration(current.eta)} left for the picture` : ''}.
-            </p>
-          </div>
-        )}
-        {waiting.length ? (
-          // A long queue scrolls in its own box, so what comes after it is never a long scroll away.
-          <ScrollArea className='max-h-[24rem] rounded-control border border-field-edge'>
-          <ol className='flex flex-col divide-y divide-border/60'>
-            {waiting.map((row, index) => (
-              <li key={row.path} className='flex items-center gap-3 px-3 py-1.5'>
-                <span className='w-6 shrink-0 font-mono text-xs tabular-nums text-muted-foreground'>{index + 1}</span>
-                <div className='min-w-0 flex-1'>
-                  <p className='truncate font-mono text-xs text-foreground' title={row.path}>{fileName(row.path)}</p>
-                  {row.waiting && <p className='flex items-center gap-1 text-[0.68rem] text-muted-foreground'><Clock className='size-3' aria-hidden='true' /> Waits: {row.waiting}</p>}
-                </div>
-                <span className='shrink-0 font-mono text-xs tabular-nums text-muted-foreground'>{formatBytes(row.size)}</span>
-                <span className='hidden shrink-0 font-mono text-xs tabular-nums sm:inline' title='Frees about'>−{formatBytes(row.estimate)}</span>
+      )}
+      {waiting.length > 0 && (
+        <ol className='max-h-[24rem] overflow-y-auto bg-card text-[13px]'>
+          {shown.map((row, index) => (
+            <li key={row.path} className='flex h-8 items-center gap-3 border-b border-border px-(--page-gutter) last:border-0'>
+              <span className='w-5 shrink-0 font-mono text-brand'>{index + 1}</span>
+              <span className='min-w-0 truncate font-mono' title={row.path}>{fileName(row.path)}</span>
+              {row.waiting && <span className='shrink-0 truncate text-[12.5px] text-warning'>{row.waiting}</span>}
+              <span className='ml-auto shrink-0 font-mono text-muted-foreground max-sm:hidden'>{formatBytes(row.size)}</span>
+              <span className='w-20 shrink-0 text-right font-mono' title='Frees about'>−{formatBytes(row.estimate)}</span>
+              <span className='flex w-14 shrink-0 justify-end'>
                 {index > 0 && (
-                  <Button size='icon-sm' variant='ghost' aria-label={'Encode ' + fileName(row.path) + ' next'} title='Move to the front: encoded next' onClick={() => void toFront(row.path)} disabled={busy}>
-                    <ArrowUpToLine />
-                  </Button>
+                  <Button size='icon-sm' variant='ghost' aria-label={'Encode ' + fileName(row.path) + ' next'} title='Next' onClick={() => void toFront(row.path)} disabled={busy}><ArrowUpToLine /></Button>
                 )}
-                <Button size='icon-sm' variant='ghost' aria-label={'Take ' + fileName(row.path) + ' out of the queue'} onClick={() => void remove([row.path])} disabled={busy}>
-                  <X />
-                </Button>
-              </li>
-            ))}
-          </ol>
-          </ScrollArea>
-        ) : !current && <p className='text-muted-foreground'>Nothing queued. Tick files below and press Encode.</p>}
-        {data.done.files > 0 && (
-          <p>
-            Done: <b>{data.done.files.toLocaleString('en-US')}</b> file{data.done.files === 1 ? '' : 's'}, <b>{formatBytes(data.done.bytes)}</b> freed.
-            {data.last && (
-              <span className='text-muted-foreground'>
-                {' '}Last: {fileName(data.last.path)}, {formatBytes(data.last.before)} → {formatBytes(data.last.after)}, SSIM {data.last.ssim.toFixed(3)}.
+                <Button size='icon-sm' variant='ghost' aria-label={'Take ' + fileName(row.path) + ' out'} title='Take out' onClick={() => void remove([row.path])} disabled={busy}><X /></Button>
               </span>
-            )}
-          </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className='flex min-h-11 flex-wrap items-center gap-x-6 gap-y-1 bg-card px-(--page-gutter) py-2 text-[13px]'>
+        {!current && waiting.length === 0 && <span className='text-muted-foreground'>Nothing queued</span>}
+        {waiting.length > shown.length || all ? <button type='button' className='cursor-pointer hover:text-brand focus-ring' onClick={() => setAll((on) => !on)}>{all ? 'Fewer' : `${waiting.length - shown.length} more waiting`}</button> : null}
+        {data.done.files > 0 && (
+          <span title={data.last ? `Last: ${fileName(data.last.path)}, ${formatBytes(data.last.before)} to ${formatBytes(data.last.after)}, SSIM ${data.last.ssim.toFixed(3)}` : undefined}>
+            <span className='wide text-[15px] font-[680]'>{formatBytes(data.done.bytes)}</span> <span className='text-muted-foreground'>freed from {data.done.files.toLocaleString('en-US')} files</span>
+          </span>
         )}
+        {data.last && <span className='min-w-0 truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden'>last {fileName(data.last.path)}, {formatBytes(data.last.before)} to {formatBytes(data.last.after)}</span>}
         {data.failed.length > 0 && (
-          <details className='text-xs'>
-            <summary className='cursor-pointer text-warning'>{data.failed.length} file{data.failed.length === 1 ? '' : 's'} failed; they can be queued again below</summary>
-            <ul className='mt-1.5 flex flex-col gap-1'>
-              {data.failed.map((row) => (
-                <li key={row.path} className='break-all font-mono text-[0.68rem] text-muted-foreground'>{fileName(row.path)}: {row.error}</li>
-              ))}
-            </ul>
-          </details>
+          <button type='button' className='cursor-pointer text-warning hover:underline focus-ring' aria-expanded={failures} onClick={() => setFailures((on) => !on)}>{data.failed.length} failed</button>
         )}
-      </CardContent>
-    </Card>
+        {waiting.length > 0 && <Button size='sm' variant='ghost' className='ml-auto' onClick={() => void remove(null)} disabled={busy}>Clear the queue</Button>}
+      </div>
+      {failures && (
+        <ul className='bg-card px-(--page-gutter) py-2 font-mono text-[12.5px]'>
+          {data.failed.map((row) => (
+            <li key={row.path} className='grid gap-x-4 py-0.5 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]'>
+              <span className='truncate' title={row.path}>{fileName(row.path)}</span><span className='break-words text-muted-foreground'>{row.error}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -221,7 +199,7 @@ function Status({ row, current }: { row: EncodeCandidate; current: string | null
 }
 
 /** One library's files worth encoding, ticked to be queued; shows by show, films as a list. */
-function ScopePanel({ library, scope, current, onQueued }: {
+function Candidates({ library, scope, current, onQueued }: {
   library: TrackScopeName;
   scope: EncodeScope;
   current: string | null;
@@ -230,7 +208,7 @@ function ScopePanel({ library, scope, current, onQueued }: {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'name', dir: 'asc' });
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'estimate', dir: 'desc' });
   const free = useMemo(() => scope.candidates.filter((row) => !row.queued && row.path !== current), [scope.candidates, current]);
   const sorted = useMemo(
     () => [...scope.candidates].sort((a, b) => compare(sortValue(a, sort.key, current), sortValue(b, sort.key, current), sort.dir)),
@@ -291,14 +269,13 @@ function ScopePanel({ library, scope, current, onQueued }: {
           <Tick checked={picked.has(item.path)} disabled={!takeable} label={'Encode ' + fileName(item.path)} onChange={(on) => tick([item.path], on)} />
         </TableCell>
         <TableCell className='max-w-0'>
-          <p className={cn('truncate font-mono text-xs', nested && 'pl-5')} title={item.path}>{fileName(item.path)}</p>
+          <p className={cn('truncate font-mono text-[13px]', nested && 'pl-5')} title={item.path}>{fileName(item.path)}</p>
         </TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums'>{formatBytes(item.size)}</TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground'>{item.mbps} Mbps</TableCell>
-        <TableCell numeric className='whitespace-nowrap text-xs text-muted-foreground'>{codecName(item.source)}</TableCell>
-        <TableCell numeric className={cn('whitespace-nowrap text-xs', item.source && item.source !== item.codec && 'text-foreground font-medium')}>{codecName(item.codec)}</TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums'>{formatBytes(item.estimate)}</TableCell>
-        <TableCell numeric><Status row={item} current={current} /></TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] font-[640]'>{formatBytes(item.estimate)}</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(item.size)}</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{item.mbps} Mbps</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{codecName(item.source)}</TableCell>
+        <TableCell numeric className='max-md:hidden'><Status row={item} current={current} /></TableCell>
       </TableRow>
     );
   };
@@ -308,29 +285,13 @@ function ScopePanel({ library, scope, current, onQueued }: {
   const allPicked = allFree.length > 0 && allFree.every((path) => picked.has(path));
 
   return (
-    <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <p className='text-sm'>
-          {scope.read < scope.files ? (
-            <span className='text-muted-foreground'>
-              <Loader2 className='mr-1.5 inline size-3.5 animate-spin' aria-hidden='true' />
-              Reading the files: {scope.read.toLocaleString('en-US')} of {scope.files.toLocaleString('en-US')}; the list fills as it goes.
-            </span>
-          ) : scope.totals.files ? (
-            <><b>{scope.totals.files.toLocaleString('en-US')}</b> file{scope.totals.files === 1 ? '' : 's'} worth encoding: <b>{formatBytes(scope.totals.bytes)}</b> now, about <b>{formatBytes(scope.totals.saving)}</b> to free.</>
-          ) : <span className='text-muted-foreground'>No file here is far bigger than it needs to be.</span>}
-        </p>
-        <Button onClick={() => void encode()} disabled={busy || !chosen.length}>
-          <Shrink data-icon='inline-start' />
-          {chosen.length
-            ? `Encode ${chosen.length} file${chosen.length === 1 ? '' : 's'} · frees about ${formatBytes(chosen.reduce((sum, item) => sum + item.estimate, 0))}`
-            : 'Encode'}
-        </Button>
-      </div>
-      {scope.candidates.length > 0 && (
-        <Card className='gap-0 overflow-hidden [--card-padding:0]'>
-          <Table variant='plain' size='sm' containerProps={{ className: 'max-h-[65dvh] overflow-auto' }}>
-            <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
+    <div className='flex flex-col'>
+      {scope.read < scope.files && (
+        <p className='flex items-center gap-2 pb-2 text-[13px] text-muted-foreground'><Spinner className='size-3.5' /> {scope.read.toLocaleString('en-US')} of {scope.files.toLocaleString('en-US')} files read</p>
+      )}
+      {scope.candidates.length === 0 ? <p className='py-10 text-center text-muted-foreground'>Nothing bigger than it needs to be</p> : (
+          <Table variant='plain' size='sm'>
+            <TableHeader>
               <TableRow>
                 <TableHead className='w-7 pr-2'>
                   <Tick
@@ -341,13 +302,12 @@ function ScopePanel({ library, scope, current, onQueued }: {
                     onChange={(on) => tick(allFree, on)}
                   />
                 </TableHead>
-                <SortHeader label={flat ? 'File' : 'Show / file'} column='name' sort={sort} onSort={onSort} className='w-full' />
+                <SortHeader label={flat ? 'File' : 'Show'} column='name' sort={sort} onSort={onSort} className='w-full' />
+                <SortHeader label='Frees' column='estimate' sort={sort} onSort={onSort} align='right' />
                 <SortHeader label='Size' column='size' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Picture' column='mbps' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Now' column='source' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='As' column='codec' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Frees about' column='estimate' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Status' column='status' sort={sort} onSort={onSort} align='right' />
+                <SortHeader label='Picture' column='mbps' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
+                <SortHeader label='Now' column='source' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
+                <SortHeader label='State' column='status' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -357,7 +317,7 @@ function ScopePanel({ library, scope, current, onQueued }: {
                 const expanded = open.has(group);
                 const queued = items.filter((item) => item.queued).length;
                 return [
-                  <TableRow key={'group:' + group} className='bg-control-surface/40'>
+                  <TableRow key={'group:' + group}>
                     <TableCell className='w-7 pr-2'>
                       <Tick
                         checked={paths.length > 0 && ticked === paths.length}
@@ -380,66 +340,59 @@ function ScopePanel({ library, scope, current, onQueued }: {
                         })}
                       >
                         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-[rotate]', expanded && 'rotate-90')} aria-hidden='true' />
-                        <span className='truncate font-medium text-foreground'>{group || 'Other'}</span>
-                        <span className='shrink-0 text-xs text-muted-foreground'>{items.length} file{items.length === 1 ? '' : 's'}</span>
+                        <span className='truncate text-[13.5px] font-[600]'>{group || 'Other'}</span>
+                        <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{items.length}</span>
                       </button>
                     </TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums'>{formatBytes(items.reduce((sum, item) => sum + item.size, 0))}</TableCell>
-                    <TableCell numeric />
-                    <TableCell numeric />
-                    <TableCell numeric />
-                    <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums'>{formatBytes(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
-                    <TableCell numeric>{queued > 0 && <StatusTag variant='secondary'>{queued} queued</StatusTag>}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-[14px] font-[680]'>{formatBytes(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(items.reduce((sum, item) => sum + item.size, 0))}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden' title='On average'>{Math.round(items.reduce((sum, item) => sum + item.mbps, 0) / items.length)} Mbps</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{[...new Set(items.map((item) => codecName(item.source)))].join(', ')}</TableCell>
+                    <TableCell numeric className='max-md:hidden'>{queued > 0 && <StatusTag variant='secondary'>{queued} queued</StatusTag>}</TableCell>
                   </TableRow>,
                   ...(expanded ? items.map((item) => row(item, true)) : []),
                 ];
               })}
             </TableBody>
           </Table>
-        </Card>
       )}
-      {left.length > 0 && <p className='text-xs text-muted-foreground'>Left out: {left.map(([reason, value]) => `${value} ${reason}`).join(' · ')}</p>}
+      {left.length > 0 && <p className='pt-3 font-mono text-[12.5px] text-muted-foreground'>Left out: {left.map(([reason, value]) => `${value} ${reason}`).join(', ')}</p>}
+      <SelectionBar count={chosen.length} noun='file' onClear={() => setPicked(new Set())}>
+        <span className='mr-2 font-mono text-[13px]'>frees {formatBytes(chosen.reduce((sum, item) => sum + item.estimate, 0))}</span>
+        <Button size='sm' onClick={() => void encode()} disabled={busy}>{busy ? <Spinner /> : <Shrink data-icon='inline-start' />} Encode</Button>
+      </SelectionBar>
     </div>
   );
 }
 
-/** Videos far bigger than anyone can see: ticked, queued, and encoded again one at a time. */
+/** Videos far bigger than anyone can see: ticked, queued, and encoded again one at a time.
+ *
+ *  Listed: HEVC of 30 Mbps and more in 4K, 15 for 1080p, 10 below; and every file that is not HEVC. Left out: Dolby
+ *  Vision profile 5, interlaced pictures, AV1. A result less than a fifth smaller is thrown away. */
 export default function Encode() {
   const [tab, setTab] = useState<TrackScopeName>('shows');
-
   const [data, , load] = usePolled<EncodeOverview>(() => api.encode(), 10000);
-
+  if (data === null) return <Skeleton className='h-96 w-full' />;
+  const scope = data.scopes[tab];
   return (
-    <div className='flex flex-col gap-6'>
-      {data === null ? <Skeleton className='h-96 w-full' /> : (
-        <>
-          <QueueCard data={data} onChanged={() => void load()} />
-          <Tabs value={tab} onValueChange={(value) => setTab(value as TrackScopeName)} className='gap-4'>
-            <TabsList>
-              {SCOPES.map((item) => {
-                const scope = data.scopes[item.key];
-                return (
-                  <TabsTab key={item.key} value={item.key}>
-                    {item.label}
-                    {scope.totals.files > 0 && <span className='ml-1.5 font-mono text-[0.68rem] text-muted-foreground'>{scope.totals.files}</span>}
-                  </TabsTab>
-                );
-              })}
-            </TabsList>
+    <div className='flex flex-col gap-4'>
+      <Running data={data} onChanged={() => void load()} />
+      <div className='flex flex-col gap-2'>
+        <div className='flex flex-wrap items-baseline gap-x-5 gap-y-2'>
+          <ToggleGroup aria-label='Library' className='self-center' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
             {SCOPES.map((item) => (
-              <TabsPanel key={item.key} value={item.key}>
-                <ScopePanel library={item.key} scope={data.scopes[item.key]} current={data.current?.path ?? null} onQueued={() => void load()} />
-              </TabsPanel>
+              <ToggleGroupItem key={item.key} value={item.key}>{item.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{data.scopes[item.key].totals.files || ''}</span></ToggleGroupItem>
             ))}
-          </Tabs>
-          <p className='text-xs text-muted-foreground'>
-            Listed: HEVC pictures of 30 Mbps and more in 4K, 15 Mbps for 1080p, 10 Mbps below; and every file that is not HEVC (H.264 and
-            older), whatever its bitrate, to become HEVC. Left out: Dolby Vision profile 5, interlaced pictures, and AV1, which is smaller than HEVC
-            already. A queued file still seeding or changed in the last hour waits its turn; a result less than a fifth
-            smaller is thrown away and the original kept. The Dashboard's Encoding lane shows the file being encoded.
-          </p>
-        </>
-      )}
+          </ToggleGroup>
+          {scope.totals.files > 0 && (
+            <p className='ml-auto flex items-baseline gap-2 text-[13px] text-muted-foreground'>
+              <span className='wide text-[26px] font-[660] leading-none tracking-[-0.03em] text-foreground'>{formatBytes(scope.totals.saving)}</span> to free of {formatBytes(scope.totals.bytes)}
+            </p>
+          )}
+        </div>
+        {/* Keyed: ticks and opened shows belong to one library. */}
+        <Candidates key={tab} library={tab} scope={scope} current={data.current?.path ?? null} onQueued={() => void load()} />
+      </div>
     </div>
   );
 }

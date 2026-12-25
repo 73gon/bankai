@@ -1,22 +1,15 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Library as LibraryIcon, Trash2, Play, Loader2, UploadCloud, X, RefreshCw, Film, ChevronUp, ChevronDown, ScrollText, Download, CirclePause, CirclePlay, Link2 } from 'lucide-react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpToLine, ChevronDown, ChevronUp, CirclePause, CirclePlay, Download, Link2, Play, RefreshCw, ScrollText, Trash2, UploadCloud, X } from 'lucide-react';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, cn } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
-import { api, pagePaths, recall, type TitleRow, type TorrentCandidate } from '@/lib/api';
-import { Button } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
-import { POSTER_IMG, posterSources } from '@/lib/posters';
-import { Tabs, TabsList, TabsTab, TabsPanel } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
+import { api, pagePaths, recall, type QBittorrentItem, type TitleRow, type TorrentCandidate } from '@/lib/api';
+import { jobParts, plainName } from '@/lib/job-title';
+import { useEvery } from '@/lib/polling';
 import { StatusTag } from '@/components/status-tag';
-import { SortHeader } from '@/components/sort-header';
-import { QueueBody, QueueDeleteDialog, QueueFilters, QueueHeader, QueuePager, QueueProgress, QueueSelectionBar, QueueTick, retryJobs, formatQueueTime, useQueueChips, useQueuePicks, useSettled } from '@/components/queue/queue-page';
+import { QueueBody, QueueDeleteDialog, QueueFilters, QueueHeader, QueueList, QueueOrder, QueuePager, QueueSelectionBar, RowAction, queueGroupRank, retryJobs, useQueueChips, useQueuePicks, useSettled, type QueueEntry, type QueueGroupKey } from '@/components/queue/queue-page';
 import { formatBytes } from '@/lib/utils';
-import { cn } from '@zonsh/ui';
 import { WaveformReview } from '@/components/review/waveform-review';
-import { EMPTY_TORRENT_FILTERS, EmptyNote, nullableNumber, titleWithYear, TorrentCandidateTable, torrentContext, type TorrentFilters, TorrentPickerTools } from '@/components/review/torrent-picker';
+import { EMPTY_TORRENT_FILTERS, TorrentPicker, nullableNumber, titleWithYear, torrentContext, type TorrentFilters } from '@/components/review/torrent-picker';
 
 // After a reload, the last answer this browser saw -- stale, so refreshed at once.
 let queueRowsCache: TitleRow[] | null = recall<{ rows: TitleRow[] }>(pagePaths.titles)?.rows ?? null;
@@ -137,7 +130,7 @@ function SourceLinks({ r }: { r: TitleRow }) {
   ].filter((source) => source.url);
   if (sources.length === 0) return null;
   return (
-    <span className='flex shrink-0 items-center gap-1'>
+    <>
       {sources.map((source) => (
         <a
           key={source.label}
@@ -146,16 +139,17 @@ function SourceLinks({ r }: { r: TitleRow }) {
           rel='noreferrer'
           onClick={(event) => event.stopPropagation()}
           title={`Open the ${source.name}${source.title ? `: ${source.title}` : ''}`}
-          className='rounded-item px-1 font-mono text-[0.65rem] text-foreground-soft ring-1 ring-border hover:text-foreground focus-ring'
+          className='text-foreground-soft underline decoration-field-edge underline-offset-2 hover:text-brand focus-ring'
         >
           {source.label}
         </a>
       ))}
-    </span>
+    </>
   );
 }
 
-// the user's scroll position). Only auto-scrolls to the bottom when the user is
+// A job's log (memoised, so the queue's refresh does not disturb the
+// user's scroll position). Only auto-scrolls to the bottom when the user is
 // already near it, so reading earlier lines isn't interrupted.
 const LogPanel = memo(function LogPanel({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLPreElement>(null);
@@ -180,7 +174,7 @@ const LogPanel = memo(function LogPanel({ text, className }: { text: string; cla
     <pre
       ref={ref}
       onScroll={onScroll}
-      className={cn('ansi-log max-h-72 overflow-auto rounded-md bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground', className)}
+      className={cn('ansi-log max-h-72 overflow-auto bg-field-surface p-3 text-[11.5px] leading-relaxed text-foreground-soft', className)}
     >
       <AnsiLog text={cleaned || '(no output yet)'} />
     </pre>
@@ -206,48 +200,36 @@ type Status =
   | 'done'
   | 'deleted';
 
-const STATUS_VARIANT: Record<Status, 'queue' | 'starting' | 'extract' | 'torrent' | 'muted' | 'info' | 'destructive' | 'warning' | 'success' | 'review' | 'transfer' | 'repack'> = {
-  queued: 'queue',
-  starting: 'starting',
-  extracting: 'extract',
-  downloading: 'torrent',
-  syncing: 'info',
-  remuxing: 'repack',
-  waiting_action: 'warning',
-  failed: 'destructive',
-  stopped: 'warning',
-  cancelled: 'warning',
-  review: 'review',
-  repacking: 'repack',
-  approved: 'success',
-  transferring: 'transfer',
-  done: 'success',
-  deleted: 'muted',
+const STATUS_TONE: Record<Status, string> = {
+  queued: 'text-foreground-soft',
+  starting: 'text-starting',
+  extracting: 'text-extract',
+  downloading: 'text-torrent',
+  syncing: 'text-info',
+  remuxing: 'text-repack',
+  waiting_action: 'text-warning',
+  failed: 'text-destructive',
+  stopped: 'text-warning',
+  cancelled: 'text-muted-foreground',
+  review: 'text-foreground',
+  repacking: 'text-repack',
+  approved: 'text-success',
+  transferring: 'text-transfer',
+  done: 'text-success',
+  deleted: 'text-muted-foreground',
 };
 
-const STATUS_LABEL: Record<Status, string> = {
-  queued: 'Queued',
-  starting: 'Starting',
-  extracting: 'Extracting stream audio',
-  downloading: 'Downloading torrent',
-  syncing: 'Syncing audio',
-  remuxing: 'Writing final MKV',
-  waiting_action: 'Waiting for action',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  cancelled: 'Cancelled',
-  review: 'Review',
-  repacking: 'Repacking',
-  approved: 'Approved',
-  transferring: 'Transferring',
-  done: 'Done',
-  deleted: 'Deleted',
+/** Where each status stands in the list. */
+const STATUS_GROUP: Record<Status, QueueGroupKey> = {
+  queued: 'waiting', starting: 'running', extracting: 'running', downloading: 'running', syncing: 'running', remuxing: 'running',
+  waiting_action: 'asks', review: 'asks', approved: 'asks', repacking: 'running', transferring: 'running',
+  failed: 'failed', stopped: 'failed', cancelled: 'failed', done: 'done', deleted: 'done',
 };
 
 function runningStatus(r: TitleRow): Status {
   const step = (r.step_label || '').toLocaleLowerCase();
   if (step.includes('extract')) return 'extracting';
-  if (step.includes('torrent') || step.includes('download hq')) return 'downloading';
+  if (step.includes('torrent') || step.startsWith('download')) return 'downloading';
   if (step.includes('sync')) return 'syncing';
   if (step.includes('remux') || step.includes('write final')) return 'remuxing';
   return 'starting';
@@ -279,48 +261,32 @@ function rowStatus(r: TitleRow): Status {
   return 'review';
 }
 
-function statusRank(r: TitleRow): number {
-  if (r.row_kind === 'job') {
-    if (r.action_required) return 0;
-    if (r.job_status === 'running') return 0;
-    if (r.pending) return 1;
-    if (r.job_status === 'failed' || r.job_status === 'error') return 2;
-    return 3;
-  }
-  if (r.action_required || r.job_status === 'running') return 0;
-  if (r.pending) return 1;
-  if (r.job_status === 'failed' || r.job_status === 'error') return 2;
-  if (r.stage === 'repacking' || r.repack_status === 'repacking') return 4;
-  if (r.stage === 'review') return 4;
-  if (r.stage === 'approved') return 5;
-  return 6; // transferred
-}
-
 type SortCol = 'title' | 'type' | 'status' | 'progress' | 'created_at' | 'updated_at';
 type SortDir = 'asc' | 'desc';
 
 const QUEUE_PREFERENCES_KEY = 'bankai:queue-table-preferences';
-const SORT_COLUMNS: SortCol[] = ['title', 'type', 'status', 'progress', 'created_at', 'updated_at'];
+const SORT_COLUMNS: Array<[SortCol, string]> = [['title', 'Title'], ['type', 'Film or show'], ['status', 'Status'], ['progress', 'Progress'], ['created_at', 'Added'], ['updated_at', 'Changed']];
 const QUEUE_PAGE_SIZE = 100;
 
 interface QueuePreferences {
   status: string;
   showCompleted: boolean;
-  sortCol: SortCol;
-  sortDir: SortDir;
+  /** null: as the work goes. */
+  order: SortCol | null;
+  orderDir: SortDir;
 }
 
 function readQueuePreferences(): QueuePreferences {
-  const fallback: QueuePreferences = { status: 'all', showCompleted: false, sortCol: 'created_at', sortDir: 'desc' };
+  const fallback: QueuePreferences = { status: 'all', showCompleted: false, order: null, orderDir: 'asc' };
   try {
     const raw = localStorage.getItem(QUEUE_PREFERENCES_KEY);
     if (!raw) return fallback;
     const saved = JSON.parse(raw) as Partial<QueuePreferences>;
     return {
-      status: typeof saved.status === 'string' && (saved.status === 'all' || saved.status in STATUS_LABEL) ? saved.status : fallback.status,
+      status: typeof saved.status === 'string' && (saved.status === 'all' || saved.status in STATUS_TONE) ? saved.status : fallback.status,
       showCompleted: typeof saved.showCompleted === 'boolean' ? saved.showCompleted : fallback.showCompleted,
-      sortCol: SORT_COLUMNS.includes(saved.sortCol as SortCol) ? (saved.sortCol as SortCol) : fallback.sortCol,
-      sortDir: saved.sortDir === 'asc' || saved.sortDir === 'desc' ? saved.sortDir : fallback.sortDir,
+      order: SORT_COLUMNS.find(([key]) => key === saved.order)?.[0] ?? null,
+      orderDir: saved.orderDir === 'desc' ? 'desc' : 'asc',
     };
   } catch {
     return fallback;
@@ -340,17 +306,6 @@ const CHIP_LABEL: Record<Status, string> = {
 };
 const chipLabel = (value: string) => CHIP_LABEL[value as Status] ?? value;
 
-/** The bar for a row at work: the pipeline's own progress, a transfer's or a repack's bytes. */
-function RowProgress({ r }: { r: TitleRow }) {
-  const s = rowStatus(r);
-  if (s === 'transferring') return <QueueProgress percent={r.transfer_percent} label='Transfer' tone='transfer' />;
-  if (s === 'repacking') return <QueueProgress percent={r.repack_percent} label={r.repack_kind === 'torrent' ? 'Torrent' : 'Repack'} tone='repack' />;
-  if (['starting', 'extracting', 'downloading', 'syncing', 'remuxing'].includes(s)) {
-    return <QueueProgress percent={r.overall_percent} swarm={r.swarm} />;
-  }
-  return <span className='text-muted-foreground'>—</span>;
-}
-
 function progressOf(r: TitleRow): number {
   const s = rowStatus(r);
   if (s === 'transferring') return r.transfer_percent || 0;
@@ -358,18 +313,63 @@ function progressOf(r: TitleRow): number {
   return ['starting', 'extracting', 'downloading', 'syncing', 'remuxing'].includes(s) ? r.overall_percent ?? 0 : -1;
 }
 
-function dateTimeLabel(ts: number | null): string {
-  if (!ts) return '—';
-  const d = new Date(ts * 1000);
-  // German format, 24h clock: DD.MM.YYYY HH:mm
-  return d.toLocaleString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+/** How well the dub fits: only where it was laid under by hand or by ear, so on files, not jobs. */
+function SyncTag({ r }: { r: TitleRow }) {
+  if (r.row_kind !== 'library') return null;
+  if (r.sync_user_approved || ['approved', 'transferred'].includes(r.stage || '')) {
+    return <StatusTag variant='success' title='Approved, with this delay'>{r.delay_ms > 0 ? '+' : ''}{r.delay_ms} ms</StatusTag>;
+  }
+  if (r.duration_compatible === false) {
+    return (
+      <StatusTag variant='destructive' title='The German and the HQ length do not fit'>
+        {r.duration_delta_seconds == null ? 'Lengths differ' : `${(Math.abs(r.duration_delta_seconds) / 60).toFixed(1)} min apart`}
+      </StatusTag>
+    );
+  }
+  const c = r.sync_confidence;
+  if (c == null) return r.needs_sync_review ? <StatusTag variant='review' title='The automatic alignment did not decide'>Align by hand</StatusTag> : <StatusTag variant='muted'>Not aligned</StatusTag>;
+  const [label, variant] = c >= 0.9 ? ['In sync', 'success'] as const : c >= 0.75 ? ['Nearly in sync', 'info'] as const : c >= 0.5 ? ['Needs tuning', 'warning'] as const : ['Out of sync', 'destructive'] as const;
+  return <StatusTag variant={variant} title={`Sure to ${Math.round(c * 100)}%`}>{label}</StatusTag>;
+}
+
+/** A row of the list from a title's row, with its torrent's own progress and speed while that downloads. */
+function entryOf(r: TitleRow, torrents: Array<{ id: string; item: QBittorrentItem }>): QueueEntry {
+  const status = rowStatus(r);
+  const parts = jobParts(r.title);
+  const release = parts.release || r.torrent_source_title || null;
+  const id = plainName(r.torrent_source_title || parts.release || '').slice(0, 40);
+  const torrent = STATUS_GROUP[status] === 'running' && r.row_kind === 'job' && id ? torrents.find((other) => other.id.startsWith(id) || (other.id.length > 12 && id.startsWith(other.id)))?.item : undefined;
+  const isJob = r.row_kind === 'job';
+  return {
+    id: r.id,
+    group: STATUS_GROUP[status],
+    name: parts.name,
+    year: r.year ?? parts.year,
+    part: parts.middle || null,
+    release,
+    poster: r.poster,
+    state: chipLabel(status),
+    tone: STATUS_TONE[status],
+    step: r.step_label,
+    percent: torrent ? torrent.progress * 100 : progressOf(r),
+    fill: status === 'transferring' ? 'transfer' : status === 'repacking' ? 'repack' : 'job',
+    speed: torrent?.dlspeed,
+    secondsLeft: torrent?.eta,
+    swarm: r.swarm ?? torrent?.swarm,
+    position: r.queue_position,
+    reason: r.reason ?? (status === 'waiting_action' ? 'No release fits the rules' : null),
+    reasonDetail: r.reason_detail,
+    updated: r.updated_at,
+    added: r.created_at,
+    tickable: isJob && Boolean(r.job_id),
+    extra: (
+      <>
+        <SourceLinks r={r} />
+        {!isJob && r.size ? <span>{formatBytes(r.size)}</span> : null}
+        <SyncTag r={r} />
+      </>
+    ),
+  };
 }
 
 export default function Library() {
@@ -381,8 +381,8 @@ export default function Library() {
   const [status, setStatus] = useState(initialPreferences.status);
   const [showCompleted, setShowCompleted] = useState(initialPreferences.showCompleted);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sortCol, setSortCol] = useState<SortCol>(initialPreferences.sortCol);
-  const [sortDir, setSortDir] = useState<SortDir>(initialPreferences.sortDir);
+  const [order, setOrder] = useState<SortCol | null>(initialPreferences.order);
+  const [orderDir, setOrderDir] = useState<SortDir>(initialPreferences.orderDir);
   const [page, setPage] = useState(0);
   const pageSize = QUEUE_PAGE_SIZE;
   const [logEntry, setLogEntry] = useState<TitleRow | null>(null);
@@ -401,26 +401,22 @@ export default function Library() {
   const [torrentFilters, setTorrentFilters] = useState<TorrentFilters>(EMPTY_TORRENT_FILTERS);
   const [torrentActionRuntime, setTorrentActionRuntime] = useState<number | null>(null);
   const [torrentReplacement, setTorrentReplacement] = useState<TitleRow | null>(null);
-  const [replacementMode, setReplacementMode] = useState<'auto' | 'manual'>('manual');
   const [replacementCandidates, setReplacementCandidates] = useState<TorrentCandidate[]>([]);
   const [replacementRuntime, setReplacementRuntime] = useState<number | null>(null);
   const [replacementLoading, setReplacementLoading] = useState(false);
   const [replacementBusy, setReplacementBusy] = useState(false);
   const [replacementFilters, setReplacementFilters] = useState<TorrentFilters>(EMPTY_TORRENT_FILTERS);
-  const tableScrollRef = useRef<HTMLDivElement>(null);
-  const restoreScrollRef = useRef<number | null>(null);
   const loadInFlightRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     try {
-      const preferences: QueuePreferences = { status, showCompleted, sortCol, sortDir };
+      const preferences: QueuePreferences = { status, showCompleted, order, orderDir };
       localStorage.setItem(QUEUE_PREFERENCES_KEY, JSON.stringify(preferences));
     } catch {
       /* localStorage may be unavailable in a locked-down browser. */
     }
-  }, [status, showCompleted, sortCol, sortDir]);
+  }, [status, showCompleted, order, orderDir]);
 
-  async function load(silent = false, preserveScroll = false) {
-    if (preserveScroll) restoreScrollRef.current = tableScrollRef.current?.scrollTop ?? null;
+  async function load(silent = false) {
     if (loadInFlightRef.current) return loadInFlightRef.current;
     const task = (async () => {
       if (!silent) setLoading(true);
@@ -485,15 +481,18 @@ export default function Library() {
     };
   }, [logEntry?.job_id]);
 
-  function typeLabel(r: TitleRow): string {
-    if (r.kind === 'episode' || r.kind === 'show') return 'Show';
-    return 'Movie';
-  }
+  // The jobs' torrents, for their speed and time left; asked for only while something downloads.
+  const [torrents, setTorrents] = useState<Array<{ id: string; item: QBittorrentItem }>>([]);
+  const anyRunning = rows.some((r) => r.row_kind === 'job' && r.job_status === 'running');
+  const askTorrents = useCallback(() => {
+    void api.qbittorrentTorrents().then((answer) => setTorrents(answer.items.map((item) => ({ id: plainName(item.name), item }))), () => undefined);
+  }, []);
+  useEvery(askTorrents, 5_000, [], anyRunning);
 
   // Rows the title search and the completed switch let through: what the chips count.
   const matched = useMemo(() => {
     const needle = filter.trim().toLowerCase();
-    return rows.filter((r) => (showCompleted || !COMPLETED.has(rowStatus(r))) && (!needle || titleWithYear(r).toLowerCase().includes(needle)));
+    return rows.filter((r) => (showCompleted || !COMPLETED.has(rowStatus(r))) && (!needle || `${titleWithYear(r)} ${r.torrent_source_title ?? ''}`.toLowerCase().includes(needle)));
   }, [rows, filter, showCompleted]);
 
   const counts = useMemo(() => {
@@ -504,31 +503,44 @@ export default function Library() {
     }
     return c;
   }, [matched]);
+  const groupCounts = useMemo(() => {
+    const c: Partial<Record<QueueGroupKey, number>> = {};
+    for (const [name, count] of Object.entries(counts)) {
+      const group = STATUS_GROUP[name as Status];
+      if (status === 'all' || status === name) c[group] = (c[group] ?? 0) + count;
+    }
+    return c;
+  }, [counts, status]);
   const chips = useQueueChips(STATUS_ORDER, counts, status, chipLabel);
 
   const filtered = useMemo(() => {
     const list = matched.filter((e) => status === 'all' || rowStatus(e) === status);
-    const dir = sortDir === 'asc' ? 1 : -1;
+    const dir = orderDir === 'asc' ? 1 : -1;
+    const isShow = (r: TitleRow) => Number(r.kind === 'episode' || r.kind === 'show');
     list.sort((a, b) => {
+      const groups = queueGroupRank(STATUS_GROUP[rowStatus(a)]) - queueGroupRank(STATUS_GROUP[rowStatus(b)]);
+      if (groups) return groups;
       let d = 0;
-      if (sortCol === 'title') d = a.title.localeCompare(b.title);
-      else if (sortCol === 'type') d = typeLabel(a).localeCompare(typeLabel(b));
-      else if (sortCol === 'status') d = statusRank(a) - statusRank(b);
-      else if (sortCol === 'progress') d = progressOf(a) - progressOf(b);
-      else if (sortCol === 'created_at') d = (a.created_at ?? 0) - (b.created_at ?? 0);
-      else d = (a.updated_at ?? 0) - (b.updated_at ?? 0);
-      if (d === 0) d = (a.created_at ?? 0) - (b.created_at ?? 0);
-      return d * dir;
+      if (order === 'title') d = a.title.localeCompare(b.title);
+      else if (order === 'type') d = isShow(a) - isShow(b);
+      else if (order === 'status') d = STATUS_ORDER.indexOf(rowStatus(a)) - STATUS_ORDER.indexOf(rowStatus(b));
+      else if (order === 'progress') d = progressOf(a) - progressOf(b);
+      else if (order === 'created_at') d = (a.created_at ?? 0) - (b.created_at ?? 0);
+      else if (order === 'updated_at') d = (a.updated_at ?? 0) - (b.updated_at ?? 0);
+      if (d) return d * dir;
+      // As the work goes: the line as it stands, the furthest first, otherwise the newest.
+      if (a.queue_position != null && b.queue_position != null) return a.queue_position - b.queue_position;
+      return progressOf(b) - progressOf(a) || (b.updated_at ?? 0) - (a.updated_at ?? 0);
     });
     return list;
-  }, [matched, status, sortCol, sortDir]);
+  }, [matched, status, order, orderDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = useMemo(() => filtered.slice(safePage * pageSize, safePage * pageSize + pageSize), [filtered, safePage, pageSize]);
   useEffect(() => {
     setPage(0);
-  }, [filter, status, showCompleted, sortCol, sortDir]);
+  }, [filter, status, showCompleted, order, orderDir]);
 
   // Hiding completed rows while filtered to them would leave an empty table with no visible reason why.
   useEffect(() => {
@@ -537,9 +549,9 @@ export default function Library() {
 
   // Only jobs tick: a library row is a file, and deleting files is its own button.
   const tickable = useMemo(() => pageRows.filter((r) => r.row_kind === 'job' && r.job_id), [pageRows]);
-  const { picked, setPicked, pick } = useQueuePicks(tickable.map((r) => r.id), [filter, status, showCompleted, safePage, sortCol, sortDir]);
+  const { picked, setPicked } = useQueuePicks(tickable.map((r) => r.id), [filter, status, showCompleted, safePage, order, orderDir]);
   const pickedRows = tickable.filter((r) => picked.has(r.id));
-  const allPicked = tickable.length > 0 && pickedRows.length === tickable.length;
+  const entries = useMemo(() => pageRows.map((r) => entryOf(r, torrents)), [pageRows, torrents]);
 
   function deletePicked() {
     const targets = pickedRows;
@@ -562,17 +574,9 @@ export default function Library() {
       success: (failed) => {
         const removed = targets.length - failed.length;
         return `${removed} job${removed === 1 ? '' : 's'} deleted`
-          + (failed.length ? ` · ${failed.length} could not be: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}` : '');
+          + (failed.length ? `, ${failed.length} could not be: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}` : '');
       },
-    }).finally(() => void load(true, true)).catch(() => undefined);
-  }
-
-  function sortBy(col: SortCol) {
-    if (sortCol === col) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setSortCol(col);
-      setSortDir(col === 'title' || col === 'type' ? 'asc' : 'desc');
-    }
+    }).finally(() => void load(true)).catch(() => undefined);
   }
 
   async function openLogs(r: TitleRow) {
@@ -588,17 +592,11 @@ export default function Library() {
     }
   }
 
-  useLayoutEffect(() => {
-    if (restoreScrollRef.current == null || !tableScrollRef.current) return;
-    tableScrollRef.current.scrollTop = restoreScrollRef.current;
-    restoreScrollRef.current = null;
-  }, [rows]);
-
   async function transferOne(path: string) {
     try {
       await api.transfer(path);
       toast.success('Sending to server');
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -615,7 +613,6 @@ export default function Library() {
   }
 
   async function deleteJob(id: string) {
-    const savedScroll = tableScrollRef.current?.scrollTop ?? null;
     try {
       const result = await api.deleteJob(id);
       if (!result.deleted) throw new Error('The job could not be removed');
@@ -624,9 +621,8 @@ export default function Library() {
         queueRowsCache = next;
         return next;
       });
-      restoreScrollRef.current = savedScroll;
       toast.success('Removed');
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -667,7 +663,7 @@ export default function Library() {
       toast.success(`${sourceRetry.title} is retrying with the new German source.`);
       setSourceRetry(null);
       setSourceUrl('');
-      await load(true, true);
+      await load(true);
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -695,7 +691,7 @@ export default function Library() {
   async function stopJob(id: string) {
     try {
       await api.stopJob(id);
-      toast.success('Job stopped — it can be continued later');
+      toast.success('Stopped; it can go on later');
       load(true);
     } catch (e: any) {
       toast.error(e.message);
@@ -717,7 +713,7 @@ export default function Library() {
     try {
       await api.forceJob(id);
       toast.success('Queued job started immediately');
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -729,12 +725,12 @@ export default function Library() {
     }
   }
 
-  async function moveQueuedJob(r: TitleRow, delta: number) {
+  async function moveQueuedJob(r: TitleRow, position: number) {
     if (!r.job_id || r.queue_position == null) return;
     setQueueBusy((current) => new Set(current).add(r.id));
     try {
-      await api.setJobPriority(r.job_id, r.queue_position + delta);
-      await load(true, true);
+      await api.setJobPriority(r.job_id, position);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -751,7 +747,7 @@ export default function Library() {
     setTorrentLoading(true);
     try {
       await api.chooseTorrent(torrentAction.job_id, candidate);
-      toast.success('Torrent selected — pipeline resumed');
+      toast.success('Going on with that release');
       setTorrentAction(null);
       load(true);
     } catch (e: any) {
@@ -795,9 +791,9 @@ export default function Library() {
     setTorrentLoading(true);
     try {
       await api.chooseTorrentMagnet(torrentAction.job_id, magnet, torrentAction.title);
-      toast.success('Magnet added — pipeline resumed');
+      toast.success('Going on with that release');
       setTorrentAction(null);
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -808,7 +804,6 @@ export default function Library() {
   async function openTorrentReplacement(r: TitleRow) {
     if (!r.path) return;
     setTorrentReplacement(r);
-    setReplacementMode('manual');
     setReplacementCandidates([]);
     setReplacementFilters(EMPTY_TORRENT_FILTERS);
     setReplacementRuntime(null);
@@ -885,7 +880,7 @@ export default function Library() {
       });
       toast.success(candidate || magnet ? 'Selected torrent is downloading in the background' : 'Automatic torrent replacement started');
       setTorrentReplacement(null);
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -893,284 +888,57 @@ export default function Library() {
     }
   }
 
-  function SyncCell({ r }: { r: TitleRow }) {
-    if (r.row_kind !== 'library') return <span className='text-foreground'>—</span>;
-    if (r.sync_user_approved || ['approved', 'transferred'].includes(r.stage || '')) {
-      const appliedDelay = `${r.delay_ms > 0 ? '+' : ''}${r.delay_ms} ms`;
-      return (
-        <StatusTag variant='success' title={`Approved by you with an applied delay of ${appliedDelay}.`}>
-          Spot on · {appliedDelay}
-        </StatusTag>
-      );
-    }
-    if (r.duration_compatible === false) {
-      const minutes = r.duration_delta_seconds == null ? null : Math.abs(r.duration_delta_seconds) / 60;
-      return (
-        <StatusTag
-          variant='destructive'
-          title={minutes == null ? 'German and HQ runtimes are incompatible.' : `German and HQ runtimes differ by ${minutes.toFixed(1)} minutes.`}
-        >
-          Out of sync
-        </StatusTag>
-      );
-    }
-    const c = r.sync_confidence;
-    if (c == null) {
-      if (r.needs_sync_review)
-        return (
-          <StatusTag variant='review' title='Automatic alignment was inconclusive — open Review.'>
-            Manual review
-          </StatusTag>
-        );
-      return (
-        <StatusTag variant='muted' title='No automatic audio sync was applied.'>
-          Not analyzed
-        </StatusTag>
-      );
-    }
-    const pct = Math.round(c * 100);
-    const acc =
-      c >= 0.9
-        ? { label: 'Spot on', variant: 'success' as const }
-        : c >= 0.75
-          ? { label: 'Nearly synced', variant: 'info' as const }
-          : c >= 0.5
-            ? { label: 'Needs tuning', variant: 'warning' as const }
-            : { label: 'Out of sync', variant: 'destructive' as const };
-    return (
-      <StatusTag variant={acc.variant} title={`Automatic sync confidence ${pct}%`}>
-        {acc.label}
-      </StatusTag>
-    );
-  }
-
-  function Poster({ r }: { r: TitleRow }) {
-    if (r.poster) return <img {...posterSources(r.poster)} {...POSTER_IMG} alt='' className='aspect-[2/3] w-8 shrink-0 rounded object-cover' />;
-    return (
-      <div className='flex aspect-[2/3] w-8 shrink-0 items-center justify-center rounded bg-secondary/60'>
-        {r.kind === 'episode' ? <LibraryIcon className='h-4 w-4 text-muted-foreground' /> : <Film className='h-4 w-4 text-muted-foreground' />}
-      </div>
-    );
-  }
-
-  function RowView({ r }: { r: TitleRow }) {
+  /** What a row is there for (always shown), and the rest of what can be done with it. */
+  function actionsOf(r: TitleRow) {
     const isLib = r.row_kind === 'library';
     const isJob = r.row_kind === 'job';
-    const canCancel = !!r.job_id && r.pending;
-    const canForce = !!r.job_id && r.pending;
-    const canStop = !!r.job_id && r.job_status === 'running';
-    const canContinue = !!r.job_id && r.job_status === 'stopped';
-    const canDelete = isJob && ['failed', 'error', 'cancelled', 'stopped'].includes(r.job_status || '');
-    const canReplaceSource =
-      isJob && r.kind === 'movie' && ['failed', 'cancelled'].includes(r.job_status || '');
-    const rerunActive =
-      r.pending || ['queued', 'running', 'stopped'].includes(r.job_status || '');
-    const status = rowStatus(r);
-    const isRepacking = r.stage === 'repacking' || r.repack_status === 'repacking';
-    const isTransferring = r.transfer_status === 'transferring';
-    const operationLocked = isRepacking || isTransferring;
-    const reviewComplete = r.sync_user_approved || ['approved', 'transferred'].includes(r.stage || '');
-    const stop = (e: React.MouseEvent) => e.stopPropagation();
-    return (
-      <>
-        <TableRow className='data-row' data-selected={picked.has(r.id) ? '' : undefined}>
-          <TableCell>
-            {r.row_kind === 'job' && r.job_id ? <QueueTick label={'Select ' + r.title} checked={picked.has(r.id)} onChange={(on) => pick(r.id, on)} /> : null}
-          </TableCell>
-          <TableCell>
-            <div className='flex items-center gap-2.5'>
-              <Poster r={r} />
-              <div className='min-w-0'>
-                <p className='truncate font-medium text-foreground' title={titleWithYear(r)}>{titleWithYear(r)}</p>
-                <p className='flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground'>
-                  <span className='truncate' title={r.reason_detail || r.reason || r.step_label || undefined}>
-                    {[typeLabel(r), isLib && r.size ? formatBytes(r.size) : null, r.reason || r.step_label].filter(Boolean).join(' · ')}
-                  </span>
-                  <SourceLinks r={r} />
-                </p>
-              </div>
-            </div>
-          </TableCell>
-          <TableCell>
-            <StatusTag variant={STATUS_VARIANT[status]}>
-              {status === 'queued' && r.queue_position != null ? `Queued #${r.queue_position}` : chipLabel(status)}
-            </StatusTag>
-          </TableCell>
-          <TableCell><RowProgress r={r} /></TableCell>
-          <TableCell><SyncCell r={r} /></TableCell>
-          <TableCell className='font-mono text-[0.68rem] tabular-nums text-muted-foreground' title={`Added ${dateTimeLabel(r.created_at)}`}>{formatQueueTime(r.updated_at)}</TableCell>
-          <TableCell onClick={stop}>
-            <div className='flex items-center justify-end gap-1'>
-              {r.action_required && (
-                <Button size='sm' variant='secondary' onClick={() => openTorrentAction(r)}>
-                  <Download data-icon='inline-start' /> Select torrent
-                </Button>
-              )}
-              {canForce && (
-                <>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size='icon-sm'
-                          variant='ghost'
-                          disabled={queueBusy.has(r.id) || (r.queue_position ?? 1) <= 1}
-                          onClick={() => moveQueuedJob(r, -1)}
-                          aria-label='Move queued job earlier'
-                        />
-                      }
-                    >
-                      <ChevronUp data-icon='inline-start' />
-                    </TooltipTrigger>
-                    <TooltipContent>Move earlier in the queue</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size='icon-sm'
-                          variant='ghost'
-                          disabled={queueBusy.has(r.id) || (r.queue_position ?? 0) >= (r.queue_total ?? 0)}
-                          onClick={() => moveQueuedJob(r, 1)}
-                          aria-label='Move queued job later'
-                        />
-                      }
-                    >
-                      <ChevronDown data-icon='inline-start' />
-                    </TooltipTrigger>
-                    <TooltipContent>Move later in the queue</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size='icon-sm'
-                          variant='ghost'
-                          disabled={queueBusy.has(r.id)}
-                          onClick={() => forceJob(r.job_id!)}
-                          aria-label='Force queued job to start'
-                        />
-                      }
-                    >
-                      {queueBusy.has(r.id) ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <CirclePlay data-icon='inline-start' />}
-                    </TooltipTrigger>
-                    <TooltipContent>Start now, bypassing the concurrent-job limit</TooltipContent>
-                  </Tooltip>
-                </>
-              )}
-              {isLib && !rerunActive && !reviewComplete && (
-                <Button size='sm' variant='secondary' onClick={() => setReview(r)} disabled={operationLocked}>
-                  <Play data-icon='inline-start' /> Review
-                </Button>
-              )}
-              {isLib && !rerunActive && reviewComplete && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={<Button size='icon-sm' variant='ghost' onClick={() => setReview(r)} disabled={operationLocked} aria-label='Open review' />}
-                  >
-                    <Play data-icon='inline-start' />
-                  </TooltipTrigger>
-                  <TooltipContent>Open the approved review</TooltipContent>
-                </Tooltip>
-              )}
-              {isLib && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size='icon-sm'
-                        variant='ghost'
-                        onClick={() => openTorrentReplacement(r)}
-                        disabled={operationLocked}
-                        aria-label='Select a new torrent'
-                      />
-                    }
-                  >
-                    <Download data-icon='inline-start' />
-                  </TooltipTrigger>
-                  <TooltipContent>Select a new torrent</TooltipContent>
-                </Tooltip>
-              )}
-              {canReplaceSource && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size='icon-sm'
-                        variant='ghost'
-                        onClick={() => {
-                          setSourceRetry(r);
-                          setSourceUrl(r.german_source_url ?? '');
-                        }}
-                        aria-label='Retry with another German source link'
-                      />
-                    }
-                  >
-                    <Link2 className='h-4 w-4' />
-                  </TooltipTrigger>
-                  <TooltipContent>Paste a VOE, Vinovo, or other German mirror and retry</TooltipContent>
-                </Tooltip>
-              )}
-              <Button
-                size='icon-sm'
-                variant='ghost'
-                onClick={() => redo(r)}
-                disabled={redoing.has(r.id) || operationLocked || rerunActive}
-                title='Redo — re-run the pipeline for this title'
-                aria-label='Redo — re-run the pipeline for this title'
-              >
-                {redoing.has(r.id) ? <Loader2 className='h-4 w-4 animate-spin' /> : <RefreshCw className='h-4 w-4' />}
-              </Button>
-              {r.job_id && (
-                <Tooltip>
-                  <TooltipTrigger render={<Button size='icon-sm' variant='ghost' onClick={() => openLogs(r)} aria-label='Open logs' />}>
-                    <ScrollText data-icon='inline-start' />
-                  </TooltipTrigger>
-                  <TooltipContent>Open logs</TooltipContent>
-                </Tooltip>
-              )}
-              {canCancel && (
-                <Button size='icon-sm' variant='ghost' onClick={() => cancelJob(r.job_id!)} title='Cancel' aria-label='Cancel'>
-                  <X className='h-4 w-4' />
-                </Button>
-              )}
-              {canStop && (
-                <Button size='icon-sm' variant='ghost' onClick={() => stopJob(r.job_id!)} title='Stop and keep resumable' aria-label='Stop and keep resumable'>
-                  <CirclePause className='h-4 w-4' />
-                </Button>
-              )}
-              {canContinue && (
-                <Button size='sm' variant='secondary' onClick={() => continueJob(r.job_id!)}>
-                  <CirclePlay data-icon='inline-start' /> Continue
-                </Button>
-              )}
-              {canDelete && (
-                <Button
-                  size='icon-sm'
-                  variant='ghost'
-                  onClick={() => deleteJob(r.job_id!)}
-                  title='Remove — delete this failed job'
-                  aria-label='Remove — delete this failed job'
-                >
-                  <Trash2 className='h-4 w-4 text-destructive' />
-                </Button>
-              )}
-              {isLib && (r.stage === 'approved' || r.transfer_status === 'failed') && (
-                <Button size='sm' variant='secondary' onClick={() => transferOne(r.path!)} disabled={operationLocked} title='Send to media server'>
-                  <UploadCloud data-icon='inline-start' />
-                  {r.transfer_status === 'failed' ? 'Retry transfer' : 'Transfer'}
-                </Button>
-              )}
-              {isLib && (
-                <Button size='icon-sm' variant='ghost' onClick={() => setDel(r)} title='Delete' aria-label='Delete' disabled={operationLocked}>
-                  <Trash2 className='h-4 w-4 text-destructive' />
-                </Button>
-              )}
-            </div>
-          </TableCell>
-        </TableRow>
-      </>
-    );
+    const id = r.job_id;
+    const failed = ['failed', 'error', 'cancelled'].includes(r.job_status || '');
+    const at = r.queue_position ?? 1;
+    const last = at >= (r.queue_total ?? 0);
+    const moving = queueBusy.has(r.id);
+    const rerunActive = r.pending || ['queued', 'running', 'stopped'].includes(r.job_status || '');
+    const locked = r.stage === 'repacking' || r.repack_status === 'repacking' || r.transfer_status === 'transferring';
+    const reviewed = r.sync_user_approved || ['approved', 'transferred'].includes(r.stage || '');
+    const redoing_ = redoing.has(r.id);
+    return {
+      main: (
+        <>
+          {r.action_required && <Button size='sm' variant='secondary' onClick={() => openTorrentAction(r)}><Download data-icon='inline-start' /> Pick a release</Button>}
+          {isLib && !rerunActive && !reviewed && <Button size='sm' variant='secondary' disabled={locked} onClick={() => setReview(r)}><Play data-icon='inline-start' /> Review</Button>}
+          {isLib && (r.stage === 'approved' || r.transfer_status === 'failed') && (
+            <Button size='sm' variant='secondary' disabled={locked} onClick={() => transferOne(r.path!)}><UploadCloud data-icon='inline-start' /> {r.transfer_status === 'failed' ? 'Transfer again' : 'Transfer'}</Button>
+          )}
+          {id && r.job_status === 'stopped' && <Button size='sm' variant='secondary' onClick={() => continueJob(id)}><CirclePlay data-icon='inline-start' /> Go on</Button>}
+          {isJob && failed && (
+            <Button size='sm' variant='secondary' disabled={redoing_ || rerunActive} onClick={() => redo(r)}>{redoing_ ? <Spinner className='size-3.5' /> : <RefreshCw data-icon='inline-start' />} Retry</Button>
+          )}
+        </>
+      ),
+      actions: (
+        <>
+          {id && r.pending && (
+            <>
+              <RowAction label='To the front' icon={<ArrowUpToLine />} disabled={moving || at <= 1} onClick={() => moveQueuedJob(r, 1)} />
+              <RowAction label='Earlier' icon={<ChevronUp />} disabled={moving || at <= 1} onClick={() => moveQueuedJob(r, at - 1)} />
+              <RowAction label='Later' icon={<ChevronDown />} disabled={moving || last} onClick={() => moveQueuedJob(r, at + 1)} />
+              <RowAction label='Start now, over the limit' icon={<CirclePlay />} busy={queueBusy.has(id)} disabled={queueBusy.has(id)} onClick={() => forceJob(id)} />
+            </>
+          )}
+          {isLib && !rerunActive && reviewed && <RowAction label='Open the review' icon={<Play />} disabled={locked} onClick={() => setReview(r)} />}
+          {isLib && <RowAction label='Another release' icon={<Download />} disabled={locked} onClick={() => openTorrentReplacement(r)} />}
+          {isJob && r.kind === 'movie' && ['failed', 'cancelled'].includes(r.job_status || '') && (
+            <RowAction label='Retry with another German source' icon={<Link2 />} onClick={() => { setSourceRetry(r); setSourceUrl(r.german_source_url ?? ''); }} />
+          )}
+          {!(isJob && failed) && !rerunActive && <RowAction label='Run again' icon={<RefreshCw />} busy={redoing_} disabled={redoing_ || locked} onClick={() => redo(r)} />}
+          {id && <RowAction label='Log' icon={<ScrollText />} onClick={() => openLogs(r)} />}
+          {id && r.job_status === 'running' && <RowAction label='Stop; it can go on later' icon={<CirclePause />} onClick={() => stopJob(id)} />}
+          {id && r.pending && <RowAction label='Cancel' icon={<X />} onClick={() => cancelJob(id)} />}
+          {id && isJob && (failed || r.job_status === 'stopped') && <RowAction label='Remove' icon={<Trash2 />} danger onClick={() => deleteJob(id)} />}
+          {isLib && <RowAction label='Delete the file' icon={<Trash2 />} danger disabled={locked} onClick={() => setDel(r)} />}
+        </>
+      ),
+    };
   }
 
   async function doDelete() {
@@ -1179,68 +947,37 @@ export default function Library() {
       await api.deleteFile(del.path);
       toast.success('Deleted');
       setDel(null);
-      await load(true, true);
+      await load(true);
     } catch (e: any) {
       toast.error(e.message);
     }
   }
 
+  const byId = new Map(pageRows.map((r) => [r.id, r]));
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex flex-col gap-3'>
       <QueueHeader
-        filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Movies & Shows jobs' />}
+        filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Films & Shows jobs' />}
         showCompleted={showCompleted}
         onShowCompleted={setShowCompleted}
-        completedLabel='Movies & Shows jobs'
+        completedLabel='Films & Shows jobs'
         loading={loading}
-        onRefresh={() => void load(false, true)}
-      />
+        onRefresh={() => void load()}
+      >
+        <QueueOrder value={order} dir={orderDir} options={SORT_COLUMNS} onChange={(value, dir) => { setOrder(value); setOrderDir(dir); }} />
+      </QueueHeader>
 
       <QueueBody
         loading={loading}
         empty={filtered.length === 0}
-        what='Movies & Shows'
+        what='Films & Shows'
         filtered={filter.trim() !== '' || status !== 'all'}
         onClearFilters={() => {
           setQuery('');
           setStatus('all');
         }}
       >
-        <Table variant='plain' className='min-w-[1000px] table-fixed'>
-          <colgroup>
-            <col className='w-10' />
-            <col />
-            <col className='w-32' />
-            <col className='w-56' />
-            <col className='w-32' />
-            <col className='w-32' />
-            <col className='w-52' />
-          </colgroup>
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                <QueueTick
-                  label='Select every job on this page'
-                  checked={allPicked}
-                  disabled={tickable.length === 0}
-                  indeterminate={pickedRows.length > 0 && !allPicked}
-                  onChange={(on) => setPicked(on ? new Set(tickable.map((r) => r.id)) : new Set())}
-                />
-              </TableHead>
-              <SortHeader column='title' label='Title' sort={{ key: sortCol, dir: sortDir }} onSort={sortBy} />
-              <SortHeader column='status' label='Status' sort={{ key: sortCol, dir: sortDir }} onSort={sortBy} />
-              <SortHeader column='progress' label='Progress' sort={{ key: sortCol, dir: sortDir }} onSort={sortBy} />
-              <TableHead>Sync</TableHead>
-              <SortHeader column='updated_at' label='Updated' sort={{ key: sortCol, dir: sortDir }} onSort={sortBy} />
-              <TableHead numeric>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pageRows.map((r) => (
-              <RowView key={r.id} r={r} />
-            ))}
-          </TableBody>
-        </Table>
+        <QueueList entries={entries} counts={groupCounts} picked={picked} onPicked={setPicked} row={(entry) => actionsOf(byId.get(entry.id)!)} />
       </QueueBody>
 
       <QueueSelectionBar
@@ -1251,15 +988,15 @@ export default function Library() {
         onRetry={() => {
           const failed = pickedRows.filter((r) => r.job_status === 'failed' && r.job_id).map((r) => ({ id: r.job_id!, title: r.title }));
           setPicked(new Set());
-          retryJobs(failed, (id) => api.retryJob(id), () => void load(true, true));
+          retryJobs(failed, (id) => api.retryJob(id), () => void load(true));
         }}
       />
 
       <QueueDeleteDialog
         open={confirmDelete}
-        titles={pickedRows.map((r) => titleWithYear(r))}
+        titles={pickedRows.map((r) => { const { name, middle } = jobParts(r.title); return [name, r.year, middle].filter(Boolean).join(' '); })}
         running={pickedRows.filter((r) => r.job_status === 'running').length}
-        description='They leave the queue for good, and their torrents leave qBittorrent with them (unless another job still needs one). Files already in the library are never touched.'
+        description='Their torrents leave qBittorrent too, unless another job needs one. Files in the library stay.'
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => deletePicked()}
       />
@@ -1269,13 +1006,10 @@ export default function Library() {
       <Dialog open={!!logEntry} onOpenChange={(open) => !open && setLogEntry(null)}>
         <DialogContent size='xl' className='max-h-[86vh] max-w-5xl'>
           <DialogHeader>
-            <DialogTitle>{logEntry ? `${titleWithYear(logEntry)} logs` : 'Job logs'}</DialogTitle>
-            <DialogDescription>
-              Live pipeline output. New entries appear automatically while the job is running.
-            </DialogDescription>
+            <DialogTitle>{logEntry ? jobParts(logEntry.title).name : 'Log'}</DialogTitle>
           </DialogHeader>
           <LogPanel
-            text={logEntry?.job_id ? logs[logEntry.job_id] ?? 'Loading logs…' : 'No log available for this title.'}
+            text={logEntry?.job_id ? logs[logEntry.job_id] ?? 'Loading…' : 'No log.'}
             className='max-h-none min-h-64 flex-1'
           />
         </DialogContent>
@@ -1285,10 +1019,8 @@ export default function Library() {
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete file?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes <span className='font-medium text-foreground'>{del?.name}</span> from the local library. This cannot be undone.
-            </AlertDialogDescription>
+            <AlertDialogTitle>Delete the file for good?</AlertDialogTitle>
+            <AlertDialogDescription className='break-all font-mono'>{del?.name}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setDel(null)}>
@@ -1310,29 +1042,22 @@ export default function Library() {
           }
         }}
       >
-        <DialogContent className='max-w-xl'>
+        <DialogContent size='sm' data-confirm className='max-w-xl'>
           <DialogHeader>
-            <DialogTitle>Retry with another German source</DialogTitle>
-            <DialogDescription>
-              Paste a direct VOE, Vinovo, or another supported HTTP mirror for {sourceRetry?.title}. The failed movie will restart with this link while keeping its original torrent settings.
-            </DialogDescription>
+            <DialogTitle>Another German source for {sourceRetry ? jobParts(sourceRetry.title).name : ''}</DialogTitle>
           </DialogHeader>
-          <div className='space-y-1.5'>
-            <label htmlFor='replacement-source-url' className='text-xs text-muted-foreground'>German video or mirror URL</label>
-            <Input
-              id='replacement-source-url'
-              value={sourceUrl}
-              onChange={(event) => setSourceUrl(event.target.value)}
-              onKeyDown={(event) => event.key === 'Enter' && void retryWithSource()}
-              placeholder='https://voe.sx/e/...'
-              autoFocus
-            />
-          </div>
+          <Input
+            aria-label='Link to the German video'
+            value={sourceUrl}
+            onChange={(event) => setSourceUrl(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && void retryWithSource()}
+            placeholder='https://voe.sx/e/…'
+            autoFocus
+          />
           <DialogFooter>
             <Button variant='secondary' onClick={() => setSourceRetry(null)} disabled={sourceRetryBusy}>Cancel</Button>
             <Button onClick={() => void retryWithSource()} disabled={sourceRetryBusy || !sourceUrl.trim()}>
-              {sourceRetryBusy ? <Loader2 className='h-4 w-4 animate-spin' /> : <RefreshCw className='h-4 w-4' />}
-              Retry movie
+              {sourceRetryBusy ? <Spinner className='size-3.5' /> : <RefreshCw data-icon='inline-start' />} Retry
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1341,27 +1066,18 @@ export default function Library() {
       <Dialog open={!!torrentAction} onOpenChange={(open) => !open && setTorrentAction(null)}>
         <DialogContent size='xl' className='max-h-[88vh] max-w-7xl'>
           <DialogHeader>
-            <DialogTitle>Select a torrent</DialogTitle>
-            <DialogDescription>
-              No release met your configured quality, size, and seeder rules. Pick a release explicitly to resume {torrentAction?.title}.
-            </DialogDescription>
+            <DialogTitle>A release for {torrentAction ? jobParts(torrentAction.title).name : ''}</DialogTitle>
           </DialogHeader>
-          <TorrentPickerTools
+          <TorrentPicker
             filters={torrentFilters}
             onChange={setTorrentFilters}
             onSearch={searchTorrentAction}
             onMagnet={chooseTorrentMagnet}
+            onSelect={chooseTorrent}
+            candidates={torrentCandidates}
+            searching={torrentLoading}
             busy={torrentLoading}
           />
-          {torrentLoading && torrentCandidates.length === 0 ? (
-            <div className='flex items-center justify-center py-10'>
-              <Loader2 className='h-6 w-6 animate-spin' />
-            </div>
-          ) : torrentCandidates.length === 0 ? (
-            <EmptyNote icon={Download} title='No torrent results' description='Try the job again later when indexers have more releases.' />
-          ) : (
-            <TorrentCandidateTable candidates={torrentCandidates} busy={torrentLoading} onSelect={chooseTorrent} />
-          )}
         </DialogContent>
       </Dialog>
 
@@ -1373,52 +1089,19 @@ export default function Library() {
       >
         <DialogContent size='xl' className='max-h-[88vh] max-w-7xl'>
           <DialogHeader>
-            <DialogTitle>Repack with a new torrent</DialogTitle>
-            <DialogDescription>
-              Replace the HQ video for {torrentReplacement?.title}. The existing German audio is retained and remuxed with the new release.
-            </DialogDescription>
+            <DialogTitle>New video for {torrentReplacement?.title}, German audio kept</DialogTitle>
           </DialogHeader>
-          <Tabs
-            className='flex min-h-0 flex-1 flex-col'
-            value={replacementMode}
-            onValueChange={(value) => setReplacementMode(value as 'auto' | 'manual')}
-          >
-            <TabsList>
-              <TabsTab value='auto'>Automatic</TabsTab>
-              <TabsTab value='manual'>Manual</TabsTab>
-            </TabsList>
-            <TabsPanel value='auto'>
-              <div className='flex flex-col gap-4 py-3'>
-                <p className='text-sm text-foreground'>
-                  Bankai will prefer an eligible release close to the German runtime, then fall back to the release with the most seeders.
-                </p>
-                <Button onClick={() => startTorrentReplacement()} disabled={replacementBusy}>
-                  {replacementBusy ? <Loader2 className='h-4 w-4 animate-spin' /> : <Download data-icon='inline-start' />}
-                  Pick automatically
-                </Button>
-              </div>
-            </TabsPanel>
-            <TabsPanel value='manual' className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-              <div className='flex min-h-0 flex-1 flex-col gap-3 py-3'>
-                <TorrentPickerTools
-                  filters={replacementFilters}
-                  onChange={setReplacementFilters}
-                  onSearch={searchReplacementTorrents}
-                  onMagnet={(magnet) => startTorrentReplacement(undefined, magnet)}
-                  busy={replacementLoading || replacementBusy}
-                />
-                {replacementLoading ? (
-                  <div className='flex items-center justify-center py-10'>
-                    <Loader2 className='h-6 w-6 animate-spin' />
-                  </div>
-                ) : replacementCandidates.length === 0 ? (
-                  <EmptyNote icon={Download} title='No matching torrents' description='Change the filters or paste a magnet link.' />
-                ) : (
-                  <TorrentCandidateTable candidates={replacementCandidates} busy={replacementBusy} onSelect={startTorrentReplacement} />
-                )}
-              </div>
-            </TabsPanel>
-          </Tabs>
+          <TorrentPicker
+            filters={replacementFilters}
+            onChange={setReplacementFilters}
+            onSearch={searchReplacementTorrents}
+            onMagnet={(magnet) => startTorrentReplacement(undefined, magnet)}
+            onSelect={startTorrentReplacement}
+            onAuto={() => void startTorrentReplacement()}
+            candidates={replacementCandidates}
+            searching={replacementLoading}
+            busy={replacementBusy}
+          />
         </DialogContent>
       </Dialog>
 
@@ -1430,14 +1113,10 @@ export default function Library() {
             setReview(null);
             // The current table is already mounted and usable behind Review.
             // Reconcile it invisibly instead of replacing it with a skeleton.
-            void load(true, true);
+            void load(true);
           }}
         />
       )}
     </div>
   );
 }
-
-// --------------------------------------------------------------------------
-// Waveform review — lightweight audio A/B aligner (no video transcode)
-// --------------------------------------------------------------------------

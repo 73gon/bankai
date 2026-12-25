@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Archive as ArchiveIcon, BookOpen, ChevronRight, Download, ExternalLink, Film, HardDriveDownload, Lock, Radar, Save, Search, Sparkles, Tv, Upload } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, Download, ExternalLink, HardDriveDownload, Lock, Radar, Save, Search, Upload } from 'lucide-react';
 import { api, type ArchiveEntry, type ArchiveKind, type ArchiveTitle, type ArchiveView } from '@/lib/api';
 import { usePolled } from '@/lib/polling';
 import { useProgressive } from '@/lib/progressive';
@@ -13,16 +13,20 @@ import { formatSize } from '@/components/library/library-page';
 import { QueueTick } from '@/components/queue/queue-page';
 import {
   Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-  Empty, EmptyDescription, EmptyMedia, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTab, ToggleGroup, ToggleGroupItem,
+  Empty, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
 } from '@zonsh/ui';
+import { Gauge } from '@/components/section';
 
-const KINDS: Array<{ value: ArchiveKind; label: string; icon: typeof Film }> = [
-  { value: 'movie', label: 'Films', icon: Film },
-  { value: 'show', label: 'Shows', icon: Tv },
-  { value: 'anime', label: 'Anime', icon: Sparkles },
-  { value: 'manga', label: 'Manga', icon: BookOpen },
+const KINDS: Array<{ value: ArchiveKind; label: string }> = [
+  { value: 'movie', label: 'Films' },
+  { value: 'show', label: 'Shows' },
+  { value: 'anime', label: 'Anime' },
+  { value: 'manga', label: 'Manga' },
 ];
+// Under an opened title: what the library uses first, then what it could go back to.
+const STATE_ORDER: Array<ArchiveEntry['state']> = ['in_use', 'earlier', 'gone', 'substitute'];
+const day = (at: number | null | undefined) => (at ? new Date(at * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–');
 type Only = 'all' | 'earlier' | 'gone' | 'dead' | 'substitute';
 const ONLY: Array<{ value: Only; label: string; title: string; has: (entry: ArchiveEntry) => boolean }> = [
   { value: 'all', label: 'Everything', title: 'Every torrent downloaded', has: () => true },
@@ -91,46 +95,50 @@ export default function Archive() {
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
       <div className='flex flex-wrap items-center gap-2'>
-        <Tabs value={kind} onValueChange={(value) => { setKind(value as ArchiveKind | 'all'); setOnly('all'); }} className='w-auto'>
-          <TabsList>
-            <TabsTab value='all'>All</TabsTab>
-            {KINDS.map(({ value, label, icon: Icon }) => <TabsTab key={value} value={value}><Icon data-icon='inline-start' /> {label}</TabsTab>)}
-          </TabsList>
-        </Tabs>
-        <ToggleGroup aria-label='Which torrents' value={[only]} onValueChange={(values) => values[0] && setOnly(values[0] as Only)}>
-          {ONLY.filter((row) => row.value === 'all' || counts[row.value] > 0 || only === row.value).map((row) => (
-            <ToggleGroupItem key={row.value} value={row.value} title={row.title}>
-              {row.label} <span className='ml-1 font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{counts[row.value]}</span>
-            </ToggleGroupItem>
-          ))}
+        <ToggleGroup aria-label='Library' value={[kind]} onValueChange={(values) => { if (values[0]) { setKind(values[0] as ArchiveKind | 'all'); setOnly('all'); } }}>
+          <ToggleGroupItem value='all'>All</ToggleGroupItem>
+          {KINDS.map(({ value, label }) => <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}
         </ToggleGroup>
-        <InputGroup className='w-56'>
+        <InputGroup className='w-56 max-sm:w-full'>
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput placeholder='Title, year or release' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter the archive' />
         </InputGroup>
-        <div className='ml-auto flex items-center gap-2'>
-          <Button variant='secondary' onClick={() => setRebuildOpen(true)} title='Download again what the library no longer has'>
+        <ToggleGroup aria-label='Which torrents' className='flex-wrap [&>*]:flex-none' value={[only]} onValueChange={(values) => values[0] && setOnly(values[0] as Only)}>
+          {ONLY.filter((row) => row.value === 'all' || counts[row.value] > 0 || only === row.value).map((row) => (
+            <ToggleGroupItem key={row.value} value={row.value} title={row.title}>
+              {row.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{counts[row.value]}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <div className='ml-auto flex items-center gap-1.5'>
+          <Button variant='ghost' size='sm' onClick={() => setRebuildOpen(true)} title='Download again what the library no longer has'>
             <HardDriveDownload data-icon='inline-start' /> Rebuild
           </Button>
-          <Button variant='secondary' onClick={() => setBackupOpen(true)}>
+          <Button variant='ghost' size='sm' onClick={() => setBackupOpen(true)} title={data?.backup.problem ?? undefined}>
             <Save data-icon='inline-start' /> Backup
+            {data && <span className={cn('font-mono text-[12px]', data.backup.problem ? 'text-warning' : 'text-muted-foreground')}>{data.backup.problem ? 'problem' : data.backup.at ? timeAgo(data.backup.at) : 'none yet'}</span>}
           </Button>
         </div>
       </div>
 
+      {/* How much of each library can be fetched again: its files whose torrent is kept here. */}
       {data && (
-        <div className='flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground'>
+        <div className='grid gap-x-10 sm:grid-cols-3'>
           {KINDS.filter(({ value }) => value !== 'manga' && (kind === 'all' || kind === value) && data.totals[value].held > 0).map(({ value, label }) => {
             const { held, covered } = data.totals[value];
             return (
-              <span key={value} title={`${covered.toLocaleString()} of ${held.toLocaleString()} ${value === 'movie' ? 'films' : 'episodes'} in the library came from a torrent kept here`} className='inline-flex items-center gap-2'>
-                {label}
-                <span className='h-1.5 w-24 overflow-hidden rounded-full bg-muted'><span className='block h-full rounded-full bg-success' style={{ width: `${(covered / held) * 100}%` }} /></span>
-                <span className='font-mono tabular-nums text-foreground'>{covered.toLocaleString()} / {held.toLocaleString()}</span>
-              </span>
+              <Gauge
+                key={value}
+                label={label}
+                value={covered}
+                max={held}
+                warn={false}
+                className='grid-cols-[3rem_minmax(2rem,1fr)_auto]'
+                text={<>{covered.toLocaleString('en')} <span className='text-muted-foreground'>of {held.toLocaleString('en')}</span></>}
+                title={`${value === 'movie' ? 'Films' : 'Episodes'} in the library whose torrent is kept`}
+              />
             );
           })}
-          <span className='ml-auto'>{data.backup.problem ? <span className='text-warning'>Backup problem: {data.backup.problem}</span> : data.backup.at ? `Backup saved ${timeAgo(data.backup.at)}` : 'No backup saved yet'}</span>
         </div>
       )}
 
@@ -138,21 +146,21 @@ export default function Archive() {
         <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
       ) : rows.length === 0 ? (
         <Empty>
-          <EmptyMedia><ArchiveIcon /></EmptyMedia>
-          <EmptyTitle>{query ? 'Nothing matches' : 'Nothing here'}</EmptyTitle>
-          <EmptyDescription>Every torrent that finishes downloading is kept here.</EmptyDescription>
+          <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>
+          <EmptyTitle>{query ? 'Nothing matches' : 'Nothing kept yet'}</EmptyTitle>
         </Empty>
       ) : (
-        <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
-          <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
+        <Table variant='plain' size='sm' className='page-ground' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
+          <TableHeader className='sticky top-0 z-10 bg-card'>
             <TableRow>
-              <TableHead className='w-10'><span className='sr-only'>Cover</span></TableHead>
-              <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} />
+              <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} className='pl-14' />
               <SortHeader label='Year' column='year' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <TableHead className='max-lg:hidden'>Episodes</TableHead>
               <TableHead className='max-md:hidden'>In use</TableHead>
+              <TableHead className='max-xl:hidden'>Other versions</TableHead>
               <TableHead className='max-md:hidden'>Seeds</TableHead>
               <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
-              <SortHeader label='Downloaded' column='at' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+              <SortHeader label='Downloaded' column='at' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -202,7 +210,7 @@ function Seeds({ entry }: { entry: ArchiveEntry }) {
   if (!entry.seeds_state) return <span className='text-muted-foreground' title='Asked about once a month, a few an hour'>not checked</span>;
   return (
     <span className='inline-flex items-center gap-1.5 tabular-nums' title={entry.checked_at ? `Checked ${timeAgo(entry.checked_at)}` : undefined}>
-      <span aria-hidden='true' className={cn('size-1.5 rounded-full', tone)} />
+      <span aria-hidden='true' className={cn('size-1.5', tone)} />
       {entry.seeds_state === 'dead' ? 'dead' : entry.seeds_state === 'unsure' ? 'no answer' : `${entry.seeds} seed${entry.seeds === 1 ? '' : 's'}`}
     </span>
   );
@@ -222,87 +230,85 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
   const current = title.entries.filter((entry) => entry.state === 'in_use');
   const alive = current.filter((entry) => entry.seeds_state === 'alive').length;
   const dead = current.filter((entry) => entry.seeds_state === 'dead').length;
-  const Icon = KINDS.find((row) => row.value === title.kind)!.icon;
   const askable = entries.filter((entry) => !entry.private);
+  const ordered = [...entries].sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || (b.at ?? 0) - (a.at ?? 0));
+  const rest = title.entries.length - current.length;
+  const more = [
+    rest > 0 ? `${rest} kept` : null,
+    title.alternatives ? `${title.alternatives} known` : null,
+  ].filter(Boolean).join(', ');
   return (
     <>
-      <TableRow className='data-row cursor-pointer' onClick={onOpen}>
-        <TableCell className='w-10 py-1'><AnimePoster url={title.cover} title={title.name} className='w-8 rounded-sm' /></TableCell>
-        <TableCell className='max-w-80 py-1.5 max-md:max-w-0 max-md:w-full'>
-          <button type='button' aria-expanded={open} className='flex max-w-full items-center gap-1.5 rounded-sm text-left focus-ring' onClick={(event) => { event.stopPropagation(); onOpen(); }}>
+      <TableRow className={cn('data-row cursor-pointer', open && 'bg-raised')} onClick={onOpen}>
+        <TableCell className='w-[34%] max-w-0 py-1 max-md:w-full'>
+          <button type='button' aria-expanded={open} className='flex max-w-full items-center gap-2 text-left focus-ring' onClick={(event) => { event.stopPropagation(); onOpen(); }}>
             <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-            <Icon className='size-3.5 shrink-0 text-muted-foreground max-md:hidden' />
-            <span className='truncate font-medium text-foreground' title={title.name}>{title.name}</span>
-            <span className='shrink-0 font-mono text-xs text-muted-foreground md:hidden'>{title.year ?? ''}</span>
+            <AnimePoster url={title.cover} title={title.name} className='w-6 shrink-0 rounded-[1px]' />
+            <span className='truncate font-[600] text-foreground' title={title.name}>{title.name}</span>
+            <span className='shrink-0 font-mono text-[12px] text-muted-foreground md:hidden'>{title.year ?? ''}</span>
+            {!title.in_library && title.kind !== 'manga' && <StatusTag variant='warning'>Not in library</StatusTag>}
           </button>
-          <div className='truncate pl-5 text-[0.68rem] text-muted-foreground'>
-            {[
-              `${title.entries.length} torrent${title.entries.length === 1 ? '' : 's'}`,
-              title.held > 1 ? `${title.covered} of ${title.held} episodes` : null,
-              !title.in_library && title.kind !== 'manga' ? 'not in library' : null,
-              title.alternatives ? `${title.alternatives} other release${title.alternatives === 1 ? '' : 's'} known` : null,
-            ].filter(Boolean).join(' · ')}
-          </div>
         </TableCell>
-        <TableCell className='py-1.5 font-mono text-xs tabular-nums text-muted-foreground max-md:hidden'>{title.year ?? '–'}</TableCell>
-        <TableCell className='max-w-[18rem] py-1.5 max-md:hidden'>
-          <span className='block truncate font-mono text-xs text-foreground' title={current[0]?.release}>
+        <TableCell className='font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{title.year ?? '–'}</TableCell>
+        <TableCell className='whitespace-nowrap font-mono text-[12.5px] max-lg:hidden'>
+          {title.held > 1 ? <span className={title.covered < title.held ? 'text-foreground-soft' : 'text-success'}>{title.covered}<span className='text-muted-foreground'>/{title.held}</span></span> : <span className='text-muted-foreground'>–</span>}
+        </TableCell>
+        <TableCell className='w-[34%] max-w-0 max-md:hidden'>
+          <span className='block truncate font-mono text-[12.5px] text-foreground-soft' title={current[0]?.release}>
             {current.length === 1 ? current[0].release : current.length ? `${current.length} torrents` : '–'}
           </span>
         </TableCell>
-        <TableCell className='whitespace-nowrap py-1.5 text-xs max-md:hidden'>
+        <TableCell className='whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-xl:hidden'>{more || '–'}</TableCell>
+        <TableCell className='whitespace-nowrap font-mono text-[12.5px] max-md:hidden'>
           {current.length === 1 ? <Seeds entry={current[0]} /> : current.length ? (
-            <span className={cn('tabular-nums', dead ? 'text-warning' : 'text-muted-foreground')}>{alive || dead ? `${alive} seeded${dead ? ` · ${dead} dead` : ''}` : 'not checked'}</span>
+            <span className={dead ? 'text-warning' : 'text-muted-foreground'}>{alive || dead ? `${alive} seeded${dead ? `, ${dead} dead` : ''}` : 'not checked'}</span>
           ) : '–'}
         </TableCell>
-        <TableCell numeric className='py-1.5 text-xs max-md:hidden'>{sizeOf(title) ? formatSize(sizeOf(title)) : '–'}</TableCell>
-        <TableCell className='whitespace-nowrap py-1.5 font-mono text-[0.68rem] tabular-nums text-muted-foreground max-md:hidden'>{title.at ? new Date(title.at * 1000).toLocaleDateString() : '–'}</TableCell>
+        <TableCell numeric className='whitespace-nowrap max-md:hidden'>{sizeOf(title) ? formatSize(sizeOf(title)) : '–'}</TableCell>
+        <TableCell numeric className='whitespace-nowrap text-muted-foreground max-md:hidden'>{day(title.at)}</TableCell>
       </TableRow>
       {open && (
-        <TableRow className='bg-muted/25 hover:bg-muted/25'>
-          <TableCell colSpan={7} className='max-w-0 py-2 pl-12 max-md:pl-3'>
-            <ul className='flex flex-col divide-y divide-border/50'>
-              {entries.map((entry) => (
-                <li key={entry.id} className='flex items-center gap-3 py-1.5 max-md:flex-wrap'>
-                  <StatusTag variant={STATE[entry.state].variant} title={STATE[entry.state].title} className='shrink-0'>{STATE[entry.state].label}</StatusTag>
-                  <div className='min-w-0 flex-1 max-md:order-first max-md:basis-full'>
-                    <div className='truncate font-mono text-xs text-foreground' title={entry.release}>{entry.release}</div>
-                    <div className='flex flex-wrap gap-x-3 text-[0.68rem] text-muted-foreground'>
-                      {entry.no_german && <span className='text-warning'>without German</span>}
-                      {entry.covers && <span>{entry.covers}</span>}
-                      {entry.size ? <span>{formatSize(entry.size)}</span> : null}
-                      {entry.state !== 'substitute' && entry.at ? <span>downloaded {new Date(entry.at * 1000).toLocaleDateString()}</span> : null}
+        <TableRow className='bg-card hover:bg-card'>
+          <TableCell colSpan={8} className='max-w-0 whitespace-normal py-1.5 pl-9 max-md:pl-3'>
+            <ul className='flex flex-col md:pl-8'>
+              {ordered.map((entry, index) => (
+                <Version
+                  key={entry.id}
+                  // The state once, over the versions it is said of.
+                  state={ordered[index - 1]?.state === entry.state ? null : STATE[entry.state]}
+                  release={entry.release}
+                  facts={(
+                    <>
+                      {entry.no_german && <span className='text-warning'>no German</span>}
+                      {entry.covers && <span className='truncate'>{entry.covers}</span>}
                       <Seeds entry={entry} />
-                    </div>
-                  </div>
-                  {entry.info_url && (
-                    <Button size='icon-sm' variant='ghost' nativeButton={false} render={<a href={entry.info_url} target='_blank' rel='noreferrer' />} aria-label={'Page of ' + entry.release} title='Its page'><ExternalLink /></Button>
+                    </>
                   )}
-                  {title.kind !== 'manga' && (
-                    <Button size='sm' variant='secondary' onClick={() => onFetch(entry.release, (confirmed) => api.archiveDownload(entry.id, confirmed))}
-                      title={title.in_library ? 'Download it again: it takes the place of what the library has' : 'Download it into the library'}>
-                      <Download data-icon='inline-start' /> {entry.state === 'earlier' ? 'Go back to it' : 'Get again'}
-                    </Button>
-                  )}
-                </li>
+                  size={entry.size}
+                  at={entry.state === 'substitute' ? null : entry.at}
+                  url={entry.info_url}
+                  action={title.kind === 'manga' ? null : entry.state === 'earlier' ? 'Go back' : 'Get again'}
+                  hint={title.in_library ? 'Takes the place of what the library has' : 'Into the library'}
+                  onGet={() => onFetch(entry.release, (confirmed) => api.archiveDownload(entry.id, confirmed))}
+                />
               ))}
-              {others?.map((other) => (
-                <li key={other.hash} className='flex items-center gap-3 py-1.5 max-md:flex-wrap'>
-                  <StatusTag variant='muted' className='shrink-0' title='Found, not downloaded'>Other</StatusTag>
-                  <div className='min-w-0 flex-1 max-md:order-first max-md:basis-full'>
-                    <div className='truncate font-mono text-xs text-foreground' title={other.release}>{other.release}</div>
-                    <div className='text-[0.68rem] text-muted-foreground'>{[other.size ? formatSize(other.size) : null, `${other.seeders ?? 0} seeds listed`].filter(Boolean).join(' · ')}</div>
-                  </div>
-                  <Button size='sm' variant='secondary' onClick={() => onFetch(other.release, (confirmed) => api.archiveAlternativeDownload(other.hash, confirmed))}>
-                    <Download data-icon='inline-start' /> Get this one
-                  </Button>
-                </li>
+              {others?.map((other, index) => (
+                <Version
+                  key={other.hash}
+                  state={index ? null : { label: 'Never downloaded', variant: 'muted', title: 'Found, not downloaded' }}
+                  release={other.release}
+                  facts={<span>{other.seeders ?? 0} seeds listed</span>}
+                  size={other.size}
+                  action='Get'
+                  hint='Takes the place of what the library has'
+                  onGet={() => onFetch(other.release, (confirmed) => api.archiveAlternativeDownload(other.hash, confirmed))}
+                />
               ))}
             </ul>
-            <div className='mt-2 flex gap-2'>
+            <div className='flex gap-1 pt-1 md:pl-6'>
               {title.alternatives > 0 && !others && (
                 <Button size='sm' variant='ghost' onClick={() => void api.archiveAlternatives(title.entries[0].id).then((answer) => setOthers(answer.releases), (error: Error) => toast.error(error.message))}>
-                  Show {title.alternatives} other release{title.alternatives === 1 ? '' : 's'}
+                  <Search data-icon='inline-start' /> {title.alternatives} other release{title.alternatives === 1 ? '' : 's'}
                 </Button>
               )}
               {askable.length > 0 && (
@@ -320,6 +326,33 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
   );
 }
 
+/** One torrent of an opened title, a line each: what it is to the library, its name and facts, and fetching it. */
+function Version({ state, release, facts, size, at, url, action, hint, onGet }: {
+  state: { label: string; variant: 'success' | 'muted' | 'warning' | 'info'; title: string } | null;
+  release: string;
+  facts: ReactNode;
+  size: number | null | undefined;
+  at?: number | null;
+  url?: string | null;
+  action: string | null;
+  hint: string;
+  onGet: () => void;
+}) {
+  return (
+    <li className='grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-border py-0.5 first:border-t-0 md:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,14rem)_5rem_5.5rem_7.5rem]'>
+      <span className='max-md:col-span-2'>{state && <StatusTag variant={state.variant} title={state.title}>{state.label}</StatusTag>}</span>
+      <span className='flex min-w-0 items-center gap-1.5 max-md:col-span-2'>
+        <span className='truncate font-mono text-[12.5px] text-foreground' title={release}>{release}</span>
+        {url && <a href={url} target='_blank' rel='noreferrer' aria-label={'Page of ' + release} title='Its page' className='shrink-0 text-muted-foreground hover:text-foreground focus-ring'><ExternalLink className='size-3.5' /></a>}
+      </span>
+      <span className='flex min-w-0 items-center justify-end gap-3 whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-md:justify-start'>{facts}</span>
+      <span className='text-right font-mono text-[12.5px] max-md:hidden'>{size ? formatSize(size) : '–'}</span>
+      <span className='text-right font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{day(at)}</span>
+      <span className='text-right'>{action && <Button size='sm' variant='ghost' onClick={onGet} title={hint}><Download data-icon='inline-start' /> {action}</Button>}</span>
+    </li>
+  );
+}
+
 function BackupDialog({ open, onOpenChange, backup, onChanged }: {
   open: boolean; onOpenChange: (open: boolean) => void; backup: ArchiveView['backup'] | null; onChanged: () => void;
 }) {
@@ -328,27 +361,24 @@ function BackupDialog({ open, onOpenChange, backup, onChanged }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size='sm'>
         <DialogHeader>
-          <DialogTitle>Backup of the archive</DialogTitle>
-          <DialogDescription>
-            One small file with every torrent. It is saved to the library drives every week. Keep a copy outside this computer too.
-          </DialogDescription>
+          <DialogTitle>Backup</DialogTitle>
         </DialogHeader>
-        <DialogBody className='flex flex-col gap-4 text-sm'>
+        <DialogBody className='flex flex-col gap-3'>
           {backup?.at ? (
             <div>
-              <p className='text-foreground'>Last saved {new Date(backup.at * 1000).toLocaleString()}</p>
-              <ul className='mt-1 font-mono text-xs text-muted-foreground'>{backup.places.map((place) => <li key={place} className='break-all'>{place}</li>)}</ul>
+              <p className='text-foreground'>Saved {new Date(backup.at * 1000).toLocaleString()}</p>
+              <ul className='mt-1 font-mono text-[12.5px] text-muted-foreground'>{backup.places.map((place) => <li key={place} className='break-all'>{place}</li>)}</ul>
             </div>
           ) : <p className='text-muted-foreground'>Not saved yet.</p>}
           {backup?.problem && <p className='text-warning'>{backup.problem}</p>}
           <div className='flex flex-wrap gap-2'>
-            <Button nativeButton={false} render={<a href='/api/archive/backup' download />}><Download data-icon='inline-start' /> Download it</Button>
+            <Button nativeButton={false} render={<a href='/api/archive/backup' download />}><Download data-icon='inline-start' /> Download</Button>
             <Button variant='secondary' onClick={() => void inBackground(api.archiveBackup(), {
               loading: 'Saving…', success: (result) => (result.saved ? `Saved in ${result.saved} place${result.saved === 1 ? '' : 's'}` : result.problem ?? 'No drive to save it on'),
             }).then(onChanged, () => undefined)}>
-              <Save data-icon='inline-start' /> Save to the drives now
+              <Save data-icon='inline-start' /> Save to the drives
             </Button>
-            <Button variant='ghost' onClick={() => file.current?.click()}><Upload data-icon='inline-start' /> Restore from a backup</Button>
+            <Button variant='ghost' onClick={() => file.current?.click()}><Upload data-icon='inline-start' /> Restore</Button>
             <input ref={file} type='file' accept='.zip,application/zip' className='hidden' aria-label='Backup file' onChange={(event) => {
               const chosen = event.target.files?.[0];
               event.target.value = '';
@@ -356,7 +386,6 @@ function BackupDialog({ open, onOpenChange, backup, onChanged }: {
               void inBackground(api.archiveRestore(chosen), { loading: 'Reading the backup…', success: (result) => `${result.added.toLocaleString()} torrents added` }).then(onChanged, () => undefined);
             }} />
           </div>
-          <p className='text-xs text-muted-foreground'>Restoring only adds what is missing here; nothing is downloaded by it. Rebuild does that.</p>
         </DialogBody>
       </DialogContent>
     </Dialog>
@@ -392,27 +421,24 @@ function RebuildDialog({ open, onOpenChange, titles }: { open: boolean; onOpenCh
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size='lg' className='max-h-[85dvh]'>
         <DialogHeader>
-          <DialogTitle>Rebuild the library</DialogTitle>
-          <DialogDescription>
-            What was downloaded once and is not in the library now: lost, or deleted by you. Tick what you want back; the queue takes a few at a time.
-          </DialogDescription>
+          <DialogTitle>Not in the library any more</DialogTitle>
         </DialogHeader>
         <DialogBody className='flex min-h-0 flex-col gap-3'>
-          {lost === null ? <Spinner /> : groups.length === 0 ? <p className='text-sm text-muted-foreground'>The library has everything the archive knows.</p> : (
+          {lost === null ? <Spinner /> : groups.length === 0 ? <p className='text-muted-foreground'>The library has everything.</p> : (
             <>
-              <div className='flex items-center gap-3 text-sm'>
+              <div className='flex items-center gap-3'>
                 <QueueTick label='Select all' checked={ticked.size === groups.length} indeterminate={ticked.size > 0 && ticked.size < groups.length}
                   onChange={(on) => setTicked(on ? new Set(groups.map((group) => group.key)) : new Set())} />
                 <span className='text-muted-foreground'>{groups.length} titles</span>
                 <Button size='sm' className='ml-auto' disabled={chosen.length === 0} onClick={go}><Download data-icon='inline-start' /> Download {chosen.length}</Button>
               </div>
-              <ul className='min-h-0 flex-1 divide-y divide-border/50 overflow-auto'>
+              <ul className='min-h-0 flex-1 divide-y divide-border overflow-auto border-t border-border'>
                 {groups.map((group) => (
-                  <li key={group.key} className='flex items-center gap-3 py-1.5 text-sm'>
+                  <li key={group.key} className='flex min-h-8 items-center gap-3 py-0.5 text-[13px]'>
                     <QueueTick label={'Select ' + group.name} checked={ticked.has(group.key)} onChange={(on) => setTicked((current) => { const next = new Set(current); if (on) next.add(group.key); else next.delete(group.key); return next; })} />
                     <span className='min-w-0 flex-1 truncate' title={group.entries.map((entry) => entry.release).join('\n')}>{group.name}</span>
-                    <span className='shrink-0 text-xs text-muted-foreground'>
-                      {[group.whole ? null : 'some episodes', `${group.entries.length} torrent${group.entries.length === 1 ? '' : 's'}`, group.size ? formatSize(group.size) : null, group.dead ? `${group.dead} dead` : null].filter(Boolean).join(' · ')}
+                    <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>
+                      {[group.whole ? null : 'some episodes', `${group.entries.length} torrent${group.entries.length === 1 ? '' : 's'}`, group.size ? formatSize(group.size) : null, group.dead ? `${group.dead} dead` : null].filter(Boolean).join(', ')}
                     </span>
                   </li>
                 ))}

@@ -1,20 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { Ban, Check, Download, ExternalLink, Layers, LayoutGrid, Link2, RefreshCw, RotateCcw, Rows3, Search, ShieldCheck, Subtitles, Trash2 } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Ban, Check, Download, ExternalLink, LayoutGrid, Link2, RefreshCw, RotateCcw, Rows3, Search, ShieldCheck, Subtitles, Trash2 } from 'lucide-react';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeReviewItem, type HeldRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
+import { rowId, useRowKeys, useStable } from '@/lib/row-keys';
+import { ago } from '@/lib/time';
+import { useTitleArt } from '@/lib/title-art';
+import { Act, BANNED_GRID, BannedCard, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, rowActions, rowClass } from '@/components/decide';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
-import { cn } from '@zonsh/ui';
-import { Button } from '@zonsh/ui';
-import { Card } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { Spinner } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import {
+  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  InputGroup, InputGroupAddon, InputGroupInput, Spinner,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
+} from '@zonsh/ui';
 import AnimeErai from '@/pages/AnimeErai';
 import { ReplaceDialog, episodesLabel, type ReplaceCandidate } from '@/components/ReplaceDialog';
 import { UnsortedFiles } from '@/components/UnsortedFiles';
@@ -83,9 +83,9 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     void load();
   }
   const [purgeTarget, setPurgeTarget] = useState<AnimeReviewItem | null>(null);
-  const [releasesFor, setReleasesFor] = useState<AnimeReviewItem | null>(null);
-  const [releases, setReleases] = useState<HeldRelease[]>([]);
-  const [loadingReleases, setLoadingReleases] = useState(false);
+  // The panel as a sheet, on a narrow window.
+  const [sheet, setSheet] = useState(false);
+  const art = useTitleArt();
 
   const needle = query.trim().toLocaleLowerCase();
   const visible = items.filter((item) =>
@@ -95,26 +95,8 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     && (!needle || [item.title, item.source_title, item.anilist_title, item.release_title]
       .some((name) => name?.toLocaleLowerCase().includes(needle))));
 
-  async function openReleases(item: AnimeReviewItem) {
-    setReleasesFor(item);
-    setReleases([]);
-    setLoadingReleases(true);
-    try {
-      const result = await api.animeReviewReleases(item.key);
-      setReleases(result.items);
-    } catch (error: any) {
-      toast.error(error.message);
-    } finally {
-      setLoadingReleases(false);
-    }
-  }
-
-  const isBatch = (release: HeldRelease) =>
-    Boolean(release.episodes && release.episodes[0] !== release.episodes[1]);
-
   function considerBatch(item: AnimeReviewItem, release: HeldRelease) {
     if (!release.episodes) return;
-    setReleasesFor(null);
     setBatchFor({ item, candidate: { info_hash: release.info_hash, name: release.title, episodes: release.episodes } });
   }
 
@@ -138,7 +120,6 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     try {
       const result = await api.markAnimeOwned(payload, label);
       toast.success('Dismissed ' + result.cleared + ' release' + (result.cleared === 1 ? '' : 's') + ' of ' + label);
-      setReleasesFor(null);
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -180,7 +161,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     setEntryFor(null);
     void inBackground(api.saveAnilistMapping(target.release_title, anime.anilist_id), {
       loading: 'Filing ' + target.source_title + ' as ' + anilistName(anime) + '…',
-      success: (result) => target.source_title + ' is ' + anilistName(anime) + ' · ' + result.requested + ' releases rechecking',
+      success: (result) => target.source_title + ' is ' + anilistName(anime) + ', ' + result.requested + ' releases rechecking',
     }).then(() => load(), () => undefined);
   }
 
@@ -190,7 +171,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     setLinkTarget(null);
     void inBackground(api.linkAnimeBlacklist(target.key, anime.anilist_id), {
       loading: 'Linking to ' + anilistName(anime) + '…',
-      success: (result) => 'Linked to ' + anilistName(anime) + (result.caught ? ' · ' + result.caught + ' more releases blacklisted' : ''),
+      success: (result) => 'Linked to ' + anilistName(anime) + (result.caught ? ', ' + result.caught + ' more releases blacklisted' : ''),
     }).then(() => load(), () => undefined);
   }
 
@@ -222,7 +203,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     try {
       const result = await api.purgeAnimeSeries(target.info_hash, true, target.title);
       toast.success(
-        'Discarded ' + target.title + ' — removed ' + result.deleted_files + ' file'
+        'Discarded ' + target.title + ', removed ' + result.deleted_files + ' file'
         + (result.deleted_files === 1 ? '' : 's')
         + (result.freed_bytes ? ' (' + formatBytes(result.freed_bytes) + ')' : '')
         + ' and ' + result.removed_torrents + ' torrent'
@@ -260,307 +241,174 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
     }
   }
 
+  const byKey = useMemo(() => new Map(visible.map((item) => [item.key, item])), [visible]);
+  const withItem = (run: (item: AnimeReviewItem) => void) => (key: string) => { const item = byKey.get(key); if (item && !blacklist && !busyFor(key)) run(item); };
+  const takeBatch = withItem((item) => { if (traitsOf(item).batch) void openBatch(item); });
+  const keys = useRowKeys(useMemo(() => visible.map((item) => item.key), [visible]), {
+    enter: takeBatch,
+    d: takeBatch,
+    x: withItem((item) => void decide(item, 'blacklist')),
+    h: withItem((item) => void markOwned({ key: item.key }, item.title)),
+    m: withItem((item) => { if (item.release_title) setEntryFor(item); }),
+    g: withItem((item) => { if (traitsOf(item).german) void decide(item, 'allow_german'); }),
+    r: withItem((item) => void decide(item, 'recheck')),
+    e: withItem((item) => setEraiFor({ query: eraiName(item), item })),
+  }, [blacklist]);
+  const shown = !blacklist && keys.focused ? byKey.get(keys.focused) ?? null : null;
+  const on = useStable<RowActs>({
+    click: (key, event) => {
+      if ((event.target as HTMLElement).closest('a, button')) return;
+      keys.focus(key);
+      setSheet(true);
+    },
+    batch: (item) => void openBatch(item),
+    have: (item) => void markOwned({ key: item.key }, item.title),
+    discard: (item) => void decide(item, 'blacklist'),
+  });
+
   return (
-    <div className='flex flex-col gap-6'>
-      <div className='flex flex-wrap items-end justify-between gap-3'>
-        {!blacklist && <Button variant='secondary' onClick={() => void retryAll()} disabled={pending.has('all') || items.length === 0}>
-          <RefreshCw data-icon='inline-start' /> Recheck everything
-        </Button>}
+    <div className='flex flex-col'>
+      <DecideBar>
+        <InputGroup className='w-56 max-sm:w-auto max-sm:min-w-32 max-sm:flex-1'>
+          <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
+          <InputGroupInput aria-label={blacklist ? 'Search the blacklist' : 'Filter shows'} placeholder='Title' value={query} onChange={(event) => setQuery(event.target.value)} />
+        </InputGroup>
         {blacklist && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <InputGroup className='w-60'>
-              <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
-              <InputGroupInput aria-label='Search the blacklist' placeholder='Search the blacklist…' value={query} onChange={(event) => setQuery(event.target.value)} />
-            </InputGroup>
-            <ToggleGroup
-              aria-label='Show blacklist entries'
-              value={[linkFilter]}
-              onValueChange={(values) => { if (values[0]) setLinkFilter(values[0] as typeof linkFilter); }}
-            >
+          <>
+            <ToggleGroup aria-label='Linked to AniList' value={[linkFilter]} onValueChange={(values) => { if (values[0]) setLinkFilter(values[0] as typeof linkFilter); }}>
               {([['all', 'All'], ['linked', 'Linked'], ['unlinked', 'Not linked']] as const).map(([value, label]) => (
                 <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <ToggleGroup
-              aria-label='Blacklist view'
-              value={[view]}
-              onValueChange={(values) => { if (values[0]) setView(values[0] as View); }}
-            >
+            <span className='font-mono text-[12.5px] text-muted-foreground'>{visible.length}</span>
+            <ToggleGroup aria-label='View' className='ml-auto' value={[view]} onValueChange={(values) => { if (values[0]) setView(values[0] as View); }}>
               {([['grid', LayoutGrid, 'Grid'], ['table', Rows3, 'Table']] as const).map(([value, Icon, label]) => (
-                <ToggleGroupItem key={value} value={value} icon={<Icon />}>{label}</ToggleGroupItem>
+                <ToggleGroupItem key={value} value={value} icon={<Icon />} aria-label={label} title={label} />
               ))}
             </ToggleGroup>
-          </div>
+          </>
         )}
-      </div>
+        {!blacklist && (
+          <Button size='icon-sm' variant='ghost' className='ml-auto' onClick={() => void retryAll()} disabled={pending.has('all') || items.length === 0} aria-label='Recheck everything' title='Recheck everything'>
+            <RefreshCw className={pending.has('all') ? 'animate-spin' : ''} />
+          </Button>
+        )}
+      </DecideBar>
 
-      {!blacklist && <UnsortedFiles onCount={setUnsorted} />}
+      {/* Beside the panel once there is one: above both it pushed the panel's foot out of the window. */}
+      {!blacklist && visible.length === 0 && <UnsortedFiles onCount={setUnsorted} />}
 
-      {loading ? <div className='flex min-h-40 items-center justify-center'><Spinner /></div> : items.length === 0 ? (
-        <Empty>
-          <EmptyMedia>{blacklist ? <Ban /> : <ShieldCheck />}</EmptyMedia>
-          <EmptyTitle>{blacklist ? 'No blacklisted Anime' : unsorted ? 'No releases held' : 'Nothing needs review'}</EmptyTitle>
-          <EmptyDescription>{blacklist ? 'Discarded source shows will appear here with their cover.' : 'All indexed releases currently pass the automatic checks.'}</EmptyDescription>
-        </Empty>
-      ) : visible.length === 0 ? (
-        <Empty>
-          <EmptyMedia><Search /></EmptyMedia>
-          <EmptyTitle>No matching shows</EmptyTitle>
-          <EmptyDescription>{needle ? `Nothing here is called “${query.trim()}”.` : 'No shows match this filter.'}</EmptyDescription>
-        </Empty>
-      ) : blacklist && view === 'table' ? (
-        <Table variant='plain' className='min-w-[720px]' containerProps={{ className: 'overflow-auto' }}>
-            <TableHeader className='sticky top-0 z-10 bg-(--secondary)'>
-              <TableRow>
-                <TableHead>Show</TableHead>
-                <TableHead>Erai name</TableHead>
-                <TableHead>AniList</TableHead>
-                <TableHead numeric>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((item) => (
-                <TableRow key={item.key}>
-                  <TableCell>
-                    <div className='flex items-center gap-2.5'>
-                      <AnimePoster url={item.poster_url} title={item.title} className='w-8 shrink-0 rounded' />
-                      <div className='min-w-0'>
-                        <p className='truncate font-medium text-foreground' title={item.title}>{item.title}</p>
-                        {item.year ? <p className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{item.year}</p> : null}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className='font-mono text-xs text-muted-foreground'>{item.source_title}</TableCell>
-                  <TableCell>
-                    {item.linked
-                      ? <a className='link text-xs' href={anilistUrl(item.anilist_id!)} target='_blank' rel='noreferrer'>{item.anilist_title || 'id ' + item.anilist_id}</a>
-                      : <StatusTag variant='warning'>Not linked</StatusTag>}
-                  </TableCell>
-                  <TableCell>
-                    <div className='flex justify-end gap-1.5'>
-                      <Button size='sm' variant='secondary' onClick={() => setLinkTarget(item)} disabled={busyFor(item.key)}>
-                        <Link2 data-icon='inline-start' /> {item.linked ? 'Relink' : 'Link'}
-                      </Button>
-                      <Button size='sm' variant='secondary' onClick={() => void restore(item)} disabled={busyFor(item.key)}>
-                        <RotateCcw data-icon='inline-start' /> Restore
-                      </Button>
-                    </div>
-                  </TableCell>
+      {loading ? <div className='flex min-h-40 items-center justify-center'><Spinner /></div> : visible.length === 0 ? (
+        !(unsorted > 0 && items.length === 0) && <DecideEmpty>{items.length > 0 ? 'Nothing matches' : blacklist ? 'Nothing blacklisted' : 'All decided'}</DecideEmpty>
+      ) : !blacklist ? (
+        <DecideSplit
+          open={sheet}
+          onClose={() => setSheet(false)}
+          list={(
+            <>
+            <div className='px-4 pb-4 [--page-gutter:1rem] empty:hidden'><UnsortedFiles onCount={setUnsorted} /></div>
+            <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
+              <TableHeader className='bg-background max-md:hidden xl:sticky xl:top-12 xl:z-10'>
+                <TableRow>
+                  <TableHead className='w-10 pr-0'><span className='sr-only'>Cover</span></TableHead>
+                  <TableHead>Show</TableHead>
+                  <TableHead>Held because</TableHead>
+                  <TableHead numeric>Releases</TableHead>
+                  <TableHead numeric>Since</TableHead>
+                  <TableHead className='w-24'><span className='sr-only'>Actions</span></TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
+              </TableHeader>
+              <TableBody>
+                {visible.map((item) => <HeldRow key={item.key} item={item} focused={keys.focused === item.key} busy={busyFor(item.key)} on={on} />)}
+              </TableBody>
+            </Table>
+            </>
+          )}
+          panel={shown && (
+            <HeldPanel
+              key={shown.key}
+              item={shown}
+              backdrop={art.anilist(shown.anilist_id)?.backdrop}
+              busy={busyFor(shown.key)}
+              busyFor={busyFor}
+              onBatch={() => void openBatch(shown)}
+              onThisBatch={(release) => considerBatch(shown, release)}
+              onHave={() => void markOwned({ key: shown.key }, shown.title)}
+              onHaveRelease={(release) => void markOwned({ info_hashes: [release.info_hash] }, release.title)}
+              onRecheck={() => void decide(shown, 'recheck')}
+              onAllow={() => void decide(shown, 'allow_german')}
+              onErai={() => setEraiFor({ query: eraiName(shown), item: shown })}
+              onEntry={() => setEntryFor(shown)}
+              onDiscard={() => void decide(shown, 'blacklist')}
+              onPurge={() => setPurgeTarget(shown)}
+            />
+          )}
+        />
+      ) : view === 'table' ? (
+        <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
+          <TableHeader className='bg-background xl:sticky xl:top-12 xl:z-10'>
+            <TableRow>
+              <TableHead>Show</TableHead>
+              <TableHead className='max-md:hidden'>On Erai-raws</TableHead>
+              <TableHead className='max-md:hidden'>On AniList</TableHead>
+              <TableHead className='w-20'><span className='sr-only'>Actions</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visible.map((item) => (
+              <TableRow key={item.key} className='[&>td]:py-1'>
+                <TableCell className='max-w-0 w-2/5'>
+                  <span className='flex min-w-0 items-center gap-2.5'>
+                    <AnimePoster url={item.poster_url} title={item.title} className='w-6 shrink-0 rounded-[1px]' />
+                    <span className='truncate font-[600]' title={item.title}>{item.title}</span>
+                    {item.year ? <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span> : null}
+                  </span>
+                </TableCell>
+                <TableCell className='w-1/3 max-w-0 truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden' title={item.source_title}>{item.source_title}</TableCell>
+                <TableCell className='max-w-0 truncate max-md:hidden'>
+                  {item.linked
+                    ? <a className='text-foreground-soft hover:text-brand' href={anilistUrl(item.anilist_id!)} target='_blank' rel='noreferrer'>{item.anilist_title || 'id ' + item.anilist_id}</a>
+                    : <StatusTag variant='warning'>Not linked</StatusTag>}
+                </TableCell>
+                <TableCell className='w-20'>
+                  <span className='flex justify-end gap-0.5'>
+                    <Button size='icon-sm' variant='ghost' onClick={() => setLinkTarget(item)} disabled={busyFor(item.key)} aria-label={(item.linked ? 'Relink ' : 'Link ') + item.title} title={item.linked ? 'Relink' : 'Link to AniList'}><Link2 /></Button>
+                    <Button size='icon-sm' variant='ghost' onClick={() => void restore(item)} disabled={busyFor(item.key)} aria-label={'Restore ' + item.title} title='Restore'><RotateCcw /></Button>
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
         </Table>
       ) : (
-        <div
-          className={cn(
-            'grid gap-3',
-            // A blacklist card is a cover and one button, so it packs far
-            // tighter than a review card carrying six decisions.
-            blacklist
-              ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 2xl:grid-cols-10'
-              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5',
-          )}
-        >
-          {visible.map((item) => {
-            const reasons = (item.reasons || [item.reason]).filter(Boolean) as string[];
-            const german = reasons.some((reason) => reason.includes('German subtitles'));
-            const batch = reasons.some((reason) => reason.startsWith('Whole-season batch'));
-            const count = item.release_count || 1;
-            return (
-              <Card key={item.key} className='offscreen-skip gap-0 overflow-hidden [--card-padding:0]'>
-                {/* The cover carries the name, so the card is mostly poster. */}
-                <div className='relative'>
-                  <AnimePoster url={item.poster_url} title={item.title} />
-                  <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/95 via-black/70 to-transparent px-2 pb-2 pt-10'>
-                    <p
-                      className='line-clamp-2 text-[11px] font-medium leading-tight text-white'
-                      title={blacklist ? item.source_title : item.title}
-                    >
-                      {item.title}{item.year ? ' (' + item.year + ')' : ''}
-                    </p>
-                  </div>
-                  {blacklist && (
-                    <div className='absolute left-1.5 top-1.5 flex gap-1'>
-                      <Button
-                        size='icon-sm'
-                        variant={item.linked ? 'secondary' : 'primary'}
-                        title={item.linked ? 'Linked to AniList: ' + (item.anilist_title || item.anilist_id) + '. Relink' : 'Not recognised: link to AniList'}
-                        aria-label={(item.linked ? 'Relink ' : 'Link ') + item.title + ' to AniList'}
-                        onClick={() => setLinkTarget(item)}
-                        disabled={busyFor(item.key)}
-                      >
-                        <Link2 />
-                      </Button>
-                      {item.anilist_id && (
-                        <Button
-                          size='icon-sm'
-                          variant='secondary'
-                          nativeButton={false}
-                          render={<a href={anilistUrl(item.anilist_id)} target='_blank' rel='noreferrer' title={'On AniList: ' + (item.anilist_title || 'id ' + item.anilist_id)} aria-label={item.title + ' on AniList'} />}
-                        >
-                          <ExternalLink />
-                        </Button>
-                      )}
-                    </div>
+        <div className={BANNED_GRID}>
+          {visible.map((item) => (
+            <BannedCard
+              key={item.key}
+              poster={<AnimePoster url={item.poster_url} title={item.title} className='rounded-none' />}
+              title={item.title}
+              note={item.year}
+              mark={!item.linked && <StatusTag variant='warning' className='bg-background/90' title='Not linked to AniList'>?</StatusTag>}
+              actions={(
+                <>
+                  <Button size='icon-sm' variant='secondary' onClick={() => setLinkTarget(item)} disabled={busyFor(item.key)}
+                    title={item.linked ? 'Relink, now ' + (item.anilist_title || item.anilist_id) : 'Link to AniList'} aria-label={(item.linked ? 'Relink ' : 'Link ') + item.title + ' to AniList'}><Link2 /></Button>
+                  {item.anilist_id && (
+                    <Button size='icon-sm' variant='secondary' nativeButton={false}
+                      render={<a href={anilistUrl(item.anilist_id)} target='_blank' rel='noreferrer' title='On AniList' aria-label={item.title + ' on AniList'} />}><ExternalLink /></Button>
                   )}
-                  {blacklist && (
-                    <div className='absolute right-1.5 top-1.5'>
-                      <Button
-                        size='icon-sm'
-                        variant='secondary'
-                        title='Restore and recheck'
-                        aria-label={'Restore and recheck ' + item.title}
-                        onClick={() => void restore(item)}
-                        disabled={busyFor(item.key)}
-                      >
-                        <RotateCcw />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {!blacklist && (
-                  <div className='flex flex-col gap-2 p-2'>
-                    {(item.seasons?.length ?? 0) > 1 && (
-                      <p className='font-mono text-[11px] tabular-nums text-muted-foreground'>
-                        {item.seasons!.map((season) => 'S' + season).join(' · ')}
-                      </p>
-                    )}
-                    {reasons.length > 0 && (
-                      <p className='line-clamp-2 text-[11px] leading-snug text-warning' title={reasons.join(' · ')}>
-                        {reasons.join(' · ')}
-                      </p>
-                    )}
-                    <div className='grid grid-cols-2 gap-1.5 [&>button]:min-w-0'>
-                      {/* Nyaa, AniList when the card knows its entry, then Recheck. */}
-                      <div className='col-span-2 flex gap-1.5'>
-                        {item.detail_url && (
-                          <Button
-                            size='sm'
-                            variant='secondary'
-                            className='min-w-0 flex-1 px-1.5 text-xs'
-                            nativeButton={false}
-                            render={<a href={item.detail_url} target='_blank' rel='noreferrer' title='The release on Nyaa' />}
-                          >
-                            Nyaa
-                          </Button>
-                        )}
-                        {item.anilist_id && (
-                          <Button
-                            size='sm'
-                            variant='secondary'
-                            className='min-w-0 flex-1 px-1.5 text-xs'
-                            nativeButton={false}
-                            render={
-                              <a
-                                href={anilistUrl(item.anilist_id)}
-                                target='_blank'
-                                rel='noreferrer'
-                                title={'On AniList: ' + (item.anilist_title || 'id ' + item.anilist_id)}
-                              />
-                            }
-                          >
-                            AniList
-                          </Button>
-                        )}
-                        <Button
-                          size='sm'
-                          variant='secondary'
-                          className='min-w-0 flex-1 px-1.5 text-xs'
-                          onClick={() => void decide(item, 'recheck')}
-                          disabled={busyFor(item.key)}
-                          title='Check these releases again'
-                        >
-                          Recheck
-                        </Button>
-                      </div>
-
-                      {german && (
-                        <Button
-                          size='sm'
-                          variant='secondary'
-                          title='Always allow German subtitles for this show'
-                          onClick={() => void decide(item, 'allow_german')}
-                          disabled={busyFor(item.key)}
-                        >
-                          <ShieldCheck data-icon='inline-start' /> <span className='truncate'>Allow</span>
-                        </Button>
-                      )}
-                      <Button
-                        size='sm'
-                        variant='secondary'
-                        className={cn(!german && 'col-span-2')}
-                        onClick={() => void markOwned({ key: item.key }, item.title)}
-                        disabled={busyFor(item.key)}
-                      >
-                        <Check data-icon='inline-start' /> <span className='truncate'>Already downloaded</span>
-                      </Button>
-
-                      {batch && (
-                        <Button
-                          size='sm'
-                          variant='secondary'
-                          className='col-span-2'
-                          onClick={() => void openBatch(item)}
-                          disabled={busyFor(item.key)}
-                          title='Download the whole-season batch held for this card, in place of its single episodes'
-                        >
-                          <Download data-icon='inline-start' /> <span className='truncate'>Download batch</span>
-                        </Button>
-                      )}
-                      <Button
-                        size='sm'
-                        variant='secondary'
-                        className='col-span-2'
-                        onClick={() => setEraiFor({ query: eraiName(item), item })}
-                        title='What Erai-raws lists for this anime: every release, with its subtitles'
-                      >
-                        <Subtitles data-icon='inline-start' /> <span className='truncate'>Erai-raws releases</span>
-                      </Button>
-
-                      {item.release_title && (
-                        <Button
-                          size='sm'
-                          variant='secondary'
-                          className='col-span-2'
-                          onClick={() => setEntryFor(item)}
-                          disabled={busyFor(item.key)}
-                        >
-                          <Search data-icon='inline-start' /> {item.anilist_id ? 'Change AniList entry' : 'Choose AniList entry'}
-                        </Button>
-                      )}
-
-                      <Button size='sm' variant='destructive' onClick={() => void decide(item, 'blacklist')} disabled={busyFor(item.key)}>
-                        <Ban data-icon='inline-start' /> <span className='truncate'>Discard</span>
-                      </Button>
-                      <Button
-                        size='sm'
-                        variant='destructive'
-                        onClick={() => setPurgeTarget(item)}
-                        disabled={busyFor(item.key) || !item.anilist_id}
-                        title={item.anilist_id ? undefined : 'Choose the AniList entry first, so only its own files are deleted'}
-                      >
-                        <Trash2 data-icon='inline-start' /> <span className='truncate'>Discard and delete</span>
-                      </Button>
-
-                      {count > 1 && (
-                        <Button size='sm' variant='ghost' className='col-span-2' onClick={() => void openReleases(item)} disabled={busyFor(item.key)}>
-                          <Layers data-icon='inline-start' /> Show {count} releases
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </Card>
-            );
-          })}
+                  <Button size='icon-sm' variant='secondary' onClick={() => void restore(item)} disabled={busyFor(item.key)} title='Restore' aria-label={'Restore and recheck ' + item.title}><RotateCcw /></Button>
+                </>
+              )}
+            />
+          ))}
         </div>
       )}
+
       <Dialog open={eraiFor !== null} onOpenChange={(open) => { if (!open) setEraiFor(null); }}>
         <DialogContent className='h-[90dvh] max-h-[90dvh] w-[90vw] max-w-none shrink-0'>
           <DialogHeader>
             <DialogTitle>Erai-raws: {eraiFor?.query}</DialogTitle>
-            <DialogDescription>Every release erai-raws.info lists under this name. Replace takes one of them, a whole-season batch or a single episode, in place of what this card holds.</DialogDescription>
           </DialogHeader>
           {eraiFor !== null && (
             <AnimeErai
@@ -594,85 +442,16 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
         query={entryFor ? entryFor.source_title || entryFor.title : null}
         onClose={() => setEntryFor(null)}
         onPick={chooseEntry}
-        title='Choose the AniList entry'
-        description="Releases of this name are filed under the entry you pick from then on; the held ones are rechecked now."
+        title='Which anime is it?'
         action='Choose'
       />
-
-      {/* Sixty-three releases would have made one card taller than the page,
-          so they open beside it rather than inside it. */}
-      <Dialog open={releasesFor !== null} onOpenChange={(open) => { if (!open) setReleasesFor(null); }}>
-        <DialogContent size='xl' className='max-w-3xl'>
-          <DialogHeader>
-            <DialogTitle>{releasesFor?.title}</DialogTitle>
-            <DialogDescription>
-              Every release held for this show. Dismiss the ones already in the library, or read a
-              description on Nyaa.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className='max-h-[60vh]'>
-            {loadingReleases ? (
-              <div className='flex justify-center py-8'><Spinner /></div>
-            ) : releases.length === 0 ? (
-              <p className='py-4 text-xs text-muted-foreground'>No held releases left for this show.</p>
-            ) : (
-              <ul className='flex flex-col gap-1'>
-                {releases.map((release) => (
-                  <li key={release.info_hash} className='flex items-center gap-2 rounded-button px-2 py-1.5 transition-colors hover:bg-control-hover'>
-                    <span className='w-14 shrink-0 font-mono text-[0.68rem] tabular-nums text-muted-foreground'>
-                      {isBatch(release) && release.episodes
-                        ? (release.episodes[1] >= 999 ? 'Season' : release.episodes[0] + '–' + release.episodes[1])
-                        : <>{release.season != null ? 'S' + release.season + ' ' : ''}{release.episode != null ? 'E' + release.episode : '—'}</>}
-                    </span>
-                    <span className='min-w-0 flex-1 truncate font-mono text-[0.68rem]' title={release.title}>
-                      {release.title}
-                    </span>
-                    {release.german_in_title && <StatusTag variant='success'>GER</StatusTag>}
-                    {release.hevc && <StatusTag variant='secondary'>HEVC</StatusTag>}
-                    {release.detail_url && (
-                      <Button
-                        size='icon-sm'
-                        variant='ghost'
-                        nativeButton={false}
-                        render={<a href={release.detail_url} target='_blank' rel='noreferrer' title='Nyaa description' aria-label='Nyaa description' />}
-                      >
-                        <ExternalLink />
-                      </Button>
-                    )}
-                    {isBatch(release) && releasesFor && (
-                      <Button
-                        size='sm'
-                        variant='secondary'
-                        title={'Download ' + (release.episodes ? episodesLabel(release.episodes) : 'it') + ' with this batch'}
-                        onClick={() => considerBatch(releasesFor, release)}
-                      >
-                        <Download data-icon='inline-start' /> Download
-                      </Button>
-                    )}
-                    <Button
-                      size='sm'
-                      variant='ghost'
-                      disabled={busyFor(release.info_hash)}
-                      onClick={() => void markOwned({ info_hashes: [release.info_hash] }, release.title)}
-                    >
-                      <Check data-icon='inline-start' /> Have it
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={purgeTarget !== null} onOpenChange={(open) => { if (!open) setPurgeTarget(null); }}>
         <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Discard {purgeTarget?.title} and delete its files?</DialogTitle>
             <DialogDescription>
-              Every season of this show stops being searched for, its torrents are removed from
-              qBittorrent, and every episode already in the library is deleted along with its
-              folders. This cannot be undone.
+              Every season of it: no more searches, its torrents and every episode in the library deleted. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -691,4 +470,149 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
 function eraiName(item: AnimeReviewItem): string {
   const raw = item.release_title || item.source_title || item.title;
   return raw.replace(/^(?:\s*\[[^\]]*\])+\s*/, '').split(/\s+-\s+\d/)[0].trim() || item.source_title || item.title;
+}
+
+const isBatch = (release: HeldRelease) => Boolean(release.episodes && release.episodes[0] !== release.episodes[1]);
+
+/** Why a card is held, and what that allows. */
+function traitsOf(item: AnimeReviewItem) {
+  const reasons = (item.reasons || [item.reason]).filter(Boolean) as string[];
+  return {
+    reasons,
+    german: reasons.some((reason) => reason.includes('German subtitles')),
+    batch: reasons.some((reason) => reason.startsWith('Whole-season batch')),
+  };
+}
+
+const seasonsOf = (item: AnimeReviewItem) => ((item.seasons?.length ?? 0) > 1 ? item.seasons!.map((season) => 'S' + season).join(', ') : null);
+
+interface RowActs {
+  click: (key: string, event: MouseEvent) => void;
+  batch: (item: AnimeReviewItem) => void;
+  have: (item: AnimeReviewItem) => void;
+  discard: (item: AnimeReviewItem) => void;
+}
+
+/** A show whose releases are held: a line. */
+const HeldRow = memo(function HeldRow({ item, focused, busy, on }: { item: AnimeReviewItem; focused: boolean; busy: boolean; on: RowActs }) {
+  const { reasons, batch } = traitsOf(item);
+  return (
+    <TableRow id={rowId(item.key)} className={rowClass} data-focused={focused ? '' : undefined} onClick={(event) => on.click(item.key, event)}>
+      <TableCell className='w-10 pr-0'><AnimePoster url={item.poster_url} title={item.title} className='w-6 rounded-[1px] max-md:w-9' /></TableCell>
+      <TableCell className='w-[45%] max-w-0 max-md:w-full'>
+        <span className='flex min-w-0 items-center gap-2'>
+          <span className='truncate text-[13.5px] font-[600]' title={item.title}>{item.title}</span>
+          {item.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span>}
+          {seasonsOf(item) && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{seasonsOf(item)}</span>}
+        </span>
+        <span className='line-clamp-2 text-[12.5px] text-warning md:hidden'>{reasons.join(', ')}</span>
+      </TableCell>
+      <TableCell className='w-[55%] max-w-0 truncate text-[12.5px] text-warning max-md:hidden' title={reasons.join(', ')}>{reasons.join(', ')}</TableCell>
+      <TableCell numeric className='font-mono text-[12.5px] max-md:hidden'>{item.release_count || 1}</TableCell>
+      <TableCell numeric className='font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{ago(item.updated_at)}</TableCell>
+      <TableCell className='w-24 max-md:w-auto'>
+        <div className={rowActions}>
+          {batch && <RowButton disabled={busy} onClick={() => on.batch(item)} label={'Download the batch of ' + item.title} title='Download the batch'><Download /></RowButton>}
+          <RowButton disabled={busy} onClick={() => on.have(item)} label={'Have ' + item.title} title='Already have it'><Check /></RowButton>
+          <RowButton disabled={busy} onClick={() => on.discard(item)} label={'Discard ' + item.title} title='Discard'><Ban /></RowButton>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+});
+
+/** The show in focus: why it is held, its releases, everything that can be said to it. */
+function HeldPanel({ item, backdrop, busy, busyFor, onBatch, onThisBatch, onHave, onHaveRelease, onRecheck, onAllow, onErai, onEntry, onDiscard, onPurge }: {
+  item: AnimeReviewItem;
+  backdrop?: string | null;
+  busy: boolean;
+  busyFor: (key: string) => boolean;
+  onBatch: () => void;
+  onThisBatch: (release: HeldRelease) => void;
+  onHave: () => void;
+  onHaveRelease: (release: HeldRelease) => void;
+  onRecheck: () => void;
+  onAllow: () => void;
+  onErai: () => void;
+  onEntry: () => void;
+  onDiscard: () => void;
+  onPurge: () => void;
+}) {
+  const { reasons, german, batch } = traitsOf(item);
+  const [releases, setReleases] = useState<HeldRelease[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Asked for once the focus rests on it: going down the list asks for none of those passed.
+  useEffect(() => {
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      api.animeReviewReleases(item.key).then((answer) => { if (alive) setReleases(answer.items); }, () => { if (alive) setReleases([]); });
+    }, 250);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [item.key, item.release_count, item.updated_at]);
+  return (
+    <DecidePanel
+      backdrop={backdrop}
+      poster={item.poster_url}
+      title={item.title}
+      href={item.anilist_id ? anilistUrl(item.anilist_id) : null}
+      facts={(
+        <>
+          {item.year && <span>{item.year}</span>}
+          {seasonsOf(item) && <span>{seasonsOf(item)}</span>}
+          {item.quality && <span>{item.quality}</span>}
+          {!item.anilist_id && <StatusTag variant='warning'>No AniList entry</StatusTag>}
+        </>
+      )}
+      sub={item.source_title !== item.title ? item.source_title : null}
+      actions={(
+        <>
+          {batch && <Act variant='primary' hint='⏎' disabled={busy} onClick={onBatch}><Download data-icon='inline-start' /> Batch</Act>}
+          {german && <Act variant={batch ? 'secondary' : 'primary'} hint='G' disabled={busy} onClick={onAllow} title='Always take its German subtitles'><ShieldCheck data-icon='inline-start' /> Allow German</Act>}
+          <Act hint='H' disabled={busy} onClick={onHave}><Check data-icon='inline-start' /> Have it</Act>
+          <Act hint='X' disabled={busy} onClick={onDiscard}><Ban data-icon='inline-start' /> Discard</Act>
+          <Act variant='ghost' hint='E' onClick={onErai} title='Every release Erai-raws lists of it'><Subtitles data-icon='inline-start' /> Erai-raws</Act>
+          {item.release_title && <Act variant='ghost' hint='M' disabled={busy} onClick={onEntry}><Link2 data-icon='inline-start' /> {item.anilist_id ? 'Relink' : 'Link'}</Act>}
+          <Act variant='ghost' hint='R' disabled={busy} onClick={onRecheck}><RefreshCw data-icon='inline-start' /> Recheck</Act>
+          <Act variant='destructive' className='ml-auto' disabled={busy || !item.anilist_id} onClick={onPurge} title={item.anilist_id ? 'Discard it and delete its files' : 'Link it first, so only its own files go'}><Trash2 data-icon='inline-start' /> With files</Act>
+        </>
+      )}
+    >
+      {reasons.length > 0 && <ul className='flex flex-col gap-1 text-[13px] text-warning'>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+      {releases === null ? <Spinner className='size-4' /> : releases.length > 0 && (
+        <ReleaseList count={releases.length}>
+          {releases.map((release) => (
+            <ReleaseChoice
+              key={release.info_hash}
+              title={release.title}
+              url={release.detail_url}
+              chosen={chosen === release.info_hash}
+              onChoose={() => setChosen(release.info_hash)}
+              facts={(
+                <>
+                  <span className='text-foreground-soft'>
+                    {isBatch(release) && release.episodes
+                      ? (release.episodes[1] >= 999 ? 'Season' : `E${release.episodes[0]}–${release.episodes[1]}`)
+                      : [release.season != null && 'S' + release.season, release.episode != null && 'E' + release.episode].filter(Boolean).join(' ') || '–'}
+                  </span>
+                  {release.quality && <span>{release.quality}</span>}
+                </>
+              )}
+              tags={(
+                <>
+                  {release.german_in_title && <StatusTag variant='success'>German</StatusTag>}
+                  {release.hevc && <StatusTag variant='secondary'>HEVC</StatusTag>}
+                </>
+              )}
+              after={(
+                <span className='flex shrink-0'>
+                  {isBatch(release) && release.episodes && <Button size='icon-sm' variant='ghost' onClick={() => onThisBatch(release)} aria-label={'Download ' + release.title} title={'Download ' + episodesLabel(release.episodes)}><Download /></Button>}
+                  <Button size='icon-sm' variant='ghost' disabled={busyFor(release.info_hash)} onClick={() => onHaveRelease(release)} aria-label={'Have ' + release.title} title='Have this one'><Check /></Button>
+                </span>
+              )}
+            />
+          ))}
+        </ReleaseList>
+      )}
+    </DecidePanel>
+  );
 }

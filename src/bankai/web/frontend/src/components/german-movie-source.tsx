@@ -1,13 +1,10 @@
-import { Link2, Loader2, Plus } from 'lucide-react';
-import { Button, Input, Separator } from '@zonsh/ui';
 import { toast } from '@/lib/toast';
 import { api, type SearchResult } from '@/lib/api';
-import { StatusTag } from '@/components/status-tag';
-import { GermanRelease } from '@/components/GermanRelease';
+import { releaseTier } from '@/components/GermanRelease';
 
 /**
- * A film's German source, picked the same way on Discover and Search: the stream sites' results to queue,
- * a link of one's own, and the year asked for when the server needs one. Both pages carried their own copy.
+ * A film's German source (components/find/title-dialog.tsx): the stream sites' results in the order to take them,
+ * a link of one's own as one of them, and the year asked for when the server needs one.
  */
 
 export function streamSiteFromUrl(raw: string): string {
@@ -36,7 +33,7 @@ export function validStreamUrl(raw: string): boolean {
 export function siteLabel(site: string): string {
   if (site === 'burningseries' || site === 'bs.to') return 'Burning Series';
   if (site === 'filmpalast') return 'Filmpalast';
-  if (site === 'unknown' || site === 'custom') return 'Custom mirror';
+  if (site === 'unknown' || site === 'custom') return 'Own link';
   return site;
 }
 
@@ -77,95 +74,22 @@ export async function queueGermanMovie(
   }
 }
 
-/** The stream sites' results for a film, each with its Queue button. */
-export function MovieSourceList({
-  results,
-  busyUrl,
-  verifiedUrl,
-  onQueue,
-}: {
-  results: SearchResult[];
-  busyUrl: string | null;
-  verifiedUrl?: string | null;
-  onQueue: (result: SearchResult) => void;
-}) {
-  return (
-    <div className='max-h-[55vh] space-y-2 overflow-auto pr-1'>
-      {results.map((r) => (
-        <div key={`${r.site}-${r.url}`} className='flex items-center justify-between gap-3 rounded-control border border-field-edge p-3'>
-          <div className='min-w-0'>
-            <div className='flex items-center gap-2'>
-              <span className='truncate font-medium text-foreground'>{r.title}</span>
-              {r.year && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{r.year}</span>}
-            </div>
-            <StatusTag variant='muted' className='mt-1'>
-              {siteLabel(r.site)}
-            </StatusTag>
-            {verifiedUrl === r.url && (
-              <StatusTag variant='success' className='ml-2 mt-1'>
-                Verified German source
-              </StatusTag>
-            )}
-            <GermanRelease value={r.release_name} />
-          </div>
-          <Button size='sm' variant='secondary' onClick={() => onQueue(r)} disabled={busyUrl === r.url}>
-            {busyUrl === r.url ? <Loader2 className='h-4 w-4 animate-spin' /> : <Plus className='h-4 w-4' />}
-            Queue
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
+const plain = (text: string) => text.toLocaleLowerCase().replace(/\*?\(?\b(?:19|20)\d{2}\b\)?\*?/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Whether a site's result is this very film: named like it (or its German name) and of its year, where both say one. */
+export function isFilm(result: SearchResult, names: Array<string | null | undefined>, year?: number | null): boolean {
+  if (/\bS\d{1,2}E\d{1,3}\b/i.test(result.title)) return false;
+  if (year && result.year && Math.abs(result.year - year) > 1) return false;
+  return names.some((name) => name && plain(name) === plain(result.title));
 }
 
-/** A German link of one's own for a film, in place of the stream sites' results. */
-export function OwnMovieSource({
-  film,
-  value,
-  onChange,
-  busyUrl,
-  onQueue,
-}: {
-  film: { name: string; year?: number | null };
-  value: string;
-  onChange: (value: string) => void;
-  busyUrl: string | null;
-  onQueue: (result: SearchResult) => void;
-}) {
-  const url = value.trim();
-  const queue = () => {
-    if (!validStreamUrl(url)) {
-      toast.error('Paste a valid http(s) German source link.');
-      return;
-    }
-    onQueue({ site: streamSiteFromUrl(url), title: film.name, year: film.year ?? null, kind: 'movie', url });
+/** The results in the order to take them: the one checked to answer, then this film's, a cinema recording after a proper release. */
+export function rankSources(results: SearchResult[], film: { names: Array<string | null | undefined>; year?: number | null; verified?: string | null }): SearchResult[] {
+  const rank = (result: SearchResult) => {
+    if (result.url === film.verified) return 0;
+    const poor = result.release_name && releaseTier(result.release_name)?.risky ? 1 : 0;
+    if (isFilm(result, film.names, film.year)) return 1 + poor;
+    return 3 + (film.year && result.year === film.year ? 0 : 1);
   };
-  return (
-    <div className='flex flex-col gap-3'>
-      <Separator label='or use your own source' />
-      <div className='flex flex-col gap-2 rounded-control surface-container p-3'>
-        <div className='flex items-center gap-2 text-sm font-medium text-foreground'>
-          <Link2 className='size-4' /> Use your own German source
-        </div>
-        <p className='text-xs text-muted-foreground'>
-          Paste a direct VOE, Vidmoly, Vinovo, Filmpalast, or other German video link. It will be used instead of the unavailable automatic result.
-        </p>
-        <div className='flex flex-col gap-2 sm:flex-row'>
-          <Input
-            type='url'
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && queue()}
-            placeholder='https://voe.sx/e/…'
-            aria-label='Direct German movie source URL'
-            className='flex-1'
-          />
-          <Button variant='secondary' onClick={queue} disabled={!url || busyUrl === url}>
-            {busyUrl === url ? <Loader2 className='animate-spin' /> : <Plus data-icon='inline-start' />}
-            Queue with link
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
+  return results.map((result, at) => ({ result, at })).sort((a, b) => rank(a.result) - rank(b.result) || a.at - b.at).map(({ result }) => result);
 }

@@ -1,59 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Captions,
-  Download,
-  ExternalLink,
-  Film,
-  Link2,
-  Magnet,
-  Volume2,
-  Search,
-  ShieldCheck,
-  Tv,
-} from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { copyText } from '@/lib/clipboard';
+import { Captions, Download, ExternalLink, Link2, Magnet, Search, Volume2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  api,
-  type AniListAnime,
-  type AnimeAniListMatch,
-  type AnimeEntry,
-  type AnimeSearchPage,
-  type AnimeSource,
-} from '@/lib/api';
-import { POSTER_IMG, posterSources } from '@/lib/posters';
-import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
+  Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Drawer, DrawerContent, DrawerHeader, DrawerTitle,
+  Input, NativeSelect, NativeSelectOption, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Skeleton, Spinner,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
+} from '@zonsh/ui';
 import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { AnimePoster } from '@/components/AnimePoster';
+import { FindBar, FindPager, Quiet, Seeds, useAskedQuery } from '@/components/find/find-bar';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { StatusTag } from '@/components/status-tag';
-import { cn } from '@zonsh/ui';
-import { Button } from '@zonsh/ui';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@zonsh/ui';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Spinner } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { Tag } from '@zonsh/ui';
-import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { EmptyActions } from '@zonsh/ui';
+import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
+import { api, type AniListAnime, type AnimeAniListMatch, type AnimeEntry, type AnimeSearchPage, type AnimeSource } from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
+import { ago } from '@/lib/time';
+import { toast } from '@/lib/toast';
 import AnimeErai from '@/pages/AnimeErai';
 
 /** What both sources filter on. Every term is matched ignoring case. */
@@ -100,30 +64,26 @@ const CATEGORY_ITEMS = [
   { value: '1_1', label: 'Music video' },
 ];
 const QUALITY_ITEMS = [
-  { value: 'all', label: 'Quality' },
+  { value: 'all', label: 'Any quality' },
   { value: '2160p', label: '2160p' },
   { value: '1080p', label: '1080p' },
   { value: '720p', label: '720p' },
   { value: '480p', label: '480p' },
 ];
 const BATCH_ITEMS = [
-  { value: 'any', label: 'Batches: any' },
+  { value: 'any', label: 'Batches and episodes' },
   { value: 'batch', label: 'Batches only' },
   { value: 'single', label: 'Single episodes' },
 ];
 // AnimeZ's formats; all of them is every anime one (its manga and novels left out).
 const FORMAT_ITEMS = [
-  { value: 'all', label: 'Format: any' },
+  { value: 'all', label: 'Any format' },
   { value: 'TV', label: 'TV' },
   { value: 'TV_SHORT', label: 'TV short' },
   { value: 'MOVIE', label: 'Movie' },
   { value: 'OVA', label: 'OVA' },
   { value: 'ONA', label: 'ONA' },
   { value: 'SPECIAL', label: 'Special' },
-];
-const KIND_ITEMS = [
-  { value: 'show', label: 'Show episodes' },
-  { value: 'movie', label: 'Movie' },
 ];
 const SOURCE_LABEL: Record<SearchSource, string> = { nyaa: 'Nyaa', nekobt: 'nekobt', animez: 'AnimeZ', anirena: 'AniRena', erai: 'Erai-raws' };
 const SOURCES: SearchSource[] = ['nyaa', 'nekobt', 'anirena', 'animez', 'erai'];
@@ -309,26 +269,26 @@ function LibraryTags({ match }: { match: AnimeAniListMatch | null }) {
   const single = match.episode != null;
   const all = !single && match.episodes != null && owned.length >= match.episodes;
   const title = single
-    ? 'This episode is in the library already: a download leaves it out.'
-    : `In the library: ${episodeRuns(owned)}. A download leaves those files out.`;
+    ? 'In the library: a download leaves it out'
+    : `In the library: ${episodeRuns(owned)}. A download leaves them out`;
   const langs = match.languages;
   const audio = langs?.read ? languageList(langs.audio, langs.read, 3) : null;
   const subtitles = langs?.read ? languageList(langs.subtitles, langs.read, 2) : null;
   const gainTitle = (gain: NonNullable<AnimeAniListMatch['gains']>[number]) =>
-    `This release has ${longLanguage(gain.language)} ${gain.kind === 'audio' ? 'audio' : 'subtitles'}; ${gain.episodes} of your ${gain.of} episode${gain.of === 1 ? '' : 's'} have none. A download leaves episodes you have out: swap them with Replace in the library.`;
+    `This release has ${longLanguage(gain.language)} ${gain.kind === 'audio' ? 'audio' : 'subtitles'}; ${gain.episodes} of your ${gain.of} episode${gain.of === 1 ? '' : 's'} have none. Swap them with Replace in the library`;
   return (
-    <div className='mt-1 flex flex-wrap items-center gap-1'>
+    <span className='flex items-center gap-1'>
       <StatusTag variant={single || all ? 'success' : 'secondary'} title={title}>
-        {single ? 'In library' : all ? 'All in library' : `${owned.length}${match.episodes ? `/${match.episodes}` : ''} in library`}
+        {single || all ? 'Have it' : `Have ${owned.length}${match.episodes ? `/${match.episodes}` : ''}`}
       </StatusTag>
-      {audio?.text && <StatusTag variant='outline' title={`Audio in your episodes: ${audio.title}`}><Volume2 />{audio.text}</StatusTag>}
-      {subtitles?.text && <StatusTag variant='outline' title={`Subtitles in your episodes: ${subtitles.title}`}><Captions />{subtitles.text}</StatusTag>}
+      {audio?.text && <StatusTag variant='muted' title={`Audio in your episodes: ${audio.title}`}><Volume2 />{audio.text}</StatusTag>}
+      {subtitles?.text && <StatusTag variant='muted' title={`Subtitles in your episodes: ${subtitles.title}`}><Captions />{subtitles.text}</StatusTag>}
       {(match.gains ?? []).map((gain) => (
         <StatusTag key={gain.kind + gain.language} variant='accent' title={gainTitle(gain)}>
           + {longLanguage(gain.language)} {gain.kind === 'audio' ? 'audio' : 'subs'}
         </StatusTag>
       ))}
-    </div>
+    </span>
   );
 }
 
@@ -373,27 +333,6 @@ function isMovie(format: string | null | undefined) {
   return (format ?? '').toUpperCase() === 'MOVIE';
 }
 
-function Poster({ url, title, movie }: { url: string | null | undefined; title: string; movie: boolean }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className='flex aspect-[2/3] w-20 shrink-0 items-center justify-center overflow-hidden rounded-item border border-field-edge bg-field-surface sm:w-24'>
-      {url && !failed ? (
-        <img
-          {...posterSources(url)}
-          {...POSTER_IMG}
-          alt={`${title} poster`}
-          className='h-full w-full object-cover'
-          onError={() => setFailed(true)}
-        />
-      ) : movie ? (
-        <Film className='text-muted-foreground' />
-      ) : (
-        <Tv className='text-muted-foreground' />
-      )}
-    </div>
-  );
-}
-
 type SortKey = 'quality' | 'seeders' | 'leechers' | 'size' | 'uploaded';
 // The first click already gives the answer wanted most: the best, most, largest, newest.
 const FIRST_DIR: Record<SortKey, SortDir> = { quality: 'desc', seeders: 'desc', leechers: 'desc', size: 'desc', uploaded: 'desc' };
@@ -417,34 +356,8 @@ function sorted(items: AnimeEntry[], sort: SortState<SortKey>): AnimeEntry[] {
   return [...items].sort((a, b) => (value(a) - value(b)) * factor);
 }
 
-function formatUploaded(entry: AnimeEntry): string {
-  const at = uploadedAt(entry);
-  if (!at) return '—';
-  const date = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** An icon button with its tooltip: the actions column holds four of them. */
-function RowAction({ label, onClick, href, children }: { label: string; onClick?: () => void; href?: string; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          href
-            ? <Button variant='ghost' size='icon-sm' aria-label={label} nativeButton={false} render={<a href={href} target='_blank' rel='noreferrer' />} />
-            : <Button variant='ghost' size='icon-sm' aria-label={label} onClick={onClick} />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 /** The release groups from the anime settings, or any name typed by hand. */
-function PublisherField({ value, onChange, publishers }: { value: string; onChange: (value: string) => void; publishers: string[] }) {
+function PublisherField({ value, onChange, publishers }: { value: string; onChange: (value: string, now: boolean) => void; publishers: string[] }) {
   // "Other…" chosen: a name typed by hand, not one of the saved groups.
   const [other, setOther] = useState(false);
   const typed = value.trim();
@@ -456,34 +369,24 @@ function PublisherField({ value, onChange, publishers }: { value: string; onChan
     { value: '__other', label: 'Other…' },
   ];
   return (
-    <div className='flex gap-2'>
-      <Select
-        items={items}
-        value={choice}
-        onValueChange={(next) => {
-          if (next === null) return;
-          setOther(next === '__other');
-          onChange(next === '__any' || next === '__other' ? '' : String(next));
-        }}
-      >
-        <SelectTrigger aria-label='Publisher' className='w-44 min-w-0'><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+    <span className='flex gap-1.5'>
+      <SimpleSelect label='Publisher' items={items} value={choice} onChange={(next) => {
+        setOther(next === '__other');
+        onChange(next === '__any' || next === '__other' ? '' : next, next !== '__other');
+      }} />
       {choice === '__other' && (
         <Input
           autoFocus={other}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(event.target.value, false)}
+          onKeyDown={(event) => { if (event.key === 'Enter') onChange(value, true); }}
           placeholder='Release group'
           aria-label='Publisher by name'
-          className='w-40'
+          size='sm'
+          className='w-36'
         />
       )}
-    </div>
+    </span>
   );
 }
 
@@ -494,9 +397,9 @@ function LanguagesField({ label, value, onChange, languages }: { label: string; 
   const items = codes.map((code) => ({ value: code, label: languageName(code) }));
   return (
     <Select multiple items={items} value={value} onValueChange={(next) => onChange((next as string[] | null) ?? [])}>
-      <SelectTrigger aria-label={label} className='w-52 min-w-0'>
+      <SelectTrigger size='sm' aria-label={label} className='w-auto min-w-0'>
         <SelectValue>
-          {(chosen: string[]) => `${label}: ${chosen?.length ? chosen.map(languageName).join(', ') : 'any'}`}
+          {(chosen: string[]) => chosen?.length ? `${chosen.map(languageName).join(', ')} ${label}` : `Any ${label}`}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -512,23 +415,18 @@ function LanguagesField({ label, value, onChange, languages }: { label: string; 
   );
 }
 
-function SimpleSelect({ label, items, value, onChange, className }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void; className?: string }) {
+function SimpleSelect({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
   return (
-    <Select items={items} value={value} onValueChange={(next) => next !== null && onChange(String(next))}>
-      <SelectTrigger aria-label={label} className={cn('min-w-0', className)}><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      {items.map((item) => <NativeSelectOption key={item.value} value={item.value}>{item.label}</NativeSelectOption>)}
+    </NativeSelect>
   );
 }
 
 const MARKDOWN = {
-  h1: (props: any) => <h1 className='font-heading text-xl font-light' {...props} />,
-  h2: (props: any) => <h2 className='font-heading text-lg font-light' {...props} />,
-  h3: (props: any) => <h3 className='font-heading text-base font-light' {...props} />,
+  h1: (props: any) => <h1 className='text-[15px]' {...props} />,
+  h2: (props: any) => <h2 className='text-[15px]' {...props} />,
+  h3: (props: any) => <h3 className='text-[15px]' {...props} />,
   p: (props: any) => <p className='whitespace-pre-wrap' {...props} />,
   a: (props: any) => <a className='text-info underline underline-offset-4' target='_blank' rel='noreferrer' {...props} />,
   ul: (props: any) => <ul className='list-disc pl-5' {...props} />,
@@ -554,7 +452,7 @@ function DescriptionDrawer({ entry, onClose }: { entry: AnimeEntry | null; onClo
         ? api.anirenaDescription(String(entry.id)).then((result) => result.description)
         : api.animeDetail(entry.detail_url).then((result) => result.description);
     load
-      .then((value) => !cancelled && setBody(value || 'This release has no description.'))
+      .then((value) => !cancelled && setBody(value || 'No description.'))
       .catch((error: any) => {
         if (cancelled) return;
         toast.error(error.message);
@@ -566,14 +464,13 @@ function DescriptionDrawer({ entry, onClose }: { entry: AnimeEntry | null; onClo
   }, [entry]);
   return (
     <Drawer side='bottom' open={entry !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent size='full' className='max-h-[85vh]'>
+      <DrawerContent size='full' className='max-h-[85vh] bg-card! bg-none!'>
         <DrawerHeader>
-          <DrawerTitle className='break-words font-mono text-sm font-normal'>{entry?.title}</DrawerTitle>
-          <DrawerDescription>Description on {entry ? SOURCE_LABEL[entry.source ?? 'nyaa'] : ''}</DrawerDescription>
+          <DrawerTitle><span className='block break-words font-mono text-[14px] font-[600] leading-snug'>{entry?.title}</span></DrawerTitle>
         </DrawerHeader>
-        <div className='mx-auto flex w-full max-w-5xl min-h-0 flex-col gap-3 overflow-auto px-6 pb-4 text-sm leading-relaxed text-foreground'>
+        <div className='flex w-full max-w-5xl min-h-0 flex-col gap-3 overflow-auto px-6 pb-4 text-[13.5px] leading-relaxed'>
           {body === null ? (
-            <span className='flex items-center gap-2 text-muted-foreground'><Spinner label='Loading the description' /> Loading the description…</span>
+            <Spinner label='Loading the description' />
           ) : (
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>{body}</ReactMarkdown>
           )}
@@ -688,12 +585,28 @@ export default function Anime() {
     setPage(changed ? 0 : pages[next]);
   }
 
+  const [eraiAsked, setEraiAsked] = useState<{ query: string } | null>(null);
+  useAskedQuery((query) => {
+    if (source === 'erai') {
+      setEraiAsked({ query });
+      return;
+    }
+    setDrafts((old) => ({ ...old, [rows_]: { ...old[rows_], query } }));
+    setSearched((old) => ({ ...old, [rows_]: { ...old[rows_], query } }));
+    setPage(0);
+  });
+
   function setQuery(query: string) {
     setDrafts((old) => ({ ...old, [rows_]: { ...old[rows_], query } }));
   }
 
-  function setFilter<K extends keyof NyaaFilters | keyof AnimezFilters>(key: K, value: unknown) {
-    setDrafts((old) => ({ ...old, [rows_]: { ...old[rows_], filters: { ...old[rows_].filters, [key]: value } } }));
+  /** ``now``: a choice made filters what is shown at once; typed words wait for Enter. */
+  function setFilter<K extends keyof NyaaFilters | keyof AnimezFilters>(key: K, value: unknown, now = true) {
+    const filtered = (old: Saved) => ({ ...old, [rows_]: { ...old[rows_], filters: { ...old[rows_].filters, [key]: value } } });
+    setDrafts(filtered);
+    if (!now) return;
+    setSearched(filtered);
+    setPage(0);
   }
 
   function applySearch() {
@@ -753,21 +666,21 @@ export default function Anime() {
     const episode = manualEpisode.trim() ? Number.parseInt(manualEpisode, 10) : null;
     if (episode != null) {
       return library.owned.includes(episode)
-        ? `Episode ${episode} is in the library already, so nothing would be downloaded. To swap it for this release, use Replace in the library.`
+        ? `Episode ${episode} is in the library: nothing would be downloaded. Replace, in the library, swaps it.`
         : null;
     }
     if (library.episodes != null && library.owned.length >= library.episodes) {
-      return 'Every episode of this entry is in the library already, so nothing would be downloaded. To swap them for this release, use Replace in the library.';
+      return 'Every episode is in the library: nothing would be downloaded. Replace, in the library, swaps them.';
     }
     const count = library.episodes ? ` (${library.owned.length} of ${library.episodes})` : '';
-    return `In the library already: ${episodeRuns(library.owned)}${count}. Those files are left out of the download; only the others come down.`;
+    return `${episodeRuns(library.owned)}${count} in the library, left out.`;
   }
 
   async function downloadSelected() {
     if (!selectedEntry || !chosen) return;
     const episode = kind === 'show' && manualEpisode.trim() ? Number.parseInt(manualEpisode, 10) : null;
     if (episode != null && !(episode >= 1)) {
-      toast.error('The episode must be a positive number.');
+      toast.error('Not an episode number');
       return;
     }
     setDownloading(true);
@@ -777,7 +690,7 @@ export default function Anime() {
       // Everything goes on into its library: a show the anime library, a film its show's Season 00 or,
       // standing alone, Movies & Shows (Anime -> Review when bankai cannot tell).
       await api.animeDownload(selectedEntry, chosen.anilist_id, kind, episode, true);
-      toast.success(`${chosen.name} was added to the queue from ${SOURCE_LABEL[selectedEntry.source ?? 'nyaa']}.`);
+      toast.success(`Queued ${chosen.name}`);
       setSelectedEntry(null);
     } catch (error: any) {
       toast.error(error.message);
@@ -793,317 +706,181 @@ export default function Anime() {
   const languaged = nekobt || animez;
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIR));
 
+  const enter = (event: KeyboardEvent) => { if (event.key === 'Enter') applySearch(); };
+  const sources: ReactNode = (
+    <ToggleGroup aria-label='Source' value={[source]} onValueChange={(values) => { if (values[0]) switchSource(values[0] as SearchSource); }}>
+      {SOURCES.map((value) => <ToggleGroupItem key={value} value={value}>{SOURCE_LABEL[value]}</ToggleGroupItem>)}
+    </ToggleGroup>
+  );
+
   return (
-    <div className='flex h-full min-h-0 flex-col gap-3'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <ToggleGroup aria-label='Source' value={[source]} onValueChange={(values) => { if (values[0]) switchSource(values[0] as SearchSource); }}>
-          <ToggleGroupItem value='nyaa'>nyaa.si</ToggleGroupItem>
-          <ToggleGroupItem value='nekobt'>nekobt.to</ToggleGroupItem>
-          <ToggleGroupItem value='anirena'>AniRena</ToggleGroupItem>
-          <ToggleGroupItem value='animez'>AnimeZ</ToggleGroupItem>
-          <ToggleGroupItem value='erai'>Erai-raws</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-
-      {source === 'erai' ? (
-        <AnimeErai inSearch />
-      ) : animez && animezReady === false ? (
-        <Empty>
-          <EmptyMedia><ShieldCheck /></EmptyMedia>
-          <EmptyTitle>Connect your AnimeZ account</EmptyTitle>
-          <EmptyDescription>
-            AnimeZ is a private tracker: bankai searches it with your login. In Anime Settings, under Sources, enter your AnimeZ
-            name, password and PID (the passkey on your animez.to profile page). Its downloads keep seeding until
-            the hit-and-run rule is met (74 hours for 1 GB up to 472 for 1000 GB, or 90% uploaded back), then go.
-          </EmptyDescription>
-          <EmptyActions>
-            <Button nativeButton={false} render={<Link to='/a/settings' />}>Open Anime Settings</Button>
-          </EmptyActions>
-        </Empty>
-      ) : (<>
-
-      {/* Two rows of filters, then the requests they made: the table gets the height. */}
-      <div className='flex shrink-0 flex-col gap-2'>
-        <div className='flex flex-wrap gap-2'>
-          <Input
+    <div className='flex flex-col'>
+      {source === 'erai' ? <AnimeErai scope={sources} asked={eraiAsked} /> : (
+        <>
+          <FindBar
             value={draft.query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder={anirena
-              ? 'Anime title — "exact phrase", !word to leave out, group:name — leave empty to browse'
-              : 'Anime title in English or Japanese — leave empty to browse'}
-            aria-label='Anime title'
-            className='min-w-60 flex-1'
-          />
-          <SimpleSelect label='Quality' items={QUALITY_ITEMS} value={draft.filters.quality} onChange={(value) => setFilter('quality', value)} className='w-28' />
-          {languaged ? (
-            <>
-              <LanguagesField label='Subtitles' languages={languages} value={(draft.filters as NekobtFilters).subtitles} onChange={(value) => setFilter('subtitles', value)} />
-              <LanguagesField label='Audio' languages={languages} value={(draft.filters as NekobtFilters).audio} onChange={(value) => setFilter('audio', value)} />
-              {animez && (
-                <SimpleSelect label='Format' items={FORMAT_ITEMS} value={(draft.filters as AnimezFilters).format} onChange={(value) => setFilter('format', value)} className='w-36' />
-              )}
-            </>
-          ) : anirena ? null : (
-            <SimpleSelect label='Nyaa category' items={CATEGORY_ITEMS} value={(draft.filters as NyaaFilters).category} onChange={(value) => setFilter('category', value)} className='w-40' />
-          )}
-        </div>
-        <div className='flex flex-wrap gap-2'>
-          <PublisherField publishers={publishers} value={draft.filters.publisher} onChange={(value) => setFilter('publisher', value)} />
-          {languaged && (
-            <SimpleSelect label='Batches' items={BATCH_ITEMS} value={(draft.filters as NekobtFilters).batch} onChange={(value) => setFilter('batch', value)} className='w-36' />
-          )}
-          {animez && (
-            <ToggleGroup
-              aria-label='Freeleech only'
-              value={(draft.filters as AnimezFilters).freeleech ? ['free'] : []}
-              onValueChange={(values) => setFilter('freeleech', values.includes('free'))}
-            >
-              <ToggleGroupItem value='free' title='Only releases whose download is not counted against your ratio'>Freeleech</ToggleGroupItem>
-            </ToggleGroup>
-          )}
-          <Input
-            type='number'
-            min={0}
-            inputMode='numeric'
-            value={draft.filters.minSeeders}
-            onChange={(event) => setFilter('minSeeders', event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder='Min seeders'
-            aria-label='Minimum seeders'
-            className='w-28'
-          />
-          <Input
-            value={draft.filters.titleFilters}
-            onChange={(event) => setFilter('titleFilters', event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder='Title contains — GER, German, !720p to leave out'
-            aria-label='Title contains, any of these, comma separated; !word leaves out'
-            className='min-w-40 flex-1'
-          />
-          {!animez && !anirena && <Input
-            value={draft.filters.descriptionFilters}
-            onChange={(event) => setFilter('descriptionFilters', event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && applySearch()}
-            placeholder='Description contains — Deutsch, German subtitles'
-            aria-label='Description contains, any of these, comma separated'
-            className='min-w-40 flex-1'
-          />}
-          <Button onClick={applySearch} disabled={loading}>
-            {loading ? <Spinner label={`Searching ${SOURCE_LABEL[source]}`} /> : <Search data-icon='inline-start' />} Search
-          </Button>
-        </div>
-        {(result?.sent?.length || aliases.length > 0) && (
-          <div className='flex flex-col gap-0.5 text-xs text-muted-foreground'>
-            {aliases.length > 0 && (
-              <div className='flex flex-wrap items-center gap-1.5'>
-                <span>Also searched:</span>
-                {aliases.map((alias) => <Tag key={alias} variant='muted'>{alias}</Tag>)}
-              </div>
+            onChange={setQuery}
+            onSearch={applySearch}
+            busy={loading}
+            label={`Search ${SOURCE_LABEL[source]}`}
+            placeholder={anirena ? 'Anime, "exact phrase", !without, group:name' : 'Anime, in English or Japanese'}
+            scope={sources}
+          >
+            <SimpleSelect label='Quality' items={QUALITY_ITEMS} value={draft.filters.quality} onChange={(value) => setFilter('quality', value)} />
+            {languaged ? (
+              <>
+                <LanguagesField label='subtitles' languages={languages} value={(draft.filters as NekobtFilters).subtitles} onChange={(value) => setFilter('subtitles', value)} />
+                <LanguagesField label='audio' languages={languages} value={(draft.filters as NekobtFilters).audio} onChange={(value) => setFilter('audio', value)} />
+                {animez && <SimpleSelect label='Format' items={FORMAT_ITEMS} value={(draft.filters as AnimezFilters).format} onChange={(value) => setFilter('format', value)} />}
+                <SimpleSelect label='Batches' items={BATCH_ITEMS} value={(draft.filters as NekobtFilters).batch} onChange={(value) => setFilter('batch', value)} />
+              </>
+            ) : anirena ? null : (
+              <SimpleSelect label='Category' items={CATEGORY_ITEMS} value={(draft.filters as NyaaFilters).category} onChange={(value) => setFilter('category', value)} />
             )}
-            {result?.sent?.map((url) => (
-              <a key={url} href={url} target='_blank' rel='noreferrer' className='truncate font-mono hover:text-foreground' title={url}>
-                {decodeURIComponent(url.replace(/^https:\/\//, ''))}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
+            <PublisherField publishers={publishers} value={draft.filters.publisher} onChange={(value, now) => setFilter('publisher', value, now)} />
+            {animez && (
+              <ToggleGroup aria-label='Freeleech only' value={(draft.filters as AnimezFilters).freeleech ? ['free'] : []} onValueChange={(values) => setFilter('freeleech', values.includes('free'))}>
+                <ToggleGroupItem value='free' title='Not counted against the ratio'>Freeleech</ToggleGroupItem>
+              </ToggleGroup>
+            )}
+            <Input size='sm' type='number' min={0} inputMode='numeric' value={draft.filters.minSeeders} onChange={(event) => setFilter('minSeeders', event.target.value, false)} onKeyDown={enter} placeholder='Seeds from' aria-label='Least seeds' className='w-28' />
+            <Input size='sm' value={draft.filters.titleFilters} onChange={(event) => setFilter('titleFilters', event.target.value, false)} onKeyDown={enter} placeholder='Name has GER, !720p' aria-label='Name has one of these' title='One of these in its name, commas between; !word leaves out' className='w-44 max-sm:min-w-36 max-sm:flex-1' />
+            {!animez && !anirena && <Input size='sm' value={draft.filters.descriptionFilters} onChange={(event) => setFilter('descriptionFilters', event.target.value, false)} onKeyDown={enter} placeholder='Description has Deutsch' aria-label='Description has one of these' title='One of these in its description, commas between' className='w-44 max-sm:min-w-36 max-sm:flex-1' />}
+            {result && (
+              <span className='ml-auto flex items-center gap-1 font-mono text-[12.5px] text-muted-foreground' title={aliases.length ? 'Also searched: ' + aliases.join(', ') : undefined}>
+                <span><span className='text-foreground'>{rows.length}</span> releases{aliases.length > 0 && `, ${aliases.length + 1} names`}</span>
+                {result.sent?.map((url) => (
+                  <Button key={url} size='icon-sm' variant='ghost' aria-label={`This search on ${SOURCE_LABEL[source]}`} title={decodeURIComponent(url.replace(/^https:\/\//, ''))} nativeButton={false} render={<a href={url} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
+                ))}
+              </span>
+            )}
+          </FindBar>
 
-      <div className='flex min-h-0 flex-1 flex-col'>
-        {loading && result && (
-          <div className='flex shrink-0 items-center gap-2 border-b border-border/60 px-1 py-2 text-sm text-foreground'>
-            <Spinner label='Loading' /> Loading…
-          </div>
-        )}
-        {loading && !result ? (
-          <div className='flex flex-col gap-2' aria-label='Loading releases'>
-            {Array.from({ length: 8 }).map((_, index) => <Skeleton key={index} className='h-14 w-full' />)}
-          </div>
-        ) : rows.length ? (
-          <Table variant='plain' className='[&_td]:px-2 [&_th]:px-2' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
-            <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
-              <TableRow>
-                <TableHead className='w-full'>Release</TableHead>
-                <TableHead>Publisher</TableHead>
-                <SortHeader label='Quality' column='quality' sort={sort} onSort={toggleSort} />
-                {nekobt && <TableHead>Codec</TableHead>}
-                <SortHeader label='Seeders' column='seeders' sort={sort} onSort={toggleSort} align='right' />
-                <SortHeader label='Leechers' column='leechers' sort={sort} onSort={toggleSort} align='right' />
-                <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' />
-                <SortHeader label='Uploaded' column='uploaded' sort={sort} onSort={toggleSort} />
-                <TableHead className='text-right'>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((entry) => {
-                const match = entry.anilist;
-                const name = match ? match.name || match.title : null;
-                return (
-                  <TableRow
-                    key={entry.info_hash || String(entry.id)}
-                    className='data-row cursor-pointer'
-                    tabIndex={0}
-                    aria-label={`${entry.title}: open its description`}
-                    onClick={() => setDescribed(entry)}
-                    onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setDescribed(entry)}
-                  >
-                    <TableCell className='max-w-0'>
-                      <div className='flex items-center gap-2.5'>
-                        <AnimePoster url={match?.cover} title={name ?? entry.title} className='w-9 shrink-0 rounded' />
-                        <div className='min-w-0'>
-                          {name && (
-                            <p className='truncate text-foreground' title={name}>
-                              <span className='font-medium'>{name}</span>
-                              {match?.year ? <span className='ml-1.5 font-mono text-xs tabular-nums text-muted-foreground'>{match.year}</span> : null}
-                            </p>
-                          )}
-                          <p className={cn('truncate font-mono text-xs', name ? 'text-muted-foreground' : 'text-foreground')} title={entry.title}>{entry.title}</p>
-                          {languaged && (entry.audio_langs?.length || entry.sub_langs?.length || entry.freeleech) ? (
-                            <p className='mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.68rem] text-muted-foreground'>
-                              {entry.audio_langs?.length ? <span title={'Audio: ' + entry.audio_langs.map(languageName).join(', ')}><Volume2 className='mr-0.5 inline size-3' />{entry.audio_langs.map((code) => code.toUpperCase()).join(' ')}</span> : null}
-                              {entry.sub_langs?.length ? <span title={'Subtitles: ' + entry.sub_langs.map(languageName).join(', ')}><Captions className='mr-0.5 inline size-3' />{entry.sub_langs.map((code) => code.toUpperCase()).join(' ')}</span> : null}
-                              {entry.freeleech && <span className='text-success'>Freeleech</span>}
-                            </p>
-                          ) : null}
-                          <LibraryTags match={match} />
+          {animez && animezReady === false ? (
+            <Quiet>AnimeZ needs its login: name, password and PID, in <Link to='/a/settings' className='text-foreground underline underline-offset-4'>Settings</Link>.</Quiet>
+          ) : loading && !result ? (
+            <div className='flex flex-col gap-1 pt-3' aria-label='Loading releases'>
+              {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} className='h-9 w-full' />)}
+            </div>
+          ) : !rows.length ? <Quiet>{loading ? '' : 'Nothing found.'}</Quiet> : (
+            <Table variant='plain' size='sm' className={loading ? 'opacity-60' : undefined}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className='w-full'>Release</TableHead>
+                  <TableHead className='max-lg:hidden'>Library</TableHead>
+                  {languaged && <TableHead className='max-lg:hidden'>Languages</TableHead>}
+                  <TableHead className='max-xl:hidden'>Publisher</TableHead>
+                  <SortHeader label='Picture' column='quality' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+                  <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
+                  <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' />
+                  <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} align='right' className='max-xl:hidden' />
+                  <SortHeader label='Age' column='uploaded' sort={sort} onSort={toggleSort} align='right' className='max-sm:hidden' />
+                  <TableHead><span className='sr-only'>Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((entry) => {
+                  const match = entry.anilist;
+                  const name = match ? match.name || match.title : null;
+                  const picture = [entry.quality, entry.video_type, nekobt ? entry.codec : null].filter(Boolean).join(' ');
+                  const languages_ = (codes: string[] | undefined) => codes?.map((code) => code.toUpperCase()).join(' ');
+                  return (
+                    <TableRow
+                      key={entry.info_hash || String(entry.id)}
+                      className='data-row cursor-pointer'
+                      tabIndex={0}
+                      aria-label={`${entry.title}: its description`}
+                      onClick={() => setDescribed(entry)}
+                      onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setDescribed(entry)}
+                    >
+                      <TableCell className='max-w-0 py-1'>
+                        <span className='flex items-center gap-2.5'>
+                          <AnimePoster url={match?.cover} title={name ?? entry.title} className='w-7 shrink-0 rounded-[1px] [&_svg]:size-4' />
+                          <span className='min-w-0'>
+                            <span className='flex items-baseline gap-2'>
+                              <span className='truncate font-[600]' title={name ?? entry.title}>{name ?? entry.title}</span>
+                              {match?.year ? <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{match.year}</span> : null}
+                            </span>
+                            {name && <span className='block truncate font-mono text-[12.5px] text-muted-foreground' title={entry.title}>{entry.title}</span>}
+                            <span className='block truncate font-mono text-[12.5px] text-muted-foreground md:hidden'>{[picture, entry.size].filter(Boolean).join(', ')}</span>
+                            <span className='lg:hidden'><LibraryTags match={match} /></span>
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell className='whitespace-nowrap py-1 max-lg:hidden'><LibraryTags match={match} /></TableCell>
+                      {languaged && (
+                        <TableCell className='max-w-44 py-1 font-mono text-[12.5px] text-muted-foreground max-lg:hidden'>
+                          {entry.audio_langs?.length ? <span className='block truncate' title={'Audio: ' + entry.audio_langs.map(languageName).join(', ')}><Volume2 className='mr-1 inline size-3' />{languages_(entry.audio_langs)}</span> : null}
+                          {entry.sub_langs?.length ? <span className='block truncate' title={'Subtitles: ' + entry.sub_langs.map(languageName).join(', ')}><Captions className='mr-1 inline size-3' />{languages_(entry.sub_langs)}</span> : null}
+                        </TableCell>
+                      )}
+                      <TableCell className='max-w-32 truncate py-1 text-[12.5px] text-muted-foreground max-xl:hidden' title={entry.publisher ?? undefined}>{entry.publisher ?? '–'}</TableCell>
+                      <TableCell className='whitespace-nowrap py-1 font-mono text-[12.5px] max-md:hidden'>{picture || '–'}{entry.freeleech && <span className='ml-2 text-success'>free</span>}</TableCell>
+                      <TableCell numeric className='whitespace-nowrap py-1 text-muted-foreground max-md:hidden'>{entry.size}</TableCell>
+                      <TableCell numeric className='py-1'><Seeds count={entry.seeders} /></TableCell>
+                      <TableCell numeric className='py-1 text-muted-foreground max-xl:hidden'>{entry.leechers}</TableCell>
+                      <TableCell numeric className='py-1 text-muted-foreground max-sm:hidden' title={entry.published_at ?? undefined}>{uploadedAt(entry) ? ago(uploadedAt(entry) / 1000) : '–'}</TableCell>
+                      <TableCell className='py-1'>
+                        {/* The row opens the description; its buttons do only what they say. */}
+                        <div className='flex justify-end gap-0.5' onClick={(event) => event.stopPropagation()}>
+                          <Button size='icon-sm' variant='ghost' aria-label={'Download ' + entry.title} title='Download' onClick={() => openDownload(entry)}><Download /></Button>
+                          <Button size='icon-sm' variant='ghost' className='max-sm:hidden' disabled={!entry.magnet_uri} aria-label='Copy magnet link' title='Copy magnet link' onClick={() => void copyMagnet(entry)}><Magnet /></Button>
+                          <Button size='icon-sm' variant='ghost' className='max-sm:hidden' aria-label={`On ${SOURCE_LABEL[entry.source ?? 'nyaa']}`} title={`On ${SOURCE_LABEL[entry.source ?? 'nyaa']}`} nativeButton={false} render={<a href={entry.detail_url} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className='max-w-36 truncate text-xs text-foreground' title={entry.publisher ?? undefined}>{entry.publisher ?? '—'}</TableCell>
-                    <TableCell className='whitespace-nowrap text-xs'>
-                      <span className='text-foreground'>{entry.quality ?? '—'}</span>
-                      {entry.video_type && <span className='block text-[0.68rem] text-muted-foreground'>{entry.video_type}</span>}
-                    </TableCell>
-                    {nekobt && <TableCell className='whitespace-nowrap text-xs text-foreground'>{entry.codec ?? '—'}</TableCell>}
-                    <TableCell numeric className='text-xs text-success'>{entry.seeders}</TableCell>
-                    <TableCell numeric className='text-xs text-muted-foreground'>{entry.leechers}</TableCell>
-                    <TableCell numeric className='whitespace-nowrap text-xs text-foreground'>{entry.size}</TableCell>
-                    <TableCell className='whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground' title={entry.published_at ?? undefined}>{formatUploaded(entry)}</TableCell>
-                    <TableCell>
-                      {/* The row opens the description; its buttons do only what they say. */}
-                      <div className='flex justify-end gap-0.5' onClick={(event) => event.stopPropagation()}>
-                        <RowAction label={`Open on ${SOURCE_LABEL[entry.source ?? 'nyaa']}`} href={entry.detail_url}><ExternalLink /></RowAction>
-                        <RowAction label='Download' onClick={() => openDownload(entry)}><Download /></RowAction>
-                        {entry.magnet_uri && <RowAction label='Copy magnet link' onClick={() => void copyMagnet(entry)}><Magnet /></RowAction>}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        ) : (
-          <Empty>
-            <EmptyMedia><Search /></EmptyMedia>
-            <EmptyTitle>No matching releases on {SOURCE_LABEL[source]}</EmptyTitle>
-            <EmptyDescription>Try fewer filters or another title alias.</EmptyDescription>
-          </Empty>
-        )}
-        <div className='flex shrink-0 items-center justify-between border-t border-border/60 pt-2'>
-          <Button variant='secondary' size='sm' onClick={() => setPage((value) => Math.max(0, value - 1))} disabled={page === 0 || loading}>
-            <ArrowLeft data-icon='inline-start' /> Previous
-          </Button>
-          <span className='text-sm text-foreground'>
-            Page {page + 1} · {rows.length} {rows.length === 1 ? 'release' : 'releases'}
-          </span>
-          <Button variant='secondary' size='sm' onClick={() => setPage((value) => value + 1)} disabled={!result?.has_next || loading}>
-            Next <ArrowRight data-icon='inline-end' />
-          </Button>
-        </div>
-      </div>
-
-      </>)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+          <FindPager page={page} hasNext={Boolean(result?.has_next)} onPage={setPage} disabled={loading} />
+        </>
+      )}
 
       <DescriptionDrawer entry={described} onClose={() => setDescribed(null)} />
 
       <Dialog open={selectedEntry !== null && pickFor === null} onOpenChange={(open) => !open && setSelectedEntry(null)}>
-        <DialogContent size='lg' className='max-h-[90vh]'>
+        <DialogContent size='lg' data-confirm='' className='max-w-2xl'>
           <DialogHeader>
-            <DialogTitle>Download as this AniList entry</DialogTitle>
-            <DialogDescription>
-              The selected torrent is downloaded directly. A show&apos;s episodes are filed under its AniList entry, numbered as AniList numbers them; a movie is copied as one file. Audio sync and remuxing are skipped.
-            </DialogDescription>
+            <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-[600] leading-snug'>{selectedEntry?.title}</span></DialogTitle>
           </DialogHeader>
-
           <DialogBody className='flex flex-col gap-4'>
-          {selectedEntry && <p className='break-words rounded-item border border-field-edge bg-field-surface p-3 font-mono text-sm text-foreground'>{selectedEntry.title}</p>}
-
-          {chosen ? (
-            <div className='flex gap-3 rounded-button border border-field-edge bg-field-surface p-3'>
-              <Poster url={chosen.cover} title={chosen.name} movie={kind === 'movie'} />
-              <div className='flex min-w-0 flex-1 flex-col gap-1'>
-                <span className='font-medium text-foreground'>{chosen.name}</span>
-                {chosen.romaji && chosen.romaji !== chosen.name && <span className='text-sm text-muted-foreground'>{chosen.romaji}</span>}
-                <span className='font-mono text-xs text-muted-foreground'>
-                  {[formatLabel(chosen.format), chosen.year, 'id ' + chosen.anilist_id].filter(Boolean).join(' · ')}
-                </span>
-                <div className='mt-auto flex flex-wrap items-center gap-2 pt-2'>
-                  <Button variant='secondary' size='sm' nativeButton={false} render={<a href={anilistUrl(chosen.anilist_id)} target='_blank' rel='noreferrer' />}>
-                    <ExternalLink data-icon='inline-start' /> AniList
-                  </Button>
-                  <Button variant='secondary' size='sm' onClick={() => setPickFor(chosen.romaji || chosen.name)}>
-                    <Link2 data-icon='inline-start' /> Change AniList entry
-                  </Button>
+            {chosen ? (
+              <div className='flex gap-4 border-y border-border py-3'>
+                <AnimePoster url={chosen.cover} title={chosen.name} className='w-24 shrink-0 rounded-[2px]' />
+                <div className='flex min-w-0 flex-1 flex-col gap-1'>
+                  <span className='wide text-[18px] font-[700] leading-tight'>{chosen.name}</span>
+                  {chosen.romaji && chosen.romaji !== chosen.name && <span className='text-[13px] text-muted-foreground'>{chosen.romaji}</span>}
+                  <span className='flex gap-3 font-mono text-[12.5px] text-foreground-soft'><span>{formatLabel(chosen.format)}</span><span>{chosen.year}</span></span>
+                  <div className='-ml-2 mt-auto flex flex-wrap items-center gap-1 pt-2'>
+                    <Button variant='ghost' size='sm' onClick={() => setPickFor(chosen.romaji || chosen.name)}><Link2 data-icon='inline-start' /> Another entry</Button>
+                    <Button variant='ghost' size='sm' nativeButton={false} render={<a href={anilistUrl(chosen.anilist_id)} target='_blank' rel='noreferrer' />}><ExternalLink data-icon='inline-start' /> AniList</Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <Empty className='py-10 md:py-10'>
-              <EmptyMedia><Search /></EmptyMedia>
-              <EmptyTitle>No AniList entry chosen</EmptyTitle>
-              <EmptyDescription>Pick the AniList entry this release belongs to.</EmptyDescription>
-            </Empty>
-          )}
-
-          {chosen && (
-            <div className='grid gap-3 sm:grid-cols-2'>
-              <label className='flex flex-col gap-1.5 text-xs text-muted-foreground'>
-                Download as
-                <Select items={KIND_ITEMS} value={kind} onValueChange={(value) => value !== null && setKind(value as 'show' | 'movie')}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value='show'>Show episodes</SelectItem>
-                      <SelectItem value='movie'>Movie</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </label>
-              {kind === 'show' && (
-                <label className='flex flex-col gap-1.5 text-xs text-muted-foreground'>
-                  AniList episode
-                  <Input
-                    type='number'
-                    min='1'
-                    value={manualEpisode}
-                    onChange={(event) => setManualEpisode(event.target.value)}
-                    placeholder='From each file name'
-                  />
-                </label>
-              )}
-              {kind === 'show' && (
-                <p className='text-xs text-muted-foreground sm:col-span-2'>
-                  Leave the episode empty for a batch: each file is numbered by its own name. A set episode applies only to a torrent with one video file.
-                </p>
-              )}
-              {ownedNotice() && (
-                <p className='rounded-item border border-success/30 bg-success/10 p-3 text-xs text-foreground sm:col-span-2'>{ownedNotice()}</p>
-              )}
-            </div>
-          )}
-          </DialogBody>
-
-          <DialogFooter>
-            <Button variant='secondary' onClick={() => setSelectedEntry(null)}>Cancel</Button>
-            {!chosen && (
-              <Button variant='secondary' onClick={() => selectedEntry && setPickFor(selectedEntry.title)}>
-                <Search data-icon='inline-start' /> Find on AniList
-              </Button>
+            ) : (
+              <Button variant='secondary' className='self-start' onClick={() => selectedEntry && setPickFor(selectedEntry.title)}><Search data-icon='inline-start' /> Find it on AniList</Button>
             )}
+            {chosen && (
+              <div className='flex flex-wrap items-center gap-x-6 gap-y-3'>
+                <ToggleGroup aria-label='Download as' value={[kind]} onValueChange={(values) => values[0] && setKind(values[0] as 'show' | 'movie')}>
+                  <ToggleGroupItem value='show'>Episodes</ToggleGroupItem>
+                  <ToggleGroupItem value='movie'>Film</ToggleGroupItem>
+                </ToggleGroup>
+                {kind === 'show' && (
+                  <label className='flex items-center gap-2 text-[13px]' title='Only for a torrent with one file; empty, each file by its own name'>
+                    Episode
+                    <Input type='number' min='1' value={manualEpisode} onChange={(event) => setManualEpisode(event.target.value)} placeholder='By name' className='w-28' />
+                  </label>
+                )}
+                {ownedNotice() && <p className='basis-full text-[13px] text-success'>{ownedNotice()}</p>}
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter>
             <Button onClick={() => void downloadSelected()} disabled={!chosen || downloading}>
-              {downloading ? <Spinner label='Downloading' /> : <Download data-icon='inline-start' />}
-              Download {kind === 'movie' ? 'movie' : 'show'}
+              {downloading ? <Spinner label='Downloading' /> : <Download data-icon='inline-start' />} Download
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1112,8 +889,7 @@ export default function Anime() {
         query={pickFor}
         onClose={() => setPickFor(null)}
         onPick={pickAnime}
-        title='Choose the AniList entry'
-        description='The download is filed under the entry you pick, and later releases of this name follow it.'
+        title='Which anime is it?'
         action='Choose'
       />
     </div>

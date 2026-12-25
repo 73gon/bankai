@@ -1,6 +1,6 @@
-import { Activity, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Activity, Component, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
-import { Spinner } from '@zonsh/ui';
+import { Button, Spinner } from '@zonsh/ui';
 import Now from '@/pages/Now';
 // Every other page is its own chunk, loaded on its first visit; Now, the landing page, is in the main bundle.
 const Discover = lazy(() => import('@/pages/Discover'));
@@ -89,13 +89,30 @@ const REDIRECTS: Record<string, string> = {
   '/anime/settings': '/a/settings',
 };
 
+/** A page that fails takes down itself, not the places around it. After a deploy its chunk may be gone: reloading gets the new one. */
+class PageBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className='flex flex-col items-start gap-3 py-10'>
+        <p className='text-destructive'>This page broke: {this.state.error.message}</p>
+        <Button size='sm' onClick={() => window.location.reload()}>Reload</Button>
+      </div>
+    );
+  }
+}
+
 /** One kept page. Memoised: a hidden page renders again only when its own address or visibility changes. */
 const KeptPage = memo(function KeptPage({ path, at, visible }: { path: string; at: Location; visible: boolean }) {
   return (
     <Activity mode={visible ? 'visible' : 'hidden'}>
-      <Suspense fallback={<div className='flex min-h-40 items-center justify-center'><Spinner /></div>}>
-        <KeptRoutes path={path} at={at} />
-      </Suspense>
+      <PageBoundary>
+        <Suspense fallback={<div className='flex min-h-40 items-center justify-center'><Spinner /></div>}>
+          <KeptRoutes path={path} at={at} />
+        </Suspense>
+      </PageBoundary>
     </Activity>
   );
 });

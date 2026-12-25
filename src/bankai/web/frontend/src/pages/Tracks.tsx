@@ -1,27 +1,23 @@
-import { useEvery } from '@/lib/polling';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { AudioLines, Captions, Clock, Loader2, Lock } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type TrackLanguage, type TrackRules, type TrackScope, type TrackScopeName } from '@/lib/api';
-import { StatusTag } from '@/components/status-tag';
+import { Lock } from 'lucide-react';
+import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { BrowserAudio } from '@/components/browser-audio-card';
+import { PassLine, PassNote } from '@/components/pass-line';
+import { Section } from '@/components/section';
 import { UnknownTracksDialog } from '@/components/UnknownTracksDialog';
-import { BrowserAudioCard } from '@/components/browser-audio-card';
-import { Button } from '@zonsh/ui';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Switch } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
+import { api, type TrackLanguage, type TrackRules, type TrackScope, type TrackScopeName } from '@/lib/api';
+import { useEvery } from '@/lib/polling';
+import { ago } from '@/lib/time';
+import { toast } from '@/lib/toast';
 
 const SCOPES: Array<{ key: TrackScopeName; label: string }> = [
   { key: 'anime', label: 'Anime' },
   { key: 'shows', label: 'Shows' },
-  { key: 'movies', label: 'Movies' },
+  { key: 'movies', label: 'Films' },
 ];
 
 function formatBytes(value: number) {
-  if (!Number.isFinite(value) || value <= 0) return '—';
+  if (!Number.isFinite(value) || value <= 0) return '–';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
   return `${(value / 1024 ** index).toFixed(index > 2 ? 1 : 0)} ${units[index]}`;
@@ -35,15 +31,9 @@ function fileName(path: string) {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
-function since(seconds: number) {
-  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
-  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
-}
-
 /** One kind of track in a library: each language, how much of it there is, kept or taken out. */
-function LanguageTable({ title, icon: Icon, rows, off, locked, onToggle, onOpen }: {
+function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
   title: string;
-  icon: typeof AudioLines;
   rows: TrackLanguage[];
   off: string[];
   /** Always kept: shown without a switch. */
@@ -53,60 +43,50 @@ function LanguageTable({ title, icon: Icon, rows, off, locked, onToggle, onOpen 
   onOpen: (row: TrackLanguage) => void;
 }) {
   return (
-    <Card className='gap-0 overflow-hidden [--card-padding:0]'>
-      <CardHeader className='flex flex-row items-center gap-2 border-b border-border/60 px-4 py-3'>
-        <Icon className='size-4 text-muted-foreground' aria-hidden='true' />
-        <CardTitle className='text-base'>{title}</CardTitle>
-        <span className='ml-auto text-xs text-muted-foreground'>{rows.length} language{rows.length === 1 ? '' : 's'}</span>
-      </CardHeader>
-      {rows.length ? (
-        <Table variant='plain' size='sm' containerProps={{ className: 'max-h-[60dvh] overflow-auto' }}>
-          <TableHeader className='sticky top-0 z-10 bg-(--control-surface)'>
-            <TableRow>
-              <TableHead className='w-full'>Language</TableHead>
-              <TableHead numeric>Files</TableHead>
-              <TableHead numeric>Size</TableHead>
-              <TableHead numeric>Keep</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row) => {
-              const keep = !off.includes(row.code);
-              return (
-                <TableRow key={row.code} data-selected={keep ? undefined : ''}>
-                  <TableCell>
-                    <button
-                      type='button'
-                      onClick={() => onOpen(row)}
-                      className={'link focus-ring' + (keep ? '' : ' text-muted-foreground line-through')}
-                      title={row.code === 'und' ? 'See these tracks by title, and tell their language' : `See every title with ${row.name} ${title.toLowerCase()}`}
-                    >
-                      {row.name}
-                    </button>
-                    <span className='ml-2 font-mono text-[0.65rem] text-muted-foreground'>{row.code}</span>
-                  </TableCell>
-                  <TableCell numeric className='font-mono text-xs tabular-nums' title={count(row.tracks) + ' tracks'}>{count(row.files)}</TableCell>
-                  <TableCell numeric className='whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground'>{formatBytes(row.bytes)}</TableCell>
-                  <TableCell numeric>
-                    {locked.includes(row.code) ? (
-                      <span className='inline-flex items-center gap-1 text-xs text-muted-foreground' title={row.name + ' is always kept'}>
-                        <Lock className='size-3.5' aria-hidden='true' /> Always
-                      </span>
-                    ) : (
-                      <Switch
-                        checked={keep}
-                        aria-label={(keep ? 'Take out ' : 'Keep ') + row.name + ' ' + title.toLowerCase()}
-                        onCheckedChange={(value) => onToggle(row.code, value)}
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      ) : <p className='px-4 py-6 text-sm text-muted-foreground'>No tracks read yet.</p>}
-    </Card>
+    <Section title={title} note={rows.length} className='[--page-gutter:0px]'>
+      <Table variant='plain' size='sm' className='[&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0'>
+        <TableHeader>
+          <TableRow>
+            <TableHead className='w-full'>Language</TableHead>
+            <TableHead numeric>Files</TableHead>
+            <TableHead numeric>Size</TableHead>
+            <TableHead numeric className='w-16'>Keep</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => {
+            const keep = !off.includes(row.code);
+            return (
+              <TableRow key={row.code}>
+                <TableCell>
+                  <button
+                    type='button'
+                    onClick={() => onOpen(row)}
+                    className={cn('cursor-pointer text-[13.5px] font-[580] hover:text-brand focus-ring', !keep && 'text-muted-foreground line-through', row.code === 'und' && 'text-warning')}
+                  >
+                    {row.name}
+                  </button>
+                  <span className='ml-2 font-mono text-[12.5px] text-muted-foreground'>{row.code}</span>
+                </TableCell>
+                <TableCell numeric className='font-mono text-[13px]' title={count(row.tracks) + ' tracks'}>{count(row.files)}</TableCell>
+                <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(row.bytes)}</TableCell>
+                <TableCell numeric>
+                  {locked.includes(row.code) ? (
+                    <Lock className='ml-auto size-3.5 text-muted-foreground' role='img' aria-label={row.name + ' is always kept'} />
+                  ) : (
+                    <Switch
+                      checked={keep}
+                      aria-label={(keep ? 'Take out ' : 'Keep ') + row.name + ' ' + title.toLowerCase()}
+                      onCheckedChange={(value) => onToggle(row.code, value)}
+                    />
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </Section>
   );
 }
 
@@ -128,8 +108,6 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
   const timer = useRef<number | undefined>(undefined);
   const inFlight = useRef(false);
   const { rules, preview } = scope;
-  const reading = scope.read < scope.files;
-  const off = [...rules.audio, ...rules.subtitles];
 
   // Leaving the page within the wait still saves what was switched.
   useEffect(() => () => {
@@ -184,96 +162,51 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
   const waiting = Object.entries(scope.waiting);
 
   return (
-    <div className='flex flex-col gap-4'>
-      <Card>
-        <CardHeader className='flex flex-row flex-wrap items-start justify-between gap-3'>
-          <div className='flex min-w-0 flex-col gap-1'>
-            <CardTitle className='text-lg'>Take out the languages switched off</CardTitle>
-            <CardDescription>
-              bankai writes one file at a time anew without them, losslessly: every other track is copied as it is.
-              {preview.convert ? ` Files in another container are put into MKV (${preview.convert} here).` : ''}
-            </CardDescription>
-          </div>
-          <Switch
-            checked={rules.enabled}
-            aria-label={'Clean up the ' + name + ' library'}
-            onCheckedChange={(value) => { if (value) setConfirming(true); else save({ enabled: false }, 0); }}
-          />
-        </CardHeader>
-        <CardContent className='flex flex-col gap-2 text-sm'>
-          <p className='text-muted-foreground'>
-            {reading
-              ? <><Loader2 className='mr-1.5 inline size-3.5 animate-spin' aria-hidden='true' />Tracks read for {count(scope.read)} of {count(scope.files)} files; the counts below grow as it goes.</>
-              : <>Tracks of all {count(scope.files)} files read.</>}
-          </p>
-          <p>
-            {saving && <Loader2 className='mr-1.5 inline size-3.5 animate-spin text-muted-foreground' aria-label='Saving' />}
-            {preview.files
-              ? <>Switched off: <b>{count(preview.tracks)}</b> track{preview.tracks === 1 ? '' : 's'} in <b>{count(preview.files)}</b> file{preview.files === 1 ? '' : 's'}{preview.bytes ? <> · about <b>{formatBytes(preview.bytes)}</b></> : null}.</>
-              : <span className='text-muted-foreground'>Nothing switched off in this library{off.length ? ' that is in any file' : ''}.</span>}
-            {!rules.enabled && preview.files ? <span className='text-muted-foreground'> Turn the switch on to start.</span> : null}
-          </p>
-          {scope.current && (
-            <p className='flex items-center gap-1.5'>
-              <Loader2 className='size-3.5 animate-spin text-info' aria-hidden='true' />
-              Now: <span className='truncate font-mono text-xs'>{fileName(scope.current.path)}</span>
-              <span className='text-muted-foreground'>({formatBytes(scope.current.size)}, started {since(scope.current.started)})</span>
-            </p>
-          )}
+    <div className='flex flex-col gap-6'>
+      <div className='-mx-(--page-gutter)'>
+        <PassLine
+          name='Take out switched-off languages'
+          title='Each file is written anew without them, losslessly. A file never loses its last audio track; files still seeding or changed in the last hour wait.'
+          on={rules.enabled}
+          onChange={(value) => { if (value) setConfirming(true); else save({ enabled: false }, 0); }}
+          figure={preview.files ? formatBytes(preview.bytes) : 'Clean'}
+          failed={scope.failed}
+        >
+          {saving && <Spinner className='size-3.5' />}
+          {preview.files > 0 && <PassNote>{count(preview.tracks)} tracks in {count(preview.files)} files{preview.convert ? `, ${preview.convert} into MKV` : ''}</PassNote>}
+          {scope.read < scope.files && <PassNote>{count(scope.read)} of {count(scope.files)} files read</PassNote>}
+          {scope.current && <PassNote running title={scope.current.path}>{fileName(scope.current.path)}</PassNote>}
+          {rules.enabled && waiting.map(([reason, value]) => <PassNote key={reason}>{count(value)} {reason}</PassNote>)}
           {scope.done.files > 0 && (
-            <p>
-              Done: <b>{count(scope.done.files)}</b> file{scope.done.files === 1 ? '' : 's'}, <b>{formatBytes(scope.done.bytes)}</b> freed.
-              {scope.last && <span className='text-muted-foreground'> Last: {fileName(scope.last.path)}, {formatBytes(scope.last.saved)}, {since(scope.last.at)}.</span>}
-            </p>
+            <PassNote title={scope.last ? `Last: ${fileName(scope.last.path)}, ${formatBytes(scope.last.saved)}, ${ago(scope.last.at)}` : undefined}>{formatBytes(scope.done.bytes)} freed from {count(scope.done.files)} files</PassNote>
           )}
-          {rules.enabled && waiting.length > 0 && (
-            <p className='flex items-center gap-1.5 text-muted-foreground'>
-              <Clock className='size-3.5' aria-hidden='true' />
-              Waiting: {waiting.map(([reason, value]) => `${count(value)} ${reason}`).join(' · ')}
-            </p>
-          )}
-          {scope.failed.length > 0 && (
-            <details className='text-xs'>
-              <summary className='cursor-pointer text-warning'>{scope.failed.length} file{scope.failed.length === 1 ? '' : 's'} could not be written anew; each is tried again after a day</summary>
-              <ul className='mt-1.5 flex flex-col gap-1'>
-                {scope.failed.map((row) => (
-                  <li key={row.path} className='break-all font-mono text-[0.68rem] text-muted-foreground'>{fileName(row.path)}: {row.error}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </CardContent>
-      </Card>
-
-      <BrowserAudioCard scope={library} label={name} />
-
-      <div className='grid gap-4 lg:grid-cols-2'>
-        <LanguageTable title='Audio' icon={AudioLines} rows={scope.languages.audio} off={rules.audio} locked={scope.protected} onToggle={(code, keep) => toggle('audio', code, keep)} onOpen={(row) => setOpened({ kind: 'audio', code: row.code, name: row.name })} />
-        <LanguageTable title='Subtitles' icon={Captions} rows={scope.languages.subtitles} off={rules.subtitles} locked={scope.protected} onToggle={(code, keep) => toggle('subtitles', code, keep)} onOpen={(row) => setOpened({ kind: 'subtitles', code: row.code, name: row.name })} />
-        <UnknownTracksDialog
-          scope={opened ? library : null}
-          kind={opened?.kind ?? 'audio'}
-          language={opened ? { code: opened.code, name: opened.name } : undefined}
-          onClose={() => setOpened(null)}
-          onChanged={reload}
-        />
+        </PassLine>
+        <BrowserAudio scope={library} />
       </div>
-      <p className='text-xs text-muted-foreground'>
-        {scope.protected.map(nameOf).join(', ').replace(/, ([^,]*)$/, ' and $1')} are always kept. A file never loses its last audio track. Files still seeding in qBittorrent wait until the torrent is gone (written anew, their space
-        would be taken twice), and so do files changed in the last hour. Jellyfin reads the new tracks on its own.
-      </p>
+
+      <div className='grid gap-x-12 gap-y-6 lg:grid-cols-2'>
+        <LanguageTable title='Audio' rows={scope.languages.audio} off={rules.audio} locked={scope.protected} onToggle={(code, keep) => toggle('audio', code, keep)} onOpen={(row) => setOpened({ kind: 'audio', code: row.code, name: row.name })} />
+        <LanguageTable title='Subtitles' rows={scope.languages.subtitles} off={rules.subtitles} locked={scope.protected} onToggle={(code, keep) => toggle('subtitles', code, keep)} onOpen={(row) => setOpened({ kind: 'subtitles', code: row.code, name: row.name })} />
+      </div>
+      <UnknownTracksDialog
+        scope={opened ? library : null}
+        kind={opened?.kind ?? 'audio'}
+        language={opened ? { code: opened.code, name: opened.name } : undefined}
+        onClose={() => setOpened(null)}
+        onChanged={reload}
+      />
 
       <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
         <DialogContent data-confirm>
           <DialogHeader>
             <DialogTitle>Clean up the {name.toLowerCase()} library?</DialogTitle>
             <DialogDescription>
-              {count(preview.files)} file{preview.files === 1 ? '' : 's'} will be written anew, one at a time. The tracks taken out are gone for good.
+              {count(preview.files)} file{preview.files === 1 ? '' : 's'} written anew, one at a time. What is taken out is gone for good.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className='flex flex-col gap-2 text-sm'>
-            <p><span className='text-muted-foreground'>Audio taken out:</span> {rules.audio.length ? rules.audio.map(nameOf).join(', ') : 'none'}</p>
-            <p><span className='text-muted-foreground'>Subtitles taken out:</span> {rules.subtitles.length ? rules.subtitles.map(nameOf).join(', ') : 'none'}</p>
+            <p><span className='text-muted-foreground'>Audio out:</span> {rules.audio.length ? rules.audio.map(nameOf).join(', ') : 'none'}</p>
+            <p><span className='text-muted-foreground'>Subtitles out:</span> {rules.subtitles.length ? rules.subtitles.map(nameOf).join(', ') : 'none'}</p>
           </DialogBody>
           <DialogFooter>
             <Button variant='secondary' onClick={() => setConfirming(false)}>Cancel</Button>
@@ -309,32 +242,27 @@ export default function Tracks() {
   // Reading the tracks and cleaning go on in the background: the counts follow.
   useEvery(load, 15000);
 
+  if (scopes === null) return <Skeleton className='h-96 w-full' />;
+  const item = SCOPES.find((one) => one.key === tab)!;
   return (
-    <div className='flex flex-col gap-6'>
-      {scopes === null ? <Skeleton className='h-96 w-full' /> : (
-        <Tabs value={tab} onValueChange={(value) => setTab(value as TrackScopeName)} className='gap-4'>
-          <TabsList>
-            {SCOPES.map((item) => (
-              <TabsTab key={item.key} value={item.key}>
-                {item.label}
-                {scopes[item.key].rules.enabled && <StatusTag variant='info' className='ml-1.5'>On</StatusTag>}
-              </TabsTab>
-            ))}
-          </TabsList>
-          {SCOPES.map((item) => (
-            <TabsPanel key={item.key} value={item.key}>
-              <ScopePanel
-                library={item.key}
-                name={item.label}
-                scope={scopes[item.key]}
-                update={(change) => setScopes((current) => (current ? { ...current, [item.key]: change(current[item.key]) } : current))}
-                held={held}
-                reload={() => void load()}
-              />
-            </TabsPanel>
-          ))}
-        </Tabs>
-      )}
+    <div className='flex flex-col gap-3'>
+      <ToggleGroup aria-label='Library' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
+        {SCOPES.map((one) => (
+          <ToggleGroupItem key={one.key} value={one.key}>
+            {one.label} {scopes[one.key].rules.enabled && <span className='size-1.5 bg-success' role='img' aria-label='on' />}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {/* Keyed: a switch not saved yet belongs to its library, and is saved when it is left. */}
+      <ScopePanel
+        key={item.key}
+        library={item.key}
+        name={item.label}
+        scope={scopes[item.key]}
+        update={(change) => setScopes((current) => (current ? { ...current, [item.key]: change(current[item.key]) } : current))}
+        held={held}
+        reload={() => void load()}
+      />
     </div>
   );
 }

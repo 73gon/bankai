@@ -31,14 +31,12 @@ export function swarmWords(swarm: SwarmVerdict | undefined, seeders: number): st
 export function SwarmSeeds({ swarm, seeders }: { swarm?: SwarmVerdict; seeders: number }) {
   const state = swarm?.state ?? 'unchecked';
   const words = swarmWords(swarm, seeders);
+  // A plain title, no tooltip part: a review has one of these in each of its hundreds of rows.
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className={cn('inline-flex items-center justify-end gap-1.5 tabular-nums', LOOK[state].text)} aria-label={words} />}>
-        <span aria-hidden='true' className={cn('size-1.5 shrink-0 rounded-full', LOOK[state].dot)} />
-        {state === 'dead' ? 'dead' : seeders}
-      </TooltipTrigger>
-      <TooltipContent>{words}</TooltipContent>
-    </Tooltip>
+    <span className={cn('inline-flex items-center justify-end gap-1.5 tabular-nums', LOOK[state].text)} title={words}>
+      <span aria-hidden='true' className={cn('size-1.5 shrink-0', LOOK[state].dot)} />
+      {state === 'dead' ? 'dead' : seeders}
+    </span>
   );
 }
 
@@ -48,7 +46,7 @@ export function SwarmDot({ swarm }: { swarm: SwarmVerdict }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className='mr-1.5 inline-flex p-1 align-middle' role='img' aria-label={words} />}>
-        <span aria-hidden='true' className={cn('size-1.5 rounded-full', LOOK[swarm.state].dot)} />
+        <span aria-hidden='true' className={cn('size-1.5', LOOK[swarm.state].dot)} />
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>
     </Tooltip>
@@ -63,8 +61,8 @@ export function SwarmNote({ swarm }: { swarm?: SwarmVerdict | null }) {
   const words = swarmWords(swarm, swarm.listed ?? 0);
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className='inline-flex items-center gap-1.5 whitespace-nowrap font-sans text-xs text-muted-foreground' aria-label={words} />}>
-        <span aria-hidden='true' className={cn('size-1.5 shrink-0 rounded-full', LOOK[swarm.state].dot)} />
+      <TooltipTrigger render={<span className='inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-muted-foreground' aria-label={words} />}>
+        <span aria-hidden='true' className={cn('size-1.5 shrink-0', LOOK[swarm.state].dot)} />
         {NOTE[swarm.state]}
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>

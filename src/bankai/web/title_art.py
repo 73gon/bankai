@@ -76,8 +76,19 @@ def every() -> list[dict[str, Any]]:
     return out
 
 
+def _files(db: sqlite3.Connection, title_id: str) -> list[dict[str, Any]]:
+    """A film's files as the track reader found them: picture, length, audio and subtitle tracks."""
+    out = []
+    for file in db.execute("SELECT path, container, duration, video_codec, bit_depth, width, height, hdr FROM files"
+                           " WHERE title_id = ? AND probed = 1 ORDER BY size DESC", (title_id,)).fetchall():
+        tracks = [dict(item) for item in db.execute(
+            "SELECT kind, lang, codec, channels, name, forced FROM tracks WHERE path = ? ORDER BY idx", (file["path"],))]
+        out.append({**dict(file), "tracks": tracks})
+    return out
+
+
 def one(title_id: str) -> dict[str, Any] | None:
-    """A title's facts: plot and tagline in English and German, rating, runtime, age, genres, its people."""
+    """A title's facts: plot and tagline in English and German, rating, runtime, age, genres, its people, a film's files."""
     path = library_index.path()
     if _stamp(path) is None:
         return None
@@ -88,6 +99,7 @@ def one(title_id: str) -> dict[str, Any] | None:
                 return None
             text = {item["lang"]: {"title": item["title"], "plot": item["plot"], "tagline": item["tagline"]}
                     for item in db.execute("SELECT lang, title, plot, tagline FROM title_text WHERE title_id = ?", (title_id,))}
+            files = _files(db, title_id) if row["kind"] == "movie" else []
             people = [dict(item) for item in db.execute(
                 "SELECT role, name, character FROM people WHERE title_id = ? ORDER BY ord LIMIT 12", (title_id,))]
     except sqlite3.Error:
@@ -95,5 +107,5 @@ def one(title_id: str) -> dict[str, Any] | None:
     return {
         "id": title_id, "text": text, "people": people, "rating": row["rating"], "runtime": row["runtime"],
         "age_rating": row["age_rating"], "genres": json.loads(row["genres"] or "[]"), "original_title": row["original_title"],
-        "trailer_youtube": row["trailer_youtube"], "imdb_id": row["imdb_id"],
+        "trailer_youtube": row["trailer_youtube"], "imdb_id": row["imdb_id"], "files": files,
     }

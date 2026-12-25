@@ -1,27 +1,22 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
-import { Server as ServerIcon, RefreshCw, Film, Tv, Sparkles, BookOpen, Loader2, Plus, Trash2, ChevronDown, ChevronRight, Pencil, GripVertical, TriangleAlert, MoveRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { ChevronRight, FolderCog, GripVertical, MoveRight, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle, Input, InputGroup, InputGroupAddon, InputGroupInput, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Skeleton, Spinner, ToggleGroup, ToggleGroupItem, cn,
+} from '@zonsh/ui';
+import { api, type LibraryMove, type LibraryMovePlan, type ServerDirKind, type ServerSeason, type ServerTitle } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { api, type LibraryMove, type LibraryMovePlan, type ServerTitle, type ServerSeason, type ServerDirKind } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { Button } from '@zonsh/ui';
-import { Badge } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Card, cn } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
 
 // Anime is listed here too: this page is where anything already on the server
 // is added and renamed, whichever library it belongs to.
 type LibraryKind = ServerDirKind | 'manga';
-const KINDS: { kind: LibraryKind; title: string; icon: typeof Film; hint: string }[] = [
-  { kind: 'movie', title: 'Movies', icon: Film, hint: '/mnt/g/media/movies' },
-  { kind: 'show', title: 'Shows', icon: Tv, hint: '/mnt/g/media/shows' },
-  { kind: 'anime', title: 'Anime', icon: Sparkles, hint: '/mnt/g/media/shows_anime' },
-  // Manga's folders are its settings' (Manga -> Settings): shown and dropped onto, not edited here.
-  { kind: 'manga', title: 'Manga', icon: BookOpen, hint: '' },
+const KINDS: { kind: LibraryKind; title: string; hint: string }[] = [
+  { kind: 'movie', title: 'Films', hint: '/mnt/g/media/movies' },
+  { kind: 'show', title: 'Shows', hint: '/mnt/g/media/shows' },
+  { kind: 'anime', title: 'Anime', hint: '/mnt/g/media/shows_anime' },
+  // Manga's folders are its settings': shown and dropped onto, not edited here.
+  { kind: 'manga', title: 'Manga', hint: '' },
 ];
 
 // The title being dragged, kept here as well as in the drag's data: dragover cannot read the data.
@@ -34,123 +29,66 @@ type RenameTarget = {
   path: string;
 };
 
-function PathText({ text, tooltip, className }: { text: string; tooltip: string; className?: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className={className} />}>{text}</TooltipTrigger>
-      <TooltipContent className='font-mono'>{tooltip}</TooltipContent>
-    </Tooltip>
-  );
+/** "movies_en" of "/mnt/g/media/movies_en", with the drive: "G movies_en". */
+function rootName(path: string): { drive: string; name: string } {
+  return { drive: /^\/mnt\/([a-z])\//i.exec(path)?.[1].toUpperCase() ?? '', name: path.split('/').filter(Boolean).pop() ?? path };
 }
 
-function fmtSize(bytes: number): string {
-  if (!bytes) return '';
-  const gb = bytes / 1024 ** 3;
-  if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
+const ROW = 'group flex min-h-7 w-full items-center gap-1.5 px-3 text-left text-[13.5px]';
+
+function RenameButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <Button size='icon-sm' variant='ghost' onClick={onClick} aria-label={label} title={label} className='ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'><Pencil /></Button>
+  );
 }
 
 function ShowRow({ it, onRename }: { it: ServerTitle; onRename: (target: RenameTarget) => void }) {
   const [open, setOpen] = useState(false);
   const [seasons, setSeasons] = useState<ServerSeason[] | null>(null);
-  const [loading, setLoading] = useState(false);
   const [openSeasons, setOpenSeasons] = useState<Record<string, boolean>>({});
   const canExpand = it.present && !!it.location;
 
   async function toggle() {
     if (!canExpand) return;
-    const next = !open;
-    setOpen(next);
-    if (next && seasons === null) {
-      setLoading(true);
-      try {
-        const r = await api.serverShow(it.location!);
-        setSeasons(r.seasons);
-      } catch (e: any) {
-        toast.error(e.message);
-        setSeasons([]);
-      } finally {
-        setLoading(false);
-      }
+    setOpen(!open);
+    if (open || seasons !== null) return;
+    try {
+      setSeasons((await api.serverShow(it.location!)).seasons);
+    } catch (e: any) {
+      toast.error(e.message);
+      setSeasons([]);
     }
   }
 
   return (
-    <div className='rounded-item'>
-      <button
-        onClick={toggle}
-        disabled={!canExpand}
-        className='flex w-full items-center justify-between gap-3 rounded-item material-row px-2 py-1.5 text-left focus-ring disabled:cursor-default'
-      >
-        <span className='flex min-w-0 items-center gap-1.5'>
-          {canExpand ? (
-            open ? (
-              <ChevronDown className='h-4 w-4 shrink-0 text-muted-foreground' />
-            ) : (
-              <ChevronRight className='h-4 w-4 shrink-0 text-muted-foreground' />
-            )
-          ) : (
-            <span className='w-4 shrink-0' />
-          )}
-          {it.location ? <PathText text={it.name} tooltip={it.location} className='truncate text-sm' /> : <span className='truncate text-sm'>{it.name}</span>}
-        </span>
+    <div>
+      <button type='button' onClick={() => void toggle()} disabled={!canExpand} aria-expanded={open} title={it.location ?? undefined} className={cn(ROW, 'focus-ring enabled:cursor-pointer enabled:hover:bg-card')}>
+        <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90', !canExpand && 'invisible')} aria-hidden='true' />
+        <span className='truncate'>{it.name}</span>
       </button>
       {open && (
-        <div className='ml-6 mt-1 space-y-2 border-l border-border/60 pl-3'>
-          {loading ? (
-            <p className='py-2 text-xs text-muted-foreground'>Scanning…</p>
-          ) : !seasons || seasons.length === 0 ? (
-            <p className='py-2 text-xs text-muted-foreground'>No episodes found.</p>
-          ) : (
-            seasons.map((se) => {
-              const sOpen = openSeasons[se.name] ?? false;
+        <div className='pb-1 pl-5'>
+          {seasons === null ? <Spinner className='mx-3 my-2 size-3.5' />
+            : seasons.length === 0 ? <p className='px-3 py-1 text-[13px] text-muted-foreground'>No episodes</p>
+            : seasons.map((season) => {
+              const shown = openSeasons[season.name] ?? seasons.length === 1;
               return (
-                <div key={se.name}>
-                  <button
-                    onClick={() => setOpenSeasons((s) => ({ ...s, [se.name]: !sOpen }))}
-                    className='flex w-full items-center gap-1.5 rounded-item material-row px-1 py-1 text-left text-xs font-medium text-muted-foreground focus-ring'
-                  >
-                    {sOpen ? <ChevronDown className='h-3.5 w-3.5 shrink-0' /> : <ChevronRight className='h-3.5 w-3.5 shrink-0' />}
-                    {se.name}
-                    <Badge variant='secondary' size='sm'>{se.episodes.length}</Badge>
+                <div key={season.name}>
+                  <button type='button' aria-expanded={shown} onClick={() => setOpenSeasons((current) => ({ ...current, [season.name]: !shown }))} className={cn(ROW, 'cursor-pointer text-[13px] text-foreground-soft hover:bg-card focus-ring')}>
+                    <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform', shown && 'rotate-90')} aria-hidden='true' />
+                    {season.name}
+                    <span className='font-mono text-[12.5px] text-muted-foreground'>{season.episodes.length}</span>
                   </button>
-                  {sOpen &&
-                    (se.episodes.length === 0 ? (
-                      <p className='pl-6 text-xs text-muted-foreground/70'>No files.</p>
-                    ) : (
-                      se.episodes.map((ep) => (
-                        <div key={ep.path} className='flex items-center justify-between gap-3 rounded-item px-2 py-1 pl-6 hover:bg-control-hover/50'>
-                          <div className='min-w-0'>
-                            <Tooltip>
-                              <TooltipTrigger render={<span className='truncate text-xs' />}>{ep.name}</TooltipTrigger>
-                              <TooltipContent className='font-mono'>{ep.path}</TooltipContent>
-                            </Tooltip>
-                          </div>
-                          <div className='ml-auto flex shrink-0 items-center gap-1'>
-                            <span className='font-mono text-[11px] tabular-nums text-muted-foreground'>{fmtSize(ep.size)}</span>
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <Button
-                                    size='icon-sm'
-                                    variant='ghost'
-                                    onClick={() => onRename({ kind: 'episode', name: ep.name, path: ep.path })}
-                                    aria-label='Rename this episode file'
-                                  />
-                                }
-                              >
-                                <Pencil />
-                              </TooltipTrigger>
-                              <TooltipContent>Rename this episode file</TooltipContent>
-                            </Tooltip>
-                          </div>
-                        </div>
-                      ))
-                    ))}
+                  {shown && season.episodes.map((episode) => (
+                    <div key={episode.path} className={cn(ROW, 'pl-8 font-mono text-[12.5px] hover:bg-card')} title={episode.path}>
+                      <span className='truncate'>{episode.name}</span>
+                      <RenameButton label='Rename the file' onClick={() => onRename({ kind: 'episode', name: episode.name, path: episode.path })} />
+                      <span className='shrink-0 text-muted-foreground'>{episode.size ? formatBytes(episode.size) : ''}</span>
+                    </div>
+                  ))}
                 </div>
               );
-            })
-          )}
+            })}
         </div>
       )}
     </div>
@@ -158,7 +96,7 @@ function ShowRow({ it, onRename }: { it: ServerTitle; onRename: (target: RenameT
 }
 
 /** A title that can be picked up and dropped on another library folder. */
-function DragRow({ it, moving, children }: { it: ServerTitle; moving: boolean; children: React.ReactNode }) {
+function DragRow({ it, moving, children }: { it: ServerTitle; moving: boolean; children: ReactNode }) {
   const can = it.present && !!it.location && !!it.directory && !moving;
   return (
     <div
@@ -177,7 +115,7 @@ function DragRow({ it, moving, children }: { it: ServerTitle; moving: boolean; c
       title={moving ? 'Being moved' : undefined}
     >
       {can && (
-        <GripVertical aria-hidden='true' className='pointer-events-none absolute top-2 -left-0.5 size-3.5 text-muted-foreground/0 transition-colors group-hover/drag:text-muted-foreground/70' />
+        <GripVertical aria-hidden='true' className='pointer-events-none absolute left-0 top-2 size-3 text-transparent group-hover/drag:text-muted-foreground' />
       )}
       {children}
     </div>
@@ -190,16 +128,16 @@ function useDropTarget(directory: string, enabled: boolean, onDrop: (location: s
   const [over, setOver] = useState(false);
   const accepts = () => enabled && dragging !== null && dragging.directory.toLocaleLowerCase() !== directory.toLocaleLowerCase();
   const handlers = {
-    onDragOver: (event: React.DragEvent) => {
+    onDragOver: (event: DragEvent) => {
       if (!accepts()) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
       if (!over) setOver(true);
     },
-    onDragLeave: (event: React.DragEvent) => {
+    onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
     },
-    onDrop: (event: React.DragEvent) => {
+    onDrop: (event: DragEvent) => {
       setOver(false);
       const location = event.dataTransfer.getData(DRAG_TYPE) || dragging?.location;
       if (!accepts() || !location) return;
@@ -210,23 +148,15 @@ function useDropTarget(directory: string, enabled: boolean, onDrop: (location: s
   return { over, handlers };
 }
 
+const DROP = 'bg-brand/20 outline-2 -outline-offset-2 outline-brand';
+
 /** One library folder's titles; a title of another folder dropped on it is moved there. */
-function DirectoryGroup({
-  directory,
-  items,
-  dropTarget,
-  expandable,
-  renamable,
-  revision,
-  moving,
-  onRename,
-  onDrop,
-}: {
+function Folder({ directory, items, dropTarget, expandable, renamable, revision, moving, onRename, onDrop }: {
   directory: string;
-  renamable?: boolean;
   items: ServerTitle[];
   dropTarget: boolean;
   expandable?: boolean;
+  renamable?: boolean;
   revision: number;
   moving: Set<string>;
   onRename: (target: RenameTarget) => void;
@@ -234,126 +164,102 @@ function DirectoryGroup({
 }) {
   const { over, handlers } = useDropTarget(directory, dropTarget, onDrop);
   return (
-    <section
-      {...handlers}
-      className={cn('border-b border-border/60 transition-colors last:border-b-0', over && 'bg-primary/10 outline-2 -outline-offset-2 outline-primary/60')}
-    >
-      <div className='sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border/60 bg-control-surface px-3 py-1.5'>
-        <PathText text={directory} tooltip={directory} className='truncate font-mono text-[11px] text-foreground' />
-        <span className='shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground'>{over ? 'Drop to move here' : items.length}</span>
-      </div>
-      <div className='flex flex-col gap-0.5 px-1 py-1'>
-        {items.length === 0 ? (
-          <p className='px-2 py-3 text-center text-xs text-muted-foreground'>{over ? 'Drop to move here' : 'No matching titles in this folder.'}</p>
-        ) : expandable ? (
-          items.map((it) => (
-            <DragRow key={`${it.location}:${revision}`} it={it} moving={moving.has(it.location ?? '')}>
-              <ShowRow it={it} onRename={onRename} />
-            </DragRow>
-          ))
-        ) : (
-          items.map((it) => (
-            <DragRow key={it.location ?? it.name} it={it} moving={moving.has(it.location ?? '')}>
-              <div className='flex items-center justify-between gap-3 rounded-item px-2 py-1.5 hover:bg-control-hover/50'>
-                <Tooltip>
-                  <TooltipTrigger render={<span className='min-w-0 truncate text-sm' />}>{it.name}</TooltipTrigger>
-                  <TooltipContent className='font-mono'>{it.location || it.name}</TooltipContent>
-                </Tooltip>
-                {renamable && it.present && it.location && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size='icon-sm'
-                          variant='ghost'
-                          onClick={() => onRename({ kind: 'movie', name: it.name, path: it.location! })}
-                          aria-label='Rename the movie folder and matching file'
-                        />
-                      }
-                    >
-                      <Pencil />
-                    </TooltipTrigger>
-                    <TooltipContent>Rename the movie folder and matching file</TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-            </DragRow>
-          ))
-        )}
-      </div>
+    <section {...handlers} className={cn('pb-3', over && DROP)}>
+      <p className='sticky top-0 z-10 flex h-7 items-center justify-between gap-3 bg-raised px-3 font-mono text-[12.5px] text-foreground-soft'>
+        <span className='truncate' title={directory}>{directory}</span>
+        <span className='shrink-0 text-muted-foreground'>{over ? 'Move here' : items.length}</span>
+      </p>
+      {items.map((it) => (
+        <DragRow key={`${it.location ?? it.name}:${expandable ? revision : ''}`} it={it} moving={moving.has(it.location ?? '')}>
+          {expandable ? <ShowRow it={it} onRename={onRename} /> : (
+            <div className={cn(ROW, 'pl-[1.65rem] hover:bg-card')} title={it.location ?? undefined}>
+              <span className='truncate'>{it.name}</span>
+              {renamable && it.present && it.location && <RenameButton label='Rename the folder and its file' onClick={() => onRename({ kind: 'movie', name: it.name, path: it.location! })} />}
+            </div>
+          )}
+        </DragRow>
+      ))}
     </section>
   );
 }
 
-function Column({
-  title,
-  icon: Icon,
-  items,
-  filter,
-  expandable,
-  renamable,
-  directories,
-  revision,
-  moving,
-  onRename,
-  onDrop,
-}: {
+/** A root as a chip in its library's head: a title dropped on it is moved there, without scrolling to it. */
+function RootChip({ directory, onDrop }: { directory: string; onDrop: (location: string, targetRoot: string) => void }) {
+  const { over, handlers } = useDropTarget(directory, true, onDrop);
+  const { drive, name } = rootName(directory);
+  return (
+    <span {...handlers} title={directory} className={cn('shrink-0 rounded-item bg-foreground/8 px-1.5 py-0.5 font-mono text-[12px] text-foreground-soft', over && DROP)}>
+      {drive && <span className='mr-1 text-muted-foreground'>{drive}</span>}{name}
+    </span>
+  );
+}
+
+/** A library's folders: taken off, or another added. */
+function Roots({ title, dirs, hint, busy, onAdd, onRemove }: {
+  title: string; dirs: string[]; hint: string; busy: boolean; onAdd: (path: string) => Promise<void>; onRemove: (path: string) => void;
+}) {
+  const [path, setPath] = useState('');
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label={title + ' folders'} title='Folders' className='ml-auto shrink-0' />}><FolderCog /></PopoverTrigger>
+      <PopoverContent align='end' className='flex w-96 max-w-[92vw] flex-col gap-2'>
+        <PopoverTitle>{title}</PopoverTitle>
+        <ul>
+          {dirs.map((directory) => (
+            <li key={directory} className='flex items-center gap-2 border-b border-border font-mono text-[13px]'>
+              <span className='min-w-0 flex-1 truncate' title={directory}>{directory}</span>
+              <Button size='icon-sm' variant='ghost' onClick={() => onRemove(directory)} disabled={busy} aria-label={'Remove ' + directory} title='Remove from bankai; its files stay'><Trash2 /></Button>
+            </li>
+          ))}
+        </ul>
+        <form className='flex gap-1.5' onSubmit={(event) => { event.preventDefault(); if (path.trim()) void onAdd(path).then(() => setPath('')); }}>
+          <Input size='sm' className='flex-1 font-mono' value={path} onChange={(event) => setPath(event.target.value)} placeholder={hint} aria-label='Folder to add' />
+          <Button size='icon-sm' variant='secondary' type='submit' disabled={busy || !path.trim()} aria-label='Add the folder'><Plus /></Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** One library: its name, count and roots in a line, its titles folder by folder under it. */
+function Column({ title, items, filter, expandable, renamable, directories, manage, revision, moving, onRename, onDrop, className }: {
   title: string;
-  renamable?: boolean;
-  icon: React.ComponentType<{ className?: string }>;
   items: ServerTitle[];
   filter: string;
   expandable?: boolean;
+  renamable?: boolean;
   directories: string[];
+  manage?: ReactNode;
   revision: number;
   moving: Set<string>;
   onRename: (target: RenameTarget) => void;
   onDrop: (location: string, targetRoot: string) => void;
+  className?: string;
 }) {
-  const needle = filter.toLowerCase();
-  const filtered = items.filter((i) => i.name.toLowerCase().includes(needle));
-  const groups = directories.map((directory) => ({
-    directory,
-    target: true,
-    items: filtered.filter((item) => item.directory?.toLocaleLowerCase() === directory.toLocaleLowerCase()),
-  }));
-  const ungrouped = filtered.filter(
-    (item) => !directories.some((directory) => item.directory?.toLocaleLowerCase() === directory.toLocaleLowerCase()),
-  );
-  if (ungrouped.length > 0) groups.push({ directory: 'Other / unavailable', target: false, items: ungrouped });
+  const needle = filter.trim().toLowerCase();
+  const filtered = needle ? items.filter((item) => item.name.toLowerCase().includes(needle)) : items;
+  const same = (item: ServerTitle, directory: string) => item.directory?.toLocaleLowerCase() === directory.toLocaleLowerCase();
+  const groups = directories.map((directory) => ({ directory, target: true, items: filtered.filter((item) => same(item, directory)) }));
+  const loose = filtered.filter((item) => !directories.some((directory) => same(item, directory)));
+  if (loose.length > 0) groups.push({ directory: 'Elsewhere', target: false, items: loose });
   return (
-    <div className='flex min-h-0 min-w-0 flex-col max-md:h-[32rem]'>
-      <div className='flex items-center justify-between gap-2 border-b border-border px-3 py-2.5'>
-        <h2 className='flex items-center gap-2 font-heading text-lg font-light'>
-          <Icon className='size-4 text-muted-foreground' /> {title}
-        </h2>
-        <span className='font-mono text-[11px] tabular-nums text-muted-foreground'>{items.length} titles</span>
+    <div className={cn('flex min-h-0 min-w-0 flex-col bg-background', className)}>
+      <div className='flex h-10 shrink-0 items-center gap-2 bg-card pl-3 pr-1.5'>
+        <h2 className='text-[15px]'>{title}</h2>
+        <span className='font-mono text-[12.5px] text-muted-foreground'>{needle ? `${filtered.length} of ${items.length}` : items.length}</span>
+        <span className='no-bar flex min-w-0 gap-1 overflow-x-auto'>{directories.map((directory) => <RootChip key={directory} directory={directory} onDrop={onDrop} />)}</span>
+        {manage}
       </div>
-      <div className='min-h-0 flex-1 overflow-y-auto'>
-        {groups.length === 0 ? (
-          <p className='py-6 text-center text-sm text-muted-foreground'>No folders.</p>
-        ) : (
-          groups.map((group) => (
-            <DirectoryGroup
-              key={group.directory}
-              directory={group.directory}
-              items={group.items}
-              dropTarget={group.target}
-              expandable={expandable}
-              renamable={renamable}
-              revision={revision}
-              moving={moving}
-              onRename={onRename}
-              onDrop={onDrop}
-            />
-          ))
-        )}
+      <div className='page-ground min-h-0 flex-1 overflow-y-auto'>
+        {groups.filter((group) => !needle || group.items.length).map((group) => (
+          <Folder key={group.directory} directory={group.directory} items={group.items} dropTarget={group.target} expandable={expandable} renamable={renamable} revision={revision} moving={moving} onRename={onRename} onDrop={onDrop} />
+        ))}
       </div>
     </div>
   );
 }
 
-const KIND_NAME: Record<LibraryKind, string> = { movie: 'movie', show: 'show', anime: 'anime', manga: 'manga' };
+const KIND_NAME: Record<LibraryKind, string> = { movie: 'film', show: 'show', anime: 'anime', manga: 'manga' };
 
 export default function Server() {
   const [contents, setContents] = useState<Record<LibraryKind, ServerTitle[]>>({ movie: [], show: [], anime: [], manga: [] });
@@ -366,7 +272,8 @@ export default function Server() {
   const [renameTitle, setRenameTitle] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
   const [dirs, setDirs] = useState<Record<LibraryKind, string[]>>({ movie: [], show: [], anime: [], manga: [] });
-  const [draft, setDraft] = useState<Record<ServerDirKind, string>>({ movie: '', show: '', anime: '' });
+  // The one library a phone has room for.
+  const [narrow, setNarrow] = useState<LibraryKind>('movie');
   const [dirBusy, setDirBusy] = useState(false);
   // A drop, checked by the server, waiting for the user's word.
   const [proposal, setProposal] = useState<LibraryMovePlan | null>(null);
@@ -456,7 +363,7 @@ export default function Server() {
     try {
       const started = await api.startLibraryMove(proposal.source, proposal.target.slice(0, proposal.target.lastIndexOf('/')));
       setMoves((current) => [...current, started]);
-      toast.success(`Moving ${started.title}: the Dashboard's Workers card shows how far`);
+      toast.success(`Moving ${started.title}`);
       setProposal(null);
     } catch (e: any) {
       toast.error(e.message);
@@ -471,8 +378,7 @@ export default function Server() {
     try {
       const r = await api.addServerDir(kind, path.trim());
       setDirs((current) => ({ ...current, [kind]: r.dirs }));
-      setDraft((current) => ({ ...current, [kind]: '' }));
-      toast.success('Directory added');
+      toast.success('Folder added');
       await load(true);
     } catch (e: any) {
       toast.error(e.message);
@@ -486,7 +392,7 @@ export default function Server() {
     try {
       const r = await api.removeServerDir(kind, path);
       setDirs((current) => ({ ...current, [kind]: r.dirs }));
-      toast.success('Directory removed');
+      toast.success('Folder removed');
       await load(true);
     } catch (e: any) {
       toast.error(e.message);
@@ -504,7 +410,7 @@ export default function Server() {
     if (!renameTarget) return;
     const title = renameTitle.trim();
     if (!title) {
-      toast.error('Enter a title.');
+      toast.error('No name given');
       return;
     }
     setRenameBusy(true);
@@ -513,9 +419,9 @@ export default function Server() {
       toast.success(
         result.renamed
           ? renameTarget.kind === 'movie'
-            ? 'Movie folder and matching file renamed.'
-            : 'Episode file renamed.'
-          : 'The title is already unchanged.',
+            ? 'Folder and file renamed'
+            : 'File renamed'
+          : 'Nothing changed',
       );
       setRenameTarget(null);
       setRenameTitle('');
@@ -529,71 +435,55 @@ export default function Server() {
 
   const otherKind = proposal && proposal.from_kind !== proposal.to_kind;
 
-  // Edge to edge: the page's gutter given back, square panels that are part of the page, not cards on it.
   return (
-    <div className='-mx-(--page-gutter) -mb-6 flex h-full min-h-0 flex-col md:overflow-hidden'>
-      <header className='flex flex-wrap items-center justify-between gap-3 px-(--page-gutter) pb-4'>
-        <div className='flex gap-2'>
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder='Search titles…' className='w-64' />
-          <Button variant='secondary' onClick={() => load(true)} disabled={rescanning}>
-            {rescanning ? <Loader2 className='h-4 w-4 animate-spin' /> : <RefreshCw className='h-4 w-4' />}
-            Rescan
-          </Button>
+    <div className='-mx-(--page-gutter) -mb-3.5 flex h-[calc(100%+0.875rem)] min-h-0 flex-col'>
+      <div className='flex flex-wrap items-center gap-2 px-(--page-gutter) pb-3'>
+        <InputGroup className='w-56 max-md:w-full'>
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder='Title' aria-label='Title' />
+        </InputGroup>
+        <ToggleGroup aria-label='Library' className='md:hidden' value={[narrow]} onValueChange={(value) => value[0] && setNarrow(value[0] as LibraryKind)}>
+          {KINDS.map(({ kind, title }) => <ToggleGroupItem key={kind} value={kind}>{title}</ToggleGroupItem>)}
+        </ToggleGroup>
+        <Button size='icon-sm' variant='ghost' className='ml-auto' onClick={() => void load(true)} disabled={rescanning} aria-label='Rescan' title='Rescan the folders'>
+          <RefreshCw className={rescanning ? 'animate-spin' : ''} />
+        </Button>
+      </div>
+      {error ? <p className='px-(--page-gutter) py-6 text-destructive'>{error}</p> : loading ? <Skeleton className='min-h-80 flex-1' /> : (
+        <div className='grid min-h-0 flex-1 gap-px border-t border-border bg-border md:grid-cols-2 md:grid-rows-2 xl:grid-cols-4 xl:grid-rows-1'>
+          {KINDS.map(({ kind, title, hint }) => (
+            <Column
+              key={kind}
+              title={title}
+              items={contents[kind]}
+              directories={dirs[kind]}
+              manage={kind !== 'manga' && <Roots title={title} dirs={dirs[kind]} hint={hint} busy={dirBusy} onAdd={(path) => addDir(kind, path)} onRemove={(path) => void removeDir(kind, path)} />}
+              filter={filter}
+              renamable={kind === 'movie'}
+              expandable={kind === 'show' || kind === 'anime'}
+              revision={revision}
+              moving={moving}
+              onRename={openRename}
+              onDrop={proposeMove}
+              className={kind === narrow ? undefined : 'max-md:hidden'}
+            />
+          ))}
         </div>
-      </header>
-
-      <Card variant='region' className='grid gap-0 divide-border/60 border-x-0 [--card-padding:0px] max-md:divide-y md:grid-cols-2 md:divide-x xl:grid-cols-4'>
-        {KINDS.map(({ kind, title, icon, hint }) => (
-          <DirManager
-            key={kind}
-            title={title}
-            icon={icon}
-            hint={hint}
-            dirs={dirs[kind]}
-            readOnly={kind === 'manga'}
-            value={kind === 'manga' ? '' : draft[kind]}
-            onChange={(value) => kind !== 'manga' && setDraft((current) => ({ ...current, [kind]: value }))}
-            onAdd={() => kind !== 'manga' && addDir(kind, draft[kind])}
-            onRemove={(p) => kind !== 'manga' && removeDir(kind, p)}
-            onDrop={proposeMove}
-            busy={dirBusy}
-          />
-        ))}
-      </Card>
-
-      {error ? (
-        <Empty>
-          <EmptyMedia><ServerIcon /></EmptyMedia>
-          <EmptyTitle>Could not read server</EmptyTitle>
-          <EmptyDescription>{error}</EmptyDescription>
-        </Empty>
-      ) : loading ? (
-        <Skeleton shape='card' className='min-h-0 flex-1 rounded-none' />
-      ) : (
-        <Card
-          variant='region'
-          className='-mt-px grid min-h-0 flex-1 gap-0 divide-border/60 border-x-0 [--card-padding:0px] max-md:divide-y md:grid-cols-2 md:divide-x xl:grid-cols-4'
-        >
-          <Column title='Movies' icon={Film} items={contents.movie} directories={dirs.movie} filter={filter} renamable revision={revision} moving={moving} onRename={openRename} onDrop={proposeMove} />
-          <Column title='Shows' icon={Tv} items={contents.show} directories={dirs.show} filter={filter} expandable revision={revision} moving={moving} onRename={openRename} onDrop={proposeMove} />
-          <Column title='Anime' icon={Sparkles} items={contents.anime} directories={dirs.anime} filter={filter} expandable revision={revision} moving={moving} onRename={openRename} onDrop={proposeMove} />
-          <Column title='Manga' icon={BookOpen} items={contents.manga} directories={dirs.manga} filter={filter} revision={revision} moving={moving} onRename={openRename} onDrop={proposeMove} />
-        </Card>
       )}
 
       <AlertDialog open={!!proposal} onOpenChange={(open) => !open && !moveBusy && setProposal(null)}>
         <AlertDialogContent size='default'>
           <AlertDialogHeader>
-            <AlertDialogTitle>{otherKind ? `Move a ${KIND_NAME[proposal!.from_kind]} into a ${KIND_NAME[proposal!.to_kind]} folder?` : 'Move this title?'}</AlertDialogTitle>
+            <AlertDialogTitle>{otherKind ? `Move a ${KIND_NAME[proposal!.from_kind]} into a ${KIND_NAME[proposal!.to_kind]} folder?` : 'Move?'}</AlertDialogTitle>
             <AlertDialogDescription>
               {proposal?.same_drive
-                ? 'Both folders are on one drive: the title is renamed into place at once.'
-                : 'The folders are on different drives: every file is copied, written out and checked, and the original is removed only once the copy is whole. If anything fails, the original stays as it is.'}
+                ? 'Same drive: renamed into place at once.'
+                : 'Another drive: copied and checked, the original removed only once the copy is whole.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {proposal && (
             <div className='flex flex-col gap-3 text-sm'>
-              <div className='flex flex-col gap-1 rounded-item border border-field-edge bg-field-surface px-3 py-2 font-mono text-xs'>
+              <div className='flex flex-col gap-1 bg-field-surface px-3 py-2 font-mono text-[12.5px]'>
                 <span className='truncate' title={proposal.source}>{proposal.source}</span>
                 <span className='flex items-center gap-1.5 truncate text-foreground' title={proposal.target}>
                   <MoveRight className='size-3.5 shrink-0 text-muted-foreground' /> {proposal.target}
@@ -612,7 +502,7 @@ export default function Server() {
           <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setProposal(null)} disabled={moveBusy}>Cancel</Button>
             <Button variant={otherKind ? 'destructive' : 'primary'} onClick={() => void startMove()} disabled={moveBusy}>
-              {moveBusy ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <MoveRight data-icon='inline-start' />}
+              {moveBusy ? <Spinner /> : <MoveRight data-icon='inline-start' />}
               {otherKind ? 'Move anyway' : 'Move'}
             </Button>
           </AlertDialogFooter>
@@ -628,113 +518,28 @@ export default function Server() {
           }
         }}
       >
-        <DialogContent className='max-w-xl'>
+        <DialogContent data-confirm className='w-[min(40rem,92vw)]'>
           <DialogHeader>
-            <DialogTitle>Rename {renameTarget?.kind === 'movie' ? 'movie' : 'episode'}</DialogTitle>
-            <DialogDescription>
-              {renameTarget?.kind === 'movie'
-                ? 'The media-server movie folder and files with the matching basename will be renamed.'
-                : 'Only this episode file will be renamed; its show and season folders remain unchanged.'}
-            </DialogDescription>
+            <DialogTitle>Rename {renameTarget?.kind === 'movie' ? 'film' : 'episode'}</DialogTitle>
+            <DialogDescription>{renameTarget?.kind === 'movie' ? 'The folder and the files named like it.' : 'This file alone.'}</DialogDescription>
           </DialogHeader>
-          <div className='flex flex-col gap-1.5'>
-            <label htmlFor='server-rename-title' className='text-xs text-muted-foreground'>New title</label>
-            <Input
-              id='server-rename-title'
-              value={renameTitle}
-              onChange={(event) => setRenameTitle(event.target.value)}
-              onKeyDown={(event) => event.key === 'Enter' && void renameServerItem()}
-              autoFocus
-            />
-          </div>
+          <Input
+            aria-label='New name'
+            className='font-mono'
+            value={renameTitle}
+            onChange={(event) => setRenameTitle(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && void renameServerItem()}
+            autoFocus
+          />
           <DialogFooter>
             <Button variant='secondary' onClick={() => setRenameTarget(null)} disabled={renameBusy}>Cancel</Button>
             <Button onClick={() => void renameServerItem()} disabled={renameBusy || !renameTitle.trim()}>
-              {renameBusy ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <Pencil data-icon='inline-start' />}
+              {renameBusy ? <Spinner /> : <Pencil data-icon='inline-start' />}
               Rename
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-/** A folder at the top: drop a title on it to move it there. */
-function DirRow({ directory, readOnly, busy, onRemove, onDrop }: {
-  directory: string;
-  readOnly?: boolean;
-  busy: boolean;
-  onRemove: (p: string) => void;
-  onDrop: (location: string, targetRoot: string) => void;
-}) {
-  const { over, handlers } = useDropTarget(directory, true, onDrop);
-  return (
-    <div
-      {...handlers}
-      className={cn('flex h-7 items-center justify-between gap-2 rounded-item bg-control-surface pl-2 transition-colors', over && 'bg-primary/15 outline-2 -outline-offset-2 outline-primary/60')}
-    >
-      <code className='truncate font-mono text-[11px]'>{over ? 'Drop to move here' : directory}</code>
-      {!readOnly && (
-        <Button size='icon-sm' variant='ghost' onClick={() => onRemove(directory)} disabled={busy} title='Remove' aria-label={`Remove ${directory}`}>
-          <Trash2 className='size-3.5 text-destructive' />
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function DirManager({
-  title,
-  icon: Icon,
-  dirs,
-  value,
-  onChange,
-  onAdd,
-  onRemove,
-  busy,
-  hint,
-  readOnly,
-  onDrop,
-}: {
-  title: string;
-  hint: string;
-  icon: React.ComponentType<{ className?: string }>;
-  dirs: string[];
-  value: string;
-  onChange: (v: string) => void;
-  onAdd: () => void;
-  onRemove: (p: string) => void;
-  busy: boolean;
-  readOnly?: boolean;
-  onDrop: (location: string, targetRoot: string) => void;
-}) {
-  return (
-    <div className='flex flex-col gap-1.5 px-3 py-2.5'>
-      <div className='flex items-center gap-2 text-xs font-medium text-muted-foreground'>
-        <Icon className='size-3.5' /> {title} folders
-        {readOnly && <span className='ml-auto text-[10px] font-normal'>set in Manga → Settings</span>}
-      </div>
-      {dirs.length === 0 ? (
-        <p className='text-xs text-muted-foreground'>No folders configured.</p>
-      ) : (
-        dirs.map((d) => <DirRow key={d} directory={d} readOnly={readOnly} busy={busy} onRemove={onRemove} onDrop={onDrop} />)
-      )}
-      {!readOnly && (
-        <div className='flex gap-1.5'>
-          <Input
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && onAdd()}
-            placeholder={hint}
-            size='sm'
-            className='flex-1 font-mono text-xs'
-          />
-          <Button size='icon-sm' variant='secondary' onClick={onAdd} disabled={busy || !value.trim()} aria-label='Add folder'>
-            <Plus className='size-3.5' />
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

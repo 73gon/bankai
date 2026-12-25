@@ -285,9 +285,9 @@ def test_cinemaz_is_searched_beside_avistaz(monkeypatch) -> None:
     monkeypatch.setattr("bankai.torrent.prowlarr.ProwlarrClient", Prowlarr)
     monkeypatch.setattr(avistaz, "configured", lambda site: True)
     monkeypatch.setattr(avistaz, "search", search)
-    direct._FOUND.clear()
+    direct._SEARCHES.clear()
     found, problem = asyncio.run(direct._found("das boot", "movie"))
-    direct._FOUND.clear()
+    direct._SEARCHES.clear()
     # One site refusing the login leaves the other's releases.
     assert sorted(asked) == ["avistaz", "cinemaz"]
     assert [row.indexer for row in found] == ["CinemaZ"] and found[0].audio_langs == ["de"]

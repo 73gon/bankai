@@ -2,7 +2,7 @@ import { usePolled } from '@/lib/polling';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Download, ExternalLink, HardDrive, Magnet, RefreshCw, Search, Star, Trash2, X } from 'lucide-react';
+import { Check, Download, ExternalLink, HardDrive, Magnet, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   api,
@@ -22,13 +22,15 @@ import { formatBytes, timeAgo } from '@/lib/utils';
 import { StatusTag, type StatusVariant } from '@/components/status-tag';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
+import { cn } from '@zonsh/ui';
+import { Seeds } from '@/components/find/find-bar';
+import { SelectionBar } from '@/components/selection-bar';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
+import { Tabs, TabsList, TabsPanel, TabsTab, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 
 const QUALITIES: FollowQuality[] = ['2160p', '1080p', '720p', '480p'];
 const QUALITY_ITEMS = QUALITIES.map((value) => ({ value, label: value }));
@@ -52,16 +54,16 @@ const code = (season: number, episode?: number | null) =>
   'S' + String(season).padStart(2, '0') + (episode ? 'E' + String(episode).padStart(2, '0') : '');
 
 function FolderSelect({ label, value, targets, onChange }: { label: string; value: string | undefined; targets: DirectTarget[]; onChange: (root: string) => void }) {
-  const items = targets.map((row) => ({ value: row.root, label: row.label }));
+  const items = targets.map((row) => ({ value: row.root, label: row.label.replace(' · ', ', ') }));
   return (
-    <label className='flex min-w-0 flex-col gap-1 text-xs text-muted-foreground'>
+    <label className='flex min-w-0 flex-col gap-1 text-[13px] text-muted-foreground'>
       {label}
       <Select items={items} value={value ?? ''} onValueChange={(next) => next && onChange(next)}>
         <SelectTrigger className='w-full min-w-0' aria-label={label}><SelectValue placeholder='Pick a folder' /></SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {targets.map((row) => (
-              <SelectItem key={row.root} value={row.root} disabled={!row.exists}>{row.label} — {row.root}</SelectItem>
+              <SelectItem key={row.root} value={row.root} disabled={!row.exists}>{row.label.replace(' · ', ', ')} <span className='font-mono text-[12px] text-muted-foreground'>{row.root}</span></SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
@@ -72,7 +74,7 @@ function FolderSelect({ label, value, targets, onChange }: { label: string; valu
 
 function QualitySelect({ value, onChange }: { value: FollowQuality; onChange: (value: FollowQuality) => void }) {
   return (
-    <label className='flex flex-col gap-1 text-xs text-muted-foreground'>
+    <label className='flex flex-col gap-1 text-[13px] text-muted-foreground'>
       Quality
       <Select items={QUALITY_ITEMS} value={value} onValueChange={(next) => next && onChange(next as FollowQuality)}>
         <SelectTrigger className='w-28' aria-label='Quality'><SelectValue /></SelectTrigger>
@@ -91,6 +93,7 @@ function QualitySelect({ value, onChange }: { value: FollowQuality; onChange: (v
 export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: () => void }) {
   const [quality, setQuality] = useState<FollowQuality>('1080p');
   const [preview, setPreview] = useState<FollowPreview | null>(null);
+  const [tries, setTries] = useState(0);
   const [loading, setLoading] = useState(true);
   const [roots, setRoots] = useState<FollowRoots>({});
   const [busy, setBusy] = useState(false);
@@ -110,7 +113,7 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tmdbId, quality]);
+  }, [tmdbId, quality, tries]);
 
   const targets = preview?.targets ?? [];
   const byLanguage = (language: string) => targets.filter((row) => row.language === language);
@@ -147,53 +150,35 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
 
   if (loading && !preview) {
     return (
-      <div className='flex min-h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground'>
-        <Spinner /> Counting episodes and looking at the releases…
-      </div>
+      <p className='flex items-center gap-2 py-6 text-[13px] text-muted-foreground'><Spinner className='size-4' /> Counting episodes and releases</p>
     );
   }
-  if (!preview) return null;
+  if (!preview) return <p className='flex items-center gap-2 text-[13px] text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>;
   const { counts, estimate } = preview;
   const toGet = counts.missing;
   const stored = preview.followed;
   const changed = !!stored && (stored.quality !== quality || stored.roots.German !== roots.German || stored.roots.English !== roots.English);
 
+  const held = counts.german + counts.english;
   return (
-    <div className='flex flex-col gap-4'>
-      <div className='grid gap-3 sm:grid-cols-3'>
-        <div className='flex flex-col gap-0.5 rounded-control surface-container p-3'>
-          <span className='eyebrow text-[11px]'>Show</span>
-          <span className='font-mono text-lg tabular-nums text-foreground'>{preview.seasons.length} seasons</span>
-          <span className='text-xs text-muted-foreground'>
-            {counts.episodes} episodes{counts.aired < counts.episodes ? `, ${counts.aired} aired` : ''}{preview.status ? ` · ${preview.status}` : ''}
-          </span>
-        </div>
-        <div className='flex flex-col gap-0.5 rounded-control surface-container p-3'>
-          <span className='eyebrow text-[11px]'>In the library</span>
-          <span className='font-mono text-lg tabular-nums text-foreground'>{counts.german + counts.english} of {counts.aired}</span>
-          <span className='text-xs text-muted-foreground'>
-            {counts.german} German · {counts.english} English{counts.downloading ? ` · ${counts.downloading} downloading` : ''}
-          </span>
-        </div>
-        <div className='flex flex-col gap-0.5 rounded-control surface-container p-3'>
-          <span className='eyebrow text-[11px]'>To download</span>
-          <span className='font-mono text-lg tabular-nums text-foreground'>≈ {formatBytes(estimate.bytes)}</span>
-          <span className='text-xs text-muted-foreground'>
-            {toGet} episodes, ~{formatBytes(estimate.per_episode)} each
-          </span>
-        </div>
+    <div className='flex min-h-0 flex-1 flex-col gap-4'>
+      <div className='flex flex-wrap items-end gap-x-10 gap-y-3'>
+        <Figure value={toGet} of='to download' note={`≈ ${formatBytes(estimate.bytes)}, ${formatBytes(estimate.per_episode)} each`} title={estimate.basis === 'releases' ? `From ${estimate.samples} ${quality} releases` : 'From the running time: too few releases to go by'} strong />
+        <Figure value={held} of={`of ${counts.aired} held`} note={`${counts.german} German, ${counts.english} English${counts.downloading ? `, ${counts.downloading} coming` : ''}`} />
+        <Figure value={preview.seasons.length} of={preview.seasons.length === 1 ? 'season' : 'seasons'} note={`${counts.episodes} episodes${preview.status ? `, ${preview.status.toLowerCase()}` : ''}`} />
       </div>
-      <p className='text-xs text-muted-foreground'>
-        {estimate.basis === 'releases'
-          ? `Estimated from ${estimate.samples} ${quality} releases on the indexers.`
-          : 'Estimated from the running time: the indexers gave too little to go by.'}
-        {preview.problem ? ` ${preview.problem}` : ''}
-      </p>
+      {preview.problem && <p className='text-[13px] text-warning'>{preview.problem}</p>}
 
-      <Table size='sm'>
+      <div className='grid gap-3 sm:grid-cols-[auto_1fr_1fr]'>
+        <QualitySelect value={quality} onChange={setQuality} />
+        <FolderSelect label='German audio goes to' value={roots.German} targets={byLanguage('German')} onChange={(root) => setRoots((old) => ({ ...old, German: root }))} />
+        <FolderSelect label='English only goes to' value={roots.English} targets={byLanguage('English')} onChange={(root) => setRoots((old) => ({ ...old, English: root }))} />
+      </div>
+
+      <Table variant='plain' size='sm' containerProps={{ className: 'mx-0 w-full' }}>
         <TableHeader>
           <TableRow>
-            <TableHead>Season</TableHead>
+            <TableHead className='w-full'>Season</TableHead>
             <TableHead numeric>Episodes</TableHead>
             <TableHead numeric>German</TableHead>
             <TableHead numeric>English</TableHead>
@@ -203,47 +188,43 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
         <TableBody>
           {preview.seasons.map((row) => (
             <TableRow key={row.season}>
-              <TableCell className='font-mono text-xs'>{code(row.season)}</TableCell>
-              <TableCell numeric className='text-xs text-muted-foreground'>{row.aired < row.episodes ? `${row.aired}/${row.episodes}` : row.episodes}</TableCell>
-              <TableCell numeric className='text-xs'>{row.german || '—'}</TableCell>
-              <TableCell numeric className='text-xs'>{row.english || '—'}</TableCell>
-              <TableCell numeric className='text-xs'>{row.missing || '—'}</TableCell>
+              <TableCell className='py-1 font-mono'>{code(row.season)}</TableCell>
+              <TableCell numeric className='py-1 text-muted-foreground'>{row.aired < row.episodes ? `${row.aired}/${row.episodes}` : row.episodes}</TableCell>
+              <TableCell numeric className='py-1'>{row.german || '–'}</TableCell>
+              <TableCell numeric className='py-1'>{row.english || '–'}</TableCell>
+              <TableCell numeric className={cn('py-1', row.missing > 0 && 'font-[640] text-brand')}>{row.missing || '–'}</TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
 
-      <div className='grid gap-3 sm:grid-cols-[auto_1fr_1fr]'>
-        <QualitySelect value={quality} onChange={setQuality} />
-        <FolderSelect label='With German audio' value={roots.German} targets={byLanguage('German')} onChange={(root) => setRoots((old) => ({ ...old, German: root }))} />
-        <FolderSelect label='English only' value={roots.English} targets={byLanguage('English')} onChange={(root) => setRoots((old) => ({ ...old, English: root }))} />
-      </div>
-      <p className='text-xs text-muted-foreground'>
-        Every aired episode is downloaded, a release with German first. Each file goes by its own audio: with German into the
-        German folder, English only into the English one. An English-only episode is replaced once a German release turns up.
-        New episodes are picked up as they air.
-      </p>
-      {preview.followed ? (
-        <div className='flex flex-wrap items-center justify-end gap-2'>
-          <span className='mr-auto flex items-center gap-1.5 text-xs text-muted-foreground'>
-            <Check className='size-3.5 text-success' /> Following. Progress per episode: Library → Movies &amp; Shows → {preview.title}.
-          </span>
-          <Button variant='ghost' onClick={stop} disabled={busy}><Trash2 data-icon='inline-start' /> Unfollow</Button>
-          {changed && (
-            <Button variant='secondary' onClick={save} disabled={busy || loading || !roots.German || !roots.English}>
-              {busy && <Spinner />} Save changes
-            </Button>
-          )}
-          <Button onClick={() => navigate(`/mas/library?follow=${tmdbId}`)}><HardDrive data-icon='inline-start' /> Open in library</Button>
-        </div>
-      ) : (
-        <div className='flex justify-end'>
-          <Button onClick={save} disabled={busy || loading || !roots.German || !roots.English}>
+      <div className='sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 bg-card py-2'>
+        {stored ? (
+          <>
+            <span className='mr-auto flex items-center gap-1.5 text-[13px] text-success'><Check className='size-3.5' /> Followed</span>
+            <Button variant='ghost' onClick={stop} disabled={busy} title='The files stay'><Trash2 data-icon='inline-start' /> Unfollow</Button>
+            {changed && <Button variant='secondary' onClick={save} disabled={busy || loading || !roots.German || !roots.English}>{busy && <Spinner />} Save</Button>}
+            <Button onClick={() => navigate(`/mas/library?follow=${tmdbId}`)}><HardDrive data-icon='inline-start' /> Open in library</Button>
+          </>
+        ) : (
+          <Button onClick={save} disabled={busy || loading || !roots.German || !roots.English} title='New episodes come as they air; German replaces English once there is one'>
             {busy ? <Spinner /> : <Download data-icon='inline-start' />}
-            {toGet ? `Follow & download ${toGet} episodes` : 'Follow'}
+            {toGet ? `Follow and download ${toGet}` : 'Follow'}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Figure({ value, of, note, title, strong = false }: { value: number; of: string; note: string; title?: string; strong?: boolean }) {
+  return (
+    <div className='flex flex-col' title={title}>
+      <span className='flex items-baseline gap-2'>
+        <span className={cn('wide text-[30px] font-[660] leading-none tracking-[-0.04em] tabular-nums', strong && value > 0 && 'text-brand')}>{value.toLocaleString('en')}</span>
+        <span className='text-[13px]'>{of}</span>
+      </span>
+      <span className='mt-1 font-mono text-[12.5px] text-muted-foreground'>{note}</span>
     </div>
   );
 }
@@ -252,6 +233,7 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
 export function MovieTorrentPanel({ tmdbId }: { tmdbId: number }) {
   const [quality, setQuality] = useState<FollowQuality>('1080p');
   const [answer, setAnswer] = useState<MovieReleases | null>(null);
+  const [tries, setTries] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -263,7 +245,7 @@ export function MovieTorrentPanel({ tmdbId }: { tmdbId: number }) {
       .catch((error: any) => !cancelled && toast.error(error.message))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [tmdbId, quality]);
+  }, [tmdbId, quality, tries]);
 
   async function download(row: DirectRelease) {
     if (!answer) return;
@@ -283,78 +265,63 @@ export function MovieTorrentPanel({ tmdbId }: { tmdbId: number }) {
 
   const held = answer ? [...answer.held.German.map((path) => ['German', path]), ...answer.held.English.map((path) => ['English', path])] : [];
 
+  // The one to take stands first.
+  const rows = [...(answer?.items ?? [])].sort((a, b) => Number(b.id === answer?.best) - Number(a.id === answer?.best)).slice(0, 25);
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-end justify-between gap-3'>
-        <QualitySelect value={quality} onChange={setQuality} />
-        <p className='max-w-md text-xs text-muted-foreground'>
-          With German audio it goes into the German movies folder, English only into the English one; a German copy replaces an English one.
-        </p>
+      <div className='flex flex-wrap items-center gap-x-6 gap-y-2'>
+        <ToggleGroup<FollowQuality> aria-label='Quality' value={[quality]} onValueChange={(values) => values[0] && setQuality(values[0])}>
+          {QUALITIES.map((value) => <ToggleGroupItem<FollowQuality> key={value} value={value}>{value}</ToggleGroupItem>)}
+        </ToggleGroup>
+        {loading && <Spinner className='size-4' />}
+        {held.map(([language, path]) => (
+          <span key={path} className='flex min-w-0 items-center gap-2 text-[13px]' title={path}>
+            Have it in <StatusTag variant={language === 'German' ? 'success' : 'info'}>{language}</StatusTag>
+          </span>
+        ))}
       </div>
-      {held.length > 0 && (
-        <div className='flex flex-col gap-1 rounded-control surface-container p-3 text-xs'>
-          <span className='eyebrow text-[11px]'>In the library</span>
-          {held.map(([language, path]) => (
-            <span key={path} className='flex items-center gap-2'>
-              <StatusTag variant={language === 'German' ? 'success' : 'info'}>{language}</StatusTag>
-              <span className='truncate font-mono text-[0.68rem] text-muted-foreground' title={path}>{path}</span>
-            </span>
-          ))}
-        </div>
-      )}
-      {loading && !answer ? (
-        <div className='flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground'><Spinner /> Searching Prowlarr…</div>
-      ) : answer && answer.items.length === 0 ? (
-        <p className='py-6 text-center text-sm text-muted-foreground'>{answer.problem ?? `None of the ${answer.found} releases is this film.`}</p>
-      ) : (
-        <ReleaseTable
-          rows={(answer?.items ?? []).slice(0, 25)}
-          best={answer?.best ?? null}
-          busy={busy}
-          onDownload={download}
-        />
-      )}
+      {loading && !answer ? <p className='text-[13px] text-muted-foreground'>Asking every indexer</p>
+        : !answer ? <p className='flex items-center gap-2 text-[13px] text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>
+        : answer.items.length === 0 ? <p className='py-4 text-[13px] text-muted-foreground'>{answer.problem ?? `None of ${answer.found} releases is this film.`}</p>
+          : <ReleaseTable rows={rows} best={answer.best ?? null} busy={busy} onDownload={download} />}
     </div>
   );
 }
 
+/** Releases to take one of; the best is lit and has the filled button. German audio goes into the German folder, English into the other. */
 function ReleaseTable({ rows, best, busy, onDownload }: { rows: (DirectRelease & { german?: boolean; fits?: boolean })[]; best: string | null; busy: string | null; onDownload: (row: DirectRelease) => void }) {
   return (
-    <Table size='sm'>
+    <Table variant='plain' size='sm' containerProps={{ className: 'mx-0 w-full' }}>
       <TableHeader>
         <TableRow>
-          <TableHead>Release</TableHead>
+          <TableHead className='w-full'>Release</TableHead>
+          <TableHead className='max-md:hidden'>Picture</TableHead>
           <TableHead numeric>Size</TableHead>
-          <TableHead numeric>Seeders</TableHead>
+          <TableHead numeric>Seeds</TableHead>
+          <TableHead className='max-lg:hidden'>Indexer</TableHead>
           <TableHead><span className='sr-only'>Actions</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} className={row.fits === false ? 'opacity-60' : ''}>
-            <TableCell className='max-w-[30rem] py-2'>
-              <p className='flex items-center gap-1.5 text-foreground'>
-                {row.id === best && <Star className='size-3.5 shrink-0 text-warning' aria-label='Best match' />}
+          <TableRow key={row.id} className={cn('data-row', row.id === best && 'bg-raised', row.fits === false && 'opacity-55')}>
+            <TableCell className='max-w-0 py-1.5'>
+              <span className='flex items-center gap-2'>
                 <span className='truncate' title={row.title}>{row.title}</span>
-              </p>
-              <p className='flex flex-wrap gap-1 pt-0.5 text-[0.68rem] text-muted-foreground'>
                 {row.languages.includes('German') && <StatusTag variant='success'>German</StatusTag>}
-                <span>{[row.resolution, row.source, row.codec?.toUpperCase(), row.indexer].filter(Boolean).join(' · ')}</span>
-              </p>
+              </span>
             </TableCell>
-            <TableCell numeric className='py-2 text-xs text-muted-foreground'>{formatBytes(row.size_bytes)}</TableCell>
-            <TableCell numeric className='py-2'>
-              <StatusTag variant={row.seeders >= 10 ? 'success' : row.seeders > 0 ? 'warning' : 'muted'}>{row.seeders}</StatusTag>
-            </TableCell>
-            <TableCell className='whitespace-nowrap py-2 text-right'>
-              {row.info_url && (
-                <Button size='icon-sm' variant='ghost' aria-label='Open on the indexer' title='Open on the indexer' nativeButton={false} render={<a href={row.info_url} target='_blank' rel='noreferrer' />}>
-                  <ExternalLink />
-                </Button>
-              )}
-              <Button size='sm' variant={row.id === best ? 'primary' : 'secondary'} onClick={() => onDownload(row)} disabled={busy !== null}>
-                {busy === row.id ? <Spinner /> : <Download data-icon='inline-start' />} Download
-              </Button>
+            <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{[row.resolution, row.source, row.codec?.toUpperCase()].filter(Boolean).join(' ') || '–'}</TableCell>
+            <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground'>{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>
+            <TableCell className='whitespace-nowrap py-1.5 text-[12.5px] text-muted-foreground max-lg:hidden'>{row.indexer}</TableCell>
+            <TableCell className='py-1'>
+              <div className='flex items-center justify-end gap-0.5'>
+                {row.id === best
+                  ? <Button size='sm' onClick={() => onDownload(row)} disabled={busy !== null}>{busy === row.id ? <Spinner /> : <Download data-icon='inline-start' />} Download</Button>
+                  : <Button size='icon-sm' variant='ghost' aria-label={'Download ' + row.title} title='Download' onClick={() => onDownload(row)} disabled={busy !== null}>{busy === row.id ? <Spinner /> : <Download />}</Button>}
+                <Button size='icon-sm' variant='ghost' aria-label='On the indexer' title='On the indexer' disabled={!row.info_url} nativeButton={false} render={<a href={row.info_url ?? undefined} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
+              </div>
             </TableCell>
           </TableRow>
         ))}
@@ -417,33 +384,23 @@ export function TorrentPickerDialog({ open, onClose, query, download, title }: {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size='lg' className='max-h-[90vh] max-w-4xl overflow-y-auto'>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Pick the release. Files with German go into the German folder, English-only ones into the English folder.</DialogDescription>
-        </DialogHeader>
-        <DialogBody className='flex flex-col gap-3'>
-          <div className='flex gap-2'>
-            <InputGroup className='flex-1'>
-              <InputGroupAddon><Search aria-hidden='true' /></InputGroupAddon>
-              <InputGroupInput value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && search(draft)} aria-label='Search Prowlarr' />
-            </InputGroup>
-            <Button variant='secondary' onClick={() => search(draft)} disabled={loading}>{loading ? <Spinner /> : <Search data-icon='inline-start' />} Search</Button>
-          </div>
-          {loading && !result ? (
-            <div className='flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground'><Spinner /> Searching Prowlarr…</div>
-          ) : result && rows.length === 0 ? (
-            <p className='py-6 text-center text-sm text-muted-foreground'>{result.problem ?? 'Prowlarr found nothing.'}</p>
-          ) : (
-            <ReleaseTable rows={rows.slice(0, 40)} best={null} busy={busy} onDownload={pick} />
-          )}
+      <DialogContent size='lg' className='max-w-6xl'>
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <DialogBody className='flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto'>
+          <form className='flex items-center gap-2.5 border-b border-border' onSubmit={(event) => { event.preventDefault(); void search(draft); }}>
+            {loading ? <Spinner className='size-4 shrink-0' /> : <Search className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />}
+            <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label='Search torrents' className='h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none' />
+            <Button type='submit' size='sm' variant='ghost' disabled={loading}>Search</Button>
+          </form>
+          {loading && !result ? <p className='py-4 text-[13px] text-muted-foreground'>Asking every indexer</p>
+            : result && rows.length === 0 ? <p className='py-4 text-[13px] text-muted-foreground'>{result.problem ?? 'Nothing found.'}</p>
+              : <ReleaseTable rows={rows.slice(0, 40)} best={rows[0]?.id ?? null} busy={busy} onDownload={pick} />}
         </DialogBody>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** A followed show in the library drawer: every episode with what the library has of it, searchable one by one. */
 /**
  * A followed show's episodes by season. ``actions``: an element (the drawer header's button row)
  * its Search season / Look now / Settings buttons are drawn into, beside Artwork and TMDB.
@@ -510,7 +467,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
     const rows = Object.entries(detail!.searches).filter(([key]) => key.startsWith(code(season)));
     if (!rows.length) return null;
     const [key, last] = rows.sort((a, b) => b[1].at - a[1].at)[0];
-    return `${key} searched ${timeAgo(last.at)}: ${last.found ? (last.held ? `${last.release} — held, ${last.held}` : last.release) : 'nothing found'}`;
+    return `${key} searched ${timeAgo(last.at)}: ${last.found ? (last.held ? `${last.release} , held: ${last.held}` : last.release) : 'nothing found'}`;
   }
 
   return (
@@ -529,7 +486,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
                 disabled={open === 0}
                 title={lastSearch(current) ?? `Search for a release of season ${current}: its missing episodes, or better copies of the English ones`}
               >
-                <Search data-icon='inline-start' /> Search season {current}
+                <Search data-icon='inline-start' /> Season {current}
               </Button>
             );
           })()}
@@ -539,7 +496,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         actions,
       )}
       {detail.active.length > 0 && (
-        <ul className='flex flex-col gap-1 rounded-control surface-container p-2 text-xs'>
+        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-[12.5px]'>
           {detail.active.map((job) => (
             <li key={job.id} className='flex items-center gap-2'>
               <StatusTag variant='torrent'>{job.status}</StatusTag>
@@ -549,7 +506,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         </ul>
       )}
       {detail.failed.length > 0 && (
-        <ul className='flex flex-col gap-1 rounded-control surface-container p-2 text-xs'>
+        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-[12.5px]'>
           {detail.failed.map((job) => (
             <li key={job.id} className='flex items-center gap-2'>
               <StatusTag variant='destructive'>failed</StatusTag>
@@ -557,11 +514,10 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
               {job.reason && <span className='ml-auto shrink-0 truncate text-muted-foreground/70' title={job.reason}>{job.reason}</span>}
             </li>
           ))}
-          <li className='text-muted-foreground/70'>A release that failed is not picked again; the next search takes another.</li>
         </ul>
       )}
       {seasons.length === 0 ? (
-        <p className='text-sm text-muted-foreground'>TMDB lists no episodes for this show.</p>
+        <p className='text-sm text-muted-foreground'>TMDB lists no episodes.</p>
       ) : (
         <Tabs key={tmdbId} value={String(current)} onValueChange={(value) => setTab(String(value))} className='flex min-h-0 flex-1 flex-col gap-3'>
           <TabsList className='h-auto max-w-full flex-wrap'>
@@ -575,9 +531,9 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
             return (
               <TabsPanel key={season} value={String(season)} className='flex min-h-0 flex-1 flex-col gap-2'>
                 {tick && files.length > 0 && (
-                  <label className='flex items-center gap-2 text-xs text-muted-foreground'>{tick(files, 'Select every file of this season')} Select the season</label>
+                  <label className='flex items-center gap-2 text-[13px] text-muted-foreground'>{tick(files, 'Select every file of this season')} All</label>
                 )}
-                <table className='w-full border-collapse text-sm'>
+                <table className='w-full border-collapse text-[13px]'>
                   <tbody>
                     {rows.map((row) => (
                       <EpisodeRow
@@ -604,19 +560,9 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
           follow: show.tmdb_id, episodes: picker?.episodes ?? [], names: show.names,
         }}
       />
-      {picked.size > 0 && (
-        <div className='sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-control surface-container px-3 py-2 shadow-overlay'>
-          <span className='text-xs text-muted-foreground'>
-            <span className='font-mono tabular-nums text-foreground'>{picked.size}</span> file{picked.size === 1 ? '' : 's'} selected
-          </span>
-          <Button size='sm' onClick={() => setMagnetOpen(true)} title='Replace the selected files with the torrent of a magnet link'>
-            <Magnet data-icon='inline-start' /> Replace with magnet or .torrent…
-          </Button>
-          <Button size='sm' variant='ghost' className='ml-auto' onClick={() => setPicked(new Set())}>
-            <X data-icon='inline-start' /> Clear
-          </Button>
-        </div>
-      )}
+      <SelectionBar count={picked.size} noun='file' onClear={() => setPicked(new Set())}>
+        <Button size='sm' onClick={() => setMagnetOpen(true)}><Magnet data-icon='inline-start' /> Replace with a torrent</Button>
+      </SelectionBar>
       <MagnetReplaceDialog
         open={magnetOpen}
         count={picked.size}
@@ -639,9 +585,9 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         }}
       />
       <Dialog open={settings} onOpenChange={setSettings}>
-        <DialogContent size='lg' className='max-h-[90vh] max-w-3xl overflow-y-auto'>
+        <DialogContent size='lg' className='max-w-4xl'>
           <DialogHeader><DialogTitle>{show.title}</DialogTitle></DialogHeader>
-          <DialogBody>
+          <DialogBody className='flex min-h-0 flex-1 flex-col overflow-y-auto'>
             <FollowPanel tmdbId={tmdbId} onChange={() => { void load(); onChanged?.(); }} />
           </DialogBody>
         </DialogContent>
@@ -653,15 +599,17 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
 function EpisodeRow({ row, onSearch, tick }: { row: FollowEpisode; onSearch: () => void; tick?: React.ReactNode }) {
   const file = row.paths[0]?.split('/').pop();
   return (
-    <tr className='border-b border-border/60 last:border-0'>
-      <td className='w-8 py-2 pr-1'>{tick}</td>
-      <td className='w-10 py-2 pr-3 font-mono text-xs tabular-nums'>{row.episode}</td>
-      <td className='px-3 py-2 text-xs text-muted-foreground'>
-        {row.name && <p className='text-sm text-foreground'>{row.name}</p>}
-        {file ? <p className='truncate font-mono text-[0.68rem]' title={row.paths[0]}>{file}</p> : row.aired && <p>{row.aired}</p>}
+    <tr className='border-b border-border'>
+      <td className='w-7 py-1.5 pr-1'>{tick}</td>
+      <td className='w-8 py-1.5 pr-2 font-mono text-muted-foreground'>{row.episode}</td>
+      <td className='max-w-0 py-1.5 pr-3' title={row.paths[0]}>
+        <span className='flex items-baseline gap-3'>
+          <span className={cn('truncate', row.state === 'upcoming' && 'text-muted-foreground')}>{row.name || file || 'Episode ' + row.episode}</span>
+          {!file && row.aired && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{row.aired}</span>}
+        </span>
       </td>
-      <td className='w-16 py-2 pl-3 text-right font-mono text-xs tabular-nums text-muted-foreground'>{row.quality ?? ''}</td>
-      <td className='w-44 py-2 pl-3 text-right'>
+      <td className='w-16 py-1.5 pl-3 text-right font-mono text-[12.5px] text-muted-foreground'>{row.quality ?? ''}</td>
+      <td className='w-40 py-1.5 pl-3 text-right'>
         <span className='inline-flex items-center gap-1.5'>
           {row.state === 'english' && row.english_subs === false && (
             <StatusTag variant='warning' title='English audio without English subtitles: a release that has them is looked for'>No subtitles</StatusTag>
@@ -669,7 +617,7 @@ function EpisodeRow({ row, onSearch, tick }: { row: FollowEpisode; onSearch: () 
           <StatusTag variant={STATE_VARIANT[row.state]}>{STATE_LABEL[row.state]}</StatusTag>
         </span>
       </td>
-      <td className='w-12 py-2 pl-2 text-right'>
+      <td className='w-9 py-0.5 pl-1 text-right'>
         {(row.state === 'missing' || row.state === 'english') && row.season > 0 && (
           <Button size='icon-sm' variant='ghost' aria-label={row.state === 'english' ? 'Search for a German release' : 'Search for this episode'} title={row.state === 'english' ? 'Search for a German release' : 'Search for this episode'} onClick={onSearch}>
             <Search />

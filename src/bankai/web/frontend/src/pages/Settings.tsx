@@ -1,20 +1,12 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
-import { Settings as SettingsIcon, Save, Loader2, Eye, EyeOff, RotateCcw } from 'lucide-react';
-import { toast } from '@/lib/toast';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zonsh/ui';
+import { LinesField, NumberField, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
 import { api, type SettingRow } from '@/lib/api';
-import { Button } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@zonsh/ui';
-import { Switch } from '@zonsh/ui';
-import { StatusTag } from '@/components/status-tag';
-import { Skeleton } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { Empty, EmptyMedia, EmptyTitle } from '@zonsh/ui';
+import { toast } from '@/lib/toast';
 
 const QUALITY_ITEMS = [
   { value: '1080p', label: '1080p' },
-  { value: '2160p', label: '2160p (4K)' },
+  { value: '2160p', label: '2160p' },
 ];
 
 const SETTING_UI: Record<
@@ -27,7 +19,7 @@ const SETTING_UI: Record<
     description: 'The title on the posters and landscape thumbs bankai picks for the German libraries. Automatic takes the English artwork unless the German title is another name. Cinema-advertisement artwork (actors, taglines, dates) is passed over for clean artwork either way; the English libraries always take English.',
     kind: 'choice',
     choices: [
-      { value: 'auto', label: 'Automatic: German where the title differs' },
+      { value: 'auto', label: 'German where the title differs' },
       { value: 'de', label: 'Always German' },
       { value: 'en', label: 'Always English' },
     ],
@@ -181,7 +173,6 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
   const [rows, setRows] = useState<SettingRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [edits, setEdits] = useState<Record<string, any>>({});
-  const [reveal, setReveal] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
   // The last answer: the same one again (coming back to the tab) leaves the page as it is.
@@ -298,167 +289,59 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
   const validationError = !judgesSelector
     ? null
     : !Number.isFinite(minSize) || minSize < 0
-      ? 'Minimum torrent size must be zero or greater.'
+      ? 'Minimum size under zero'
       : !Number.isFinite(maxSize) || maxSize <= 0
-        ? 'Maximum torrent size must be greater than zero.'
+        ? 'Maximum size must be over zero'
         : minSize > maxSize
-          ? 'Minimum torrent size cannot exceed the maximum.'
+          ? 'Minimum size over the maximum'
           : !Number.isInteger(minSeeders) || minSeeders < 0
-            ? 'Minimum seeders must be a whole number of zero or greater.'
+            ? 'Seeders: a whole number'
             : null;
 
+  function field(row: SettingRow): ReactNode {
+    const ui = SETTING_UI[row.key];
+    const label = fieldLabel(row.key);
+    const value = currentValue(row);
+    const set = (next: any) => setEdit(row.key, next, row.value ?? '');
+    if (typeof row.value === 'boolean') return <Switch aria-label={label} checked={Boolean(value)} onCheckedChange={set} />;
+    if (ui?.kind === 'quality' || (ui?.kind === 'choice' && ui.choices)) {
+      const quality = ui.kind === 'quality';
+      const items = quality ? QUALITY_ITEMS : ui.choices!;
+      return (
+        <Select
+          items={items}
+          value={quality ? (Array.isArray(value) && value[0] === '1080p' ? '1080p' : '2160p') : String(value ?? '')}
+          onValueChange={(next) => { if (next) set(quality ? [next, next === '2160p' ? '1080p' : '2160p'] : next); }}
+        >
+          <SelectTrigger aria-label={label} className={quality ? 'w-32' : 'w-72 max-sm:w-44'}><SelectValue /></SelectTrigger>
+          <SelectContent><SelectGroup>{items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
+        </Select>
+      );
+    }
+    if (ui?.kind === 'paths') return <LinesField label={label} value={value} onChange={(text) => set(text.split('\n'))} />;
+    if (ui?.kind === 'number') return <NumberField label={label} value={value} min={ui.min} step={ui.step} onChange={set} />;
+    if (row.secret) return <SecretField label={label} value={value} isSet={row.is_set} onChange={set} />;
+    return <TextField label={label} value={value} onChange={set} />;
+  }
+
   return (
-    <div className='mx-auto max-w-5xl pb-16'>
-      <header className='flex flex-wrap items-end justify-between gap-4 pb-2'>
-        <div className='flex items-center gap-2'>
-          {dirtyCount > 0 && (
-            <Button variant='ghost' onClick={() => setEdits({})} disabled={saving}>
-              <RotateCcw data-icon='inline-start' /> Discard
-            </Button>
-          )}
-          <Button onClick={saveAll} disabled={saving || dirtyCount === 0 || Boolean(validationError)}>
-            {saving ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <Save data-icon='inline-start' />}
-            {dirtyCount > 0 ? `Save ${dirtyCount} change${dirtyCount === 1 ? '' : 's'}` : 'Saved'}
-          </Button>
-        </div>
-      </header>
-
-      {loading ? (
-        <div className='space-y-3'>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} shape='field' />
-          ))}
-        </div>
-      ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyMedia><SettingsIcon /></EmptyMedia>
-          <EmptyTitle>No editable settings.</EmptyTitle>
-        </Empty>
-      ) : (
-        <div>
-          {validationError && (
-            <p className='mb-4 rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'>
-              {validationError}
-            </p>
-          )}
-          {groups.map(([section, sectionRows]) => (
-            <section
-              key={section}
-              className='grid gap-x-10 gap-y-6 border-t border-border/60 py-8 last:border-b md:grid-cols-[168px_1fr]'
-            >
-              <h2 className='eyebrow md:pt-1.5'>{sectionLabel(section)}</h2>
-              <div className='flex flex-col gap-6'>
-                {sectionRows.map((row) => {
-                  const isBool = typeof row.value === 'boolean';
-                  const val = currentValue(row);
-                  const original = row.value ?? '';
-                  const dirty = row.key in edits;
-                  const ui = SETTING_UI[row.key];
-                  return (
-                    <div key={row.key} className='flex flex-wrap items-start justify-between gap-x-6 gap-y-2'>
-                      <div className='min-w-0 space-y-1'>
-                        <div className='flex items-center gap-2'>
-                          <span className='text-foreground'>{fieldLabel(row.key)}</span>
-                          {dirty && (
-                            <Tooltip>
-                              <TooltipTrigger render={<span aria-label='Unsaved change' className='h-1.5 w-1.5 rounded-full bg-primary' />} />
-                              <TooltipContent>Unsaved change</TooltipContent>
-                            </Tooltip>
-                          )}
-                          {row.secret && (row.is_set ? <StatusTag variant='success'>Set</StatusTag> : <StatusTag variant='muted'>Unset</StatusTag>)}
-                        </div>
-                        {ui?.description && <p className='max-w-md text-xs text-muted-foreground'>{ui.description}</p>}
-                      </div>
-
-                      <div className='flex items-center gap-2'>
-                        {isBool ? (
-                          <Switch aria-label={fieldLabel(row.key)} checked={Boolean(val)} onCheckedChange={(v) => setEdit(row.key, v, original)} />
-                        ) : ui?.kind === 'quality' ? (
-                          <Select
-                            items={QUALITY_ITEMS}
-                            value={Array.isArray(val) && val[0] === '1080p' ? '1080p' : '2160p'}
-                            onValueChange={(v) => { if (v) setEdit(row.key, [v, v === '2160p' ? '1080p' : '2160p'], original); }}
-                          >
-                            <SelectTrigger aria-label={fieldLabel(row.key)} className='w-72'>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                <SelectItem value='1080p'>1080p</SelectItem>
-                                <SelectItem value='2160p'>2160p (4K)</SelectItem>
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        ) : ui?.kind === 'choice' && ui.choices ? (
-                          <Select
-                            items={ui.choices}
-                            value={String(val ?? '')}
-                            onValueChange={(v) => { if (v) setEdit(row.key, v, original); }}
-                          >
-                            <SelectTrigger aria-label={fieldLabel(row.key)} className='w-72'>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                {ui.choices.map((choice) => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        ) : ui?.kind === 'paths' ? (
-                          <textarea
-                            aria-label={fieldLabel(row.key)}
-                            data-slot='textarea'
-                            rows={Math.max(2, String(Array.isArray(val) ? val.join('\n') : (val ?? '')).split('\n').length)}
-                            value={Array.isArray(val) ? val.join('\n') : (val ?? '')}
-                            spellCheck={false}
-                            onChange={(e) => setEdit(row.key, e.target.value.split('\n'), original)}
-                            className='w-96 resize-y material-field rounded-control px-3 py-2 font-mono text-xs outline-none'
-                          />
-                        ) : ui?.kind === 'number' ? (
-                          <div className='flex items-center gap-2'>
-                            <Input
-                              aria-label={fieldLabel(row.key)}
-                              type='number'
-                              min={ui.min}
-                              step={ui.step}
-                              value={val ?? ''}
-                              onChange={(e) => setEdit(row.key, e.target.value === '' ? '' : Number(e.target.value), original)}
-                              className='w-60 text-right'
-                            />
-                            {ui.suffix && <span className='w-10 text-xs text-muted-foreground'>{ui.suffix}</span>}
-                          </div>
-                        ) : (
-                          <InputGroup className='w-72'>
-                            <InputGroupInput
-                              aria-label={fieldLabel(row.key)}
-                              type={row.secret && !reveal[row.key] ? 'password' : 'text'}
-                              value={val ?? ''}
-                              placeholder={row.secret ? 'not set' : ''}
-                              onChange={(e) => setEdit(row.key, e.target.value, original)}
-                            />
-                            {row.secret && (
-                              <InputGroupAddon align='inline-end'>
-                                <InputGroupButton
-                                  variant='ghost'
-                                  size='icon'
-                                  aria-label={reveal[row.key] ? 'Hide value' : 'Show value'}
-                                  onClick={() => setReveal((r) => ({ ...r, [row.key]: !r[row.key] }))}
-                                >
-                                  {reveal[row.key] ? <EyeOff className='h-4 w-4' /> : <Eye className='h-4 w-4' />}
-                                </InputGroupButton>
-                              </InputGroupAddon>
-                            )}
-                          </InputGroup>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-    </div>
+    <SettingsForm
+      loading={loading}
+      edited={dirtyCount}
+      saving={saving}
+      error={validationError}
+      onSave={() => void saveAll()}
+      onDiscard={() => setEdits({})}
+      parts={groups.map(([section, sectionRows]) => ({
+        id: section,
+        title: sectionLabel(section),
+        edited: sectionRows.some((row) => row.key in edits),
+        children: sectionRows.map((row) => (
+          <Setting key={row.key} label={fieldLabel(row.key)} unit={SETTING_UI[row.key]?.suffix} title={SETTING_UI[row.key]?.description || undefined} edited={row.key in edits} tall={SETTING_UI[row.key]?.kind === 'paths'}>
+            {field(row)}
+          </Setting>
+        )),
+      }))}
+    />
   );
 }

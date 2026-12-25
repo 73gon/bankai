@@ -41,7 +41,6 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
-  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
@@ -52,11 +51,9 @@ import {
   ExternalLink,
   Info,
   Layers,
-  ListOrdered,
   Maximize,
   Merge,
   MoreHorizontal,
-  Network,
   PanelRightOpen,
   Plus,
   RotateCcw,
@@ -73,8 +70,8 @@ import { anilistUrl, formatLabel } from '@/lib/anilist';
 import { AnimePoster } from '@/components/AnimePoster';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Empty, EmptyTitle } from '@zonsh/ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@zonsh/ui';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
@@ -94,14 +91,14 @@ const rowY = (row: number) => row * (CARD_H + GAP_Y) + Math.sign(row) * SIDE_GAP
 
 /** What kind of entry it is, by AniList's format: the badge on its card and its chip. */
 const TYPES: Record<string, { label: string; chip: string }> = {
-  TV: { label: 'TV series', chip: 'border-sky-400/40 bg-sky-400/10 text-sky-300' },
-  MOVIE: { label: 'Movie', chip: 'border-rose-400/40 bg-rose-400/10 text-rose-300' },
-  OVA: { label: 'OVA', chip: 'border-violet-400/40 bg-violet-400/10 text-violet-300' },
-  ONA: { label: 'ONA', chip: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300' },
-  SPECIAL: { label: 'Special', chip: 'border-orange-400/40 bg-orange-400/10 text-orange-300' },
-  MUSIC: { label: 'Music', chip: 'border-lime-400/40 bg-lime-400/10 text-lime-300' },
+  TV: { label: 'TV series', chip: 'bg-info/14 text-info' },
+  MOVIE: { label: 'Movie', chip: 'bg-torrent/14 text-torrent' },
+  OVA: { label: 'OVA', chip: 'bg-transfer/14 text-transfer' },
+  ONA: { label: 'ONA', chip: 'bg-repack/14 text-repack' },
+  SPECIAL: { label: 'Special', chip: 'bg-warning/14 text-warning' },
+  MUSIC: { label: 'Music', chip: 'bg-success/14 text-success' },
 };
-const OTHER_TYPE = { label: 'Other', chip: 'border-zinc-500/40 bg-zinc-500/10 text-zinc-300' };
+const OTHER_TYPE = { label: 'Other', chip: 'bg-foreground/8 text-foreground-soft' };
 
 // Manga and light novels: a hue no format, collection or state in the graph uses.
 const MANGA_TONE = '#e879f9';
@@ -137,7 +134,7 @@ function aired(node: CollectionNode) {
 }
 
 function meta(node: CollectionNode) {
-  return [node.year ? String(node.year) : null, node.episodes ? `${node.episodes} eps` : null].filter(Boolean).join(' · ');
+  return [node.year ? String(node.year) : null, node.episodes ? `${node.episodes} eps` : null].filter(Boolean).join(', ');
 }
 
 /** A collection's seasons as edited here: AniList ids per season, in order, and the specials. */
@@ -464,7 +461,7 @@ function Slashed({ icon: Icon, label }: { icon: typeof Star; label: string }) {
       role='img'
       aria-label={label}
       title={label}
-      className='relative inline-flex size-6 items-center justify-center rounded-md border border-border/70 bg-background/60 text-muted-foreground'
+      className='relative inline-flex size-6 items-center justify-center text-muted-foreground'
     >
       <Icon className='size-3.5' />
       <svg viewBox='0 0 24 24' className='absolute inset-0 size-full' aria-hidden='true'>
@@ -480,11 +477,11 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-2 overflow-hidden rounded-xl border bg-card p-2.5 shadow-lg',
-        node.in_collection ? 'border-border' : node.collection_id === null ? 'border-dashed border-muted-foreground/50 bg-card/70' : 'border-cyan-400/30',
-        // The collection's title entry: the golden card.
-        node.title_entry && 'border-amber-300 bg-linear-to-b from-amber-300/30 via-amber-400/15 to-amber-500/10 shadow-amber-500/20',
-        selected && 'ring-2 ring-info ring-offset-2 ring-offset-background',
+        'relative flex flex-col overflow-hidden rounded-[3px] border bg-raised',
+        node.in_collection ? 'border-border' : node.collection_id === null ? 'border-dashed border-muted-foreground/60 bg-card' : 'border-field-edge bg-card',
+        // The collection's title entry: edged in gold.
+        node.title_entry && 'border-warning',
+        selected && 'outline-3 outline-offset-2 outline-brand',
       )}
       style={{ width: CARD_W, height: CARD_H }}
       title={node.main_title && node.main_title !== node.title ? node.main_title : node.title}
@@ -493,13 +490,13 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
         <Handle key={id} id={id} type='source' position={position} isConnectable={false} className={hidden} />
       ))}
       <div className='relative'>
-        <AnimePoster url={node.poster_url} title={node.title} className={cn('w-full rounded-lg', !node.in_collection && node.collection_id === null && 'opacity-70')} />
+        <AnimePoster url={node.poster_url} title={node.title} className={cn('w-full rounded-none', !node.in_collection && node.collection_id === null && 'opacity-60')} />
         {/* Where a member is filed on disk: Season 2, Specials. */}
         {node.in_collection && (data.draft || node.season) && (
           <span
             className={cn(
-              'absolute left-1.5 top-1.5 rounded border bg-background/85 px-1.5 py-px text-[0.62rem] font-medium backdrop-blur-sm',
-              data.draft ? 'border-info/70 text-info' : 'border-white/15 text-foreground',
+              'absolute left-0 top-0 px-2 py-1 font-mono text-[12px] font-[640] leading-none',
+              data.draft ? 'bg-brand text-brand-ink' : 'bg-background/90 text-foreground',
             )}
             title={data.draft ? 'Not saved yet: now ' + (node.season ?? 'unfiled') : undefined}
           >
@@ -507,16 +504,16 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
           </span>
         )}
       </div>
-      <div className='flex min-h-0 flex-1 flex-col gap-1.5'>
-        <span className={cn('line-clamp-2 text-[0.86rem] font-medium leading-tight', node.title_entry ? 'text-amber-100' : 'text-foreground')}>
-          {node.title_entry && <Star className='mr-1 inline size-3.5 -translate-y-px fill-amber-300 text-amber-300' aria-label='Title entry' />}
+      <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
+        <span className={'line-clamp-2 text-[14px] font-[640] leading-tight'}>
+          {node.title_entry && <Star className='mr-1 inline size-3.5 -translate-y-px fill-warning text-warning' aria-label='Title entry' />}
           {node.title}
         </span>
         <span className='flex items-center gap-1.5'>
-          <span className={cn('rounded border px-1 py-px text-[0.6rem] font-medium uppercase tracking-wide', kind.chip)}>{kind.label}</span>
-          <span className='truncate font-mono text-[0.64rem] text-muted-foreground'>{meta(node)}</span>
+          <span className={cn('shrink-0 rounded-item px-1 font-mono text-[12px]', kind.chip)}>{kind.label}</span>
+          <span className='truncate font-mono text-[12px] text-muted-foreground'>{meta(node)}</span>
         </span>
-        {data.relation && <span className='truncate text-[0.7rem] text-foreground-soft'>{data.relation[0].toUpperCase() + data.relation.slice(1)}</span>}
+        {data.relation && <span className='truncate text-[12.5px] text-foreground-soft'>{data.relation[0].toUpperCase() + data.relation.slice(1)}</span>}
         <span className='mt-auto flex flex-wrap gap-1'>
           {!node.owned && <Slashed icon={Download} label='Not downloaded' />}
           {!node.in_collection && node.collection_id === null && (
@@ -539,7 +536,7 @@ const TONES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#9085e9']
 function CollectionFrame({ data }: NodeProps<Node<FrameData, 'frame'>>) {
   return (
     <div
-      className='pointer-events-none rounded-2xl border-2'
+      className='pointer-events-none border-2'
       style={{
         width: data.width,
         height: data.height,
@@ -548,9 +545,9 @@ function CollectionFrame({ data }: NodeProps<Node<FrameData, 'frame'>>) {
         background: `color-mix(in oklab, ${data.tone} ${data.own ? 7 : 12}%, transparent)`,
       }}
     >
-      <span className='flex items-center gap-2 truncate px-4 pt-2.5 text-[22px] font-semibold leading-7 text-foreground'>
-        <span className='size-3 shrink-0 rounded-[4px]' style={{ background: data.tone }} aria-hidden='true' />
-        {data.heading ?? `${data.own ? 'This collection' : 'Collection'}: ${data.name}`}
+      <span className='flex items-center gap-2 truncate px-4 pt-2.5 text-[22px] font-[680] leading-7'>
+        <span className='size-3 shrink-0' style={{ background: data.tone }} aria-hidden='true' />
+        {data.heading ?? `${data.name}`}
       </span>
     </div>
   );
@@ -571,24 +568,24 @@ function MangaCard({ data }: NodeProps<MangaNode>) {
   const state = mangaState(item);
   return (
     <div
-      className='relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border-2 bg-card p-2.5 shadow-lg transition-colors hover:bg-control-hover'
+      className='relative flex cursor-pointer flex-col overflow-hidden rounded-[3px] border bg-raised transition-colors hover:bg-lifted'
       style={{ width: CARD_W, height: CARD_H, borderColor: `color-mix(in oklab, ${MANGA_TONE} 70%, transparent)` }}
       title={'Open ' + item.title + ' in the manga library'}
     >
       {SIDES.map(([id, position]) => (
         <Handle key={id} id={id} type='source' position={position} isConnectable={false} className={hidden} />
       ))}
-      <AnimePoster url={item.cover} title={item.title} className={cn('w-full rounded-lg', !item.on_disk && 'opacity-70')} />
-      <div className='flex min-h-0 flex-1 flex-col gap-1.5'>
-        <span className='line-clamp-2 text-[0.86rem] font-medium leading-tight text-foreground'>{item.title}</span>
+      <AnimePoster url={item.cover} title={item.title} className={cn('w-full rounded-none', !item.on_disk && 'opacity-60')} />
+      <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
+        <span className='line-clamp-2 text-[14px] font-[640] leading-tight'>{item.title}</span>
         <span className='flex items-center gap-1.5'>
-          <span className='rounded border border-fuchsia-400/40 bg-fuchsia-400/10 px-1 py-px text-[0.6rem] font-medium uppercase tracking-wide text-fuchsia-300'>
+          <span className='shrink-0 rounded-item bg-torrent/14 px-1 font-mono text-[12px] text-torrent'>
             {formatLabel(item.format) ?? 'Manga'}
           </span>
-          {item.year && <span className='truncate font-mono text-[0.64rem] text-muted-foreground'>{item.year}</span>}
+          {item.year && <span className='truncate font-mono text-[12px] text-muted-foreground'>{item.year}</span>}
         </span>
-        <span className={cn('truncate text-[0.7rem]', state.tone)}>{state.label}</span>
-        {data.anime && <span className='line-clamp-2 text-[0.68rem] leading-snug text-fuchsia-200/80'>{data.item.relation.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} of {data.anime}</span>}
+        <span className={cn('truncate text-[12.5px]', state.tone)}>{state.label}</span>
+        {data.anime && <span className='line-clamp-2 text-[12.5px] leading-snug text-foreground-soft'>{data.item.relation.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} of {data.anime}</span>}
         <span className='mt-auto flex items-center gap-1 text-[0.7rem] text-fuchsia-200'>
           <BookOpen className='size-3.5 shrink-0' aria-hidden='true' /> Open in the manga library
         </span>
@@ -634,7 +631,7 @@ function GraphControls({ reserve }: { reserve: number }) {
     void flow.fitView({ padding: fitPadding(reserve), maxZoom: 1 });
   }, [width, height, reserve, measured]);
   return (
-    <Panel position='bottom-left' className='!mx-3 !mt-3 flex gap-1 rounded-button material-menu p-1' style={{ marginBottom: reserve + 12 }}>
+    <Panel position='bottom-left' className='!mx-3 !mt-3 flex gap-0.5 rounded-[4px] bg-lifted p-0.5' style={{ marginBottom: reserve + 12 }}>
       <Button size='icon-sm' variant='ghost' aria-label='Zoom in' title='Zoom in' onClick={() => void flow.zoomIn({ duration: 160 })}><ZoomIn /></Button>
       <Button size='icon-sm' variant='ghost' aria-label='Zoom out' title='Zoom out' onClick={() => void flow.zoomOut({ duration: 160 })}><ZoomOut /></Button>
       <Button size='icon-sm' variant='ghost' aria-label='Fit the graph' title='Fit the graph' onClick={() => void flow.fitView({ padding: fitPadding(reserve), duration: 200 })}><Maximize /></Button>
@@ -731,7 +728,7 @@ function Canvas({
         position: { x: left, y: top },
         width: right - left,
         height: bottom - top,
-        data: { name: '', heading: 'Manga & light novels', width: right - left, height: bottom - top, own: false, tone: MANGA_TONE },
+        data: { name: '', heading: 'Manga', width: right - left, height: bottom - top, own: false, tone: MANGA_TONE },
         draggable: false,
         selectable: false,
         zIndex: -1,
@@ -812,7 +809,7 @@ function Canvas({
 /** An action in the floating panel: the button wraps a long collection name rather than spill out of itself. */
 function Action({ icon: Icon, children, ...props }: React.ComponentProps<typeof Button> & { icon: typeof Star }) {
   return (
-    <Button size='sm' variant='secondary' className='justify-start whitespace-normal py-1.5 text-left leading-snug' {...props}>
+    <Button size='sm' variant='ghost' className='justify-start whitespace-normal bg-foreground/8 py-1.5 text-left leading-snug' {...props}>
       <Icon data-icon='inline-start' className='shrink-0' />
       <span className='min-w-0 break-words'>{children}</span>
     </Button>
@@ -912,16 +909,16 @@ function ChipFace({ id, node, floating, menu }: { id: number; node: CollectionNo
   const title = node?.title ?? 'AniList ' + id;
   return (
     <span
-      title={title + ' · ' + kind.label}
+      title={title + ', ' + kind.label}
       className={cn(
-        'inline-flex max-w-full select-none items-center gap-1 rounded-md border py-0.5 pl-1.5 pr-0.5 text-xs',
+        'inline-flex max-w-full select-none items-center gap-1.5 rounded-item py-0.5 pl-2 pr-0.5 text-[13px]',
         kind.chip,
         node && !node.owned && !floating && 'opacity-70',
-        floating ? 'cursor-grabbing bg-control-menu shadow-overlay ring-1 ring-info/60' : 'cursor-grab',
+        floating ? 'cursor-grabbing bg-lifted shadow-overlay' : 'cursor-grab',
       )}
     >
       <span className='min-w-0 truncate text-foreground'>{title}</span>
-      <span className='shrink-0 font-mono text-[0.62rem] opacity-80'>{node?.episodes ? node.episodes + ' eps' : '? eps'}</span>
+      <span className='shrink-0 font-mono text-[12px]'>{node?.episodes ?? '?'}</span>
       {menu ?? <span className='size-5 shrink-0' />}
     </span>
   );
@@ -971,7 +968,7 @@ function SortableChip({ id, node, disabled, children }: { id: number; node: Coll
               <MoreHorizontal />
             </PopoverTrigger>
             <PopoverContent align='start' className='w-64 gap-2 p-3'>
-              <p className='break-words text-xs font-medium text-foreground'>{title}</p>
+              <p className='break-words text-[13px] font-[640]'>{title}</p>
               {children}
             </PopoverContent>
           </Popover>
@@ -985,7 +982,7 @@ function SortableChip({ id, node, disabled, children }: { id: number; node: Coll
 function EntryArea({ id, children, className }: { id: string; children: React.ReactNode; className?: string }) {
   const { setNodeRef, isOver } = useDroppable({ id, data: { type: 'container', container: id } });
   return (
-    <div ref={setNodeRef} className={cn('flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md p-0.5', isOver && 'bg-info/10', className)}>
+    <div ref={setNodeRef} className={cn('flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1 p-0.5', isOver && 'bg-brand/20', className)}>
       {children}
     </div>
   );
@@ -999,8 +996,8 @@ function MergeZone({ seasonKey, number }: { seasonKey: string; number: number })
       ref={setNodeRef}
       className={cn(
         // Over the box's right end rather than beside it: appearing, it must not move anything.
-        'absolute inset-y-1 right-1 flex items-center justify-center rounded-md border border-dashed px-3 text-[0.7rem] backdrop-blur-sm transition-colors',
-        isOver ? 'border-info bg-info/20 text-info' : 'border-border bg-background/80 text-muted-foreground',
+        'absolute inset-y-1 right-1 flex items-center justify-center rounded-item px-3 text-[13px] transition-colors',
+        isOver ? 'bg-brand text-brand-ink' : 'bg-lifted text-foreground-soft',
       )}
     >
       <Merge className='mr-1 size-3.5' /> Merge into Season {number}
@@ -1033,14 +1030,14 @@ function SeasonBox({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'relative flex touch-none flex-col gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 py-1 sm:flex-row sm:items-center',
+        'relative flex touch-none flex-col gap-1 border-b border-border px-1.5 py-1 sm:flex-row sm:items-center',
         disabled ? 'cursor-default' : 'cursor-grab active:cursor-grabbing',
         isDragging && 'opacity-30',
       )}
       {...attributes}
       {...listeners}
     >
-      <span className='shrink-0 select-none text-xs font-medium text-foreground sm:w-16'>Season {number}</span>
+      <span className='shrink-0 select-none font-mono text-[13px] font-[640] sm:w-16'>Season {number}</span>
       {children}
       {seasonDragged && seasonDragged !== season.key && <MergeZone seasonKey={season.key} number={number} />}
     </div>
@@ -1050,8 +1047,8 @@ function SeasonBox({
 /** A dragged season floating under the cursor. */
 function SeasonFace({ number, ids, byId }: { number: number; ids: number[]; byId: Map<number, CollectionNode> }) {
   return (
-    <div className='flex cursor-grabbing flex-wrap items-center gap-1 rounded-button border border-info/60 bg-control-menu px-1.5 py-1 shadow-overlay'>
-      <span className='text-xs font-medium text-foreground sm:w-16'>Season {number}</span>
+    <div className='flex cursor-grabbing flex-wrap items-center gap-1 rounded-item bg-lifted px-1.5 py-1 shadow-overlay'>
+      <span className='font-mono text-[13px] font-[640] sm:w-16'>Season {number}</span>
       {ids.map((id) => (
         <ChipFace key={id} id={id} node={byId.get(id)} />
       ))}
@@ -1066,8 +1063,8 @@ function NewSeasonZone({ number, active }: { number: number; active: boolean }) 
     <div
       ref={setNodeRef}
       className={cn(
-        'flex min-h-7 items-center justify-center rounded-md border border-dashed text-xs transition-colors',
-        isOver ? 'border-info bg-info/10 text-info' : active ? 'border-border text-muted-foreground' : 'border-border/40 text-muted-foreground/50',
+        'flex min-h-7 items-center px-1.5 text-[13px] transition-colors',
+        isOver ? 'bg-brand text-brand-ink' : active ? 'bg-lifted text-foreground' : 'text-muted-foreground',
       )}
     >
       <Plus className='mr-1 size-3.5' /> New season {number}
@@ -1262,20 +1259,19 @@ function SeasonsPanel({
     );
 
   return (
-    <section ref={panelRef} className={cn('flex flex-col rounded-control', className ?? 'max-h-[40%] shrink-0 surface-container')}>
+    <section ref={panelRef} className={cn('flex flex-col rounded-[4px]', className ?? 'max-h-[40%] shrink-0 bg-card')}>
       <header className='flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5'>
         <button
           type='button'
           onClick={onToggle}
           aria-expanded={open}
-          className='flex cursor-pointer items-center gap-1.5 rounded-item text-sm font-medium text-foreground focus-ring'
+          className='flex cursor-pointer items-center gap-1.5 wide text-[14px] font-[680] focus-ring'
         >
           <ChevronDown className={cn('size-4 transition-transform', !open && '-rotate-90')} />
-          <ListOrdered className='size-4' /> Seasons
+          Seasons
         </button>
-        <span className='text-xs text-muted-foreground'>
-          {custom ? 'Arranged by hand' : 'Automatic: the sequel chain by air date'}
-          {dirty && <span className='text-info'> · unsaved changes</span>}
+        <span className='font-mono text-[12.5px] text-muted-foreground'>
+          {dirty ? <span className='text-brand'>not saved</span> : custom ? 'by hand' : 'automatic'}
         </span>
         {/* The how-to, on hover rather than taking a line of the panel. */}
         <span
@@ -1294,15 +1290,15 @@ function SeasonsPanel({
             onClick={onReset}
             title={custom ? 'Forget the hand arrangement: seasons follow the sequel chain by air date again' : 'Already arranged automatically'}
           >
-            <RotateCcw data-icon='inline-start' /> Reset to automatic
+            <RotateCcw data-icon='inline-start' /> Automatic
           </Button>
           <Button size='sm' disabled={busy || !dirty} onClick={onSave}>
-            <Save data-icon='inline-start' /> Save arrangement
+            <Save data-icon='inline-start' /> Save
           </Button>
         </div>
       </header>
       {open && (
-        <div className='flex min-h-0 flex-col gap-1 overflow-y-auto border-t border-border px-2 py-1.5'>
+        <div className='flex min-h-0 flex-col overflow-y-auto border-t border-border px-1.5 pb-1.5'>
           <DndContext
             sensors={sensors}
             collisionDetection={collide}
@@ -1313,8 +1309,8 @@ function SeasonsPanel({
             onDragEnd={onDragEnd}
             onDragCancel={() => finish(null)}
           >
-            <SortableContext items={board.seasons.map((season) => season.key)} strategy={verticalListSortingStrategy}>
-              <div className='flex flex-col gap-1'>
+            <SortableContext items={board.seasons.map((season) => season.key)} strategy={rectSortingStrategy}>
+              <div className='grid gap-x-6 lg:grid-cols-[repeat(auto-fill,minmax(25rem,1fr))]'>
                 {board.seasons.map((season, index) => (
                   <SeasonBox key={season.key} season={season} number={index + 1} disabled={busy} seasonDragged={active?.type === 'season' ? active.key : null}>
                     <SortableContext items={season.ids.map(entryId)} strategy={rectSortingStrategy}>
@@ -1331,11 +1327,11 @@ function SeasonsPanel({
               </div>
             </SortableContext>
             <NewSeasonZone number={board.seasons.filter((season) => season.ids.length).length + 1} active={active?.type === 'entry'} />
-            <div className='flex flex-col gap-1 rounded-md border border-border/40 px-1.5 py-1 sm:flex-row sm:items-center'>
-              <span className='shrink-0 text-xs font-medium text-foreground sm:w-16'>Specials</span>
+            <div className='flex flex-col gap-1 px-1.5 py-1 sm:flex-row sm:items-center'>
+              <span className='shrink-0 font-mono text-[13px] font-[640] sm:w-16'>Specials</span>
               <SortableContext items={board.specials.map(entryId)} strategy={rectSortingStrategy}>
                 <EntryArea id={SPECIALS}>
-                  {board.specials.length === 0 && <span className='text-xs text-muted-foreground'>None — drop entries here</span>}
+                  {board.specials.length === 0 && <span className='text-xs text-muted-foreground'>None</span>}
                   {board.specials.map((id) => (
                     <SortableChip key={id} id={id} node={byId.get(id)} disabled={busy}>
                       {menu(id, null)}
@@ -1531,7 +1527,7 @@ export function CollectionGraph({
 
   function actions() {
     if (members.length > 0 && suggestions.length > 0) {
-      return <p className='text-xs text-muted-foreground'>Pick entries of the collection or related ones, not both at once.</p>;
+      return <p className='text-[13px] text-muted-foreground'>Either entries of this collection or related ones, not both.</p>;
     }
     // One entry in no collection: it can only go into one.
     if (rootAid !== null) {
@@ -1547,7 +1543,7 @@ export function CollectionGraph({
           </Action>
         );
       }
-      return <p className='text-xs text-muted-foreground'>Pick an entry of a related collection to move this one into it.</p>;
+      return <p className='text-[13px] text-muted-foreground'>Pick an entry of the collection it belongs in.</p>;
     }
     if (members.length > 0) {
       return (
@@ -1562,7 +1558,7 @@ export function CollectionGraph({
               members.length === 1 ? members[0].title + ' split off' : members.length + ' entries split off into a new collection',
               () => (members.length === 1 ? api.collectionExclude(collectionId!, members[0].anilist_id) : api.collectionSplit(collectionId!, members.map((node) => node.anilist_id))),
             )}>
-              {members.length === 1 ? 'Split off into its own collection' : `Split these ${members.length} off into a new collection`}
+              {members.length === 1 ? 'Split off' : `Split these ${members.length} off together`}
             </Action>
           )}
           {members.length === 1 && draft && (
@@ -1574,10 +1570,10 @@ export function CollectionGraph({
             />
           )}
           {members.length === 1 && !members[0].owned && !members[0].title_entry && (
-            <p className='text-xs text-muted-foreground'>Not downloaded: named after it, the collection takes its name (unless renamed by hand) and its cover, on disk and in Jellyfin.</p>
+            <p className='text-[13px] text-muted-foreground'>Not downloaded.</p>
           )}
           {members.every((node) => !node.owned) && (
-            <p className='text-xs text-muted-foreground'>Split off on its own, an entry not downloaded leaves every collection, with the entries reached only through it; from its own graph it can then be moved into another.</p>
+            <p className='text-[13px] text-muted-foreground'>Split off, it is in no collection.</p>
           )}
         </div>
       );
@@ -1587,7 +1583,7 @@ export function CollectionGraph({
       return (
         <div className='flex flex-col gap-2'>
           <Action icon={Plus} disabled={busy} onClick={() => void act(node.title + ' pulled in', () => api.collectionInclude(collectionId!, node.anilist_id))}>
-            Pull this entry into the collection
+            Pull it in
           </Action>
           {node.collection_id !== null && node.collection_id !== collectionId && (
             armed === node.collection_id ? (
@@ -1596,14 +1592,14 @@ export function CollectionGraph({
               </Action>
             ) : (
               <Action icon={Merge} disabled={busy} onClick={() => setArmed(node.collection_id)}>
-                Merge its whole collection in: {node.collection_name}
+                Merge in all of {node.collection_name}
               </Action>
             )
           )}
         </div>
       );
     }
-    return <p className='text-xs text-muted-foreground'>Pull related entries in one at a time.</p>;
+    return <p className='text-[13px] text-muted-foreground'>One related entry at a time.</p>;
   }
 
   return (
@@ -1620,13 +1616,8 @@ export function CollectionGraph({
     >
       {/* The graph is the dialog's whole body, edge to edge under the title; the Seasons panel floats over its foot. */}
       <DialogContent className='h-[98dvh] max-h-none w-[98vw] max-w-none shrink-0 gap-0 p-0 sm:p-0'>
-        <DialogHeader className='px-4 pb-3 pt-4 sm:px-5 sm:pt-5'>
-          <DialogTitle className='flex items-center gap-2'><Network className='size-4' /> {graph?.name ?? 'Collection'}</DialogTitle>
-          <DialogDescription>
-            {rootAid !== null
-              ? 'This entry is in no collection. Its related entries are around it; move it into one of their collections.'
-              : 'The main line runs left to right, sequel collections continuing it; side stories, recaps and movies stand above and below the entry they belong to. Each collection is shaded; a side entry says on its card what it is. The manga and light novels stand framed on the left, each saying its anime.'}
-          </DialogDescription>
+        <DialogHeader className='px-4 py-3'>
+          <DialogTitle className='flex items-center gap-2'>{graph?.name ?? 'Collection'}</DialogTitle>
         </DialogHeader>
         <div className='flex min-h-0 flex-1 flex-col'>
           <div data-slot='graph' className='relative min-h-0 flex-1 overflow-hidden'>
@@ -1634,9 +1625,7 @@ export function CollectionGraph({
               <div className='flex h-full items-center justify-center'><Spinner label='Loading the graph' /></div>
             ) : !graph ? (
               <Empty>
-                <EmptyMedia><Network /></EmptyMedia>
-                <EmptyTitle>No graph</EmptyTitle>
-                <EmptyDescription>The relations of this collection could not be read.</EmptyDescription>
+                <EmptyTitle>Its relations could not be read</EmptyTitle>
               </Empty>
             ) : (
               <Canvas
@@ -1652,14 +1641,14 @@ export function CollectionGraph({
               />
             )}
             {graph && picked.length === 0 && (
-              <p className='pointer-events-none absolute left-3 top-3 rounded-button material-menu px-2.5 py-1 text-xs text-muted-foreground'>
-                Click an entry to change the collection · Shift+click to pick more{manga.length > 0 ? ' · a manga opens in the manga library' : ''}
+              <p className='pointer-events-none absolute left-4 top-3 font-mono text-[12.5px] text-muted-foreground'>
+                {rootAid !== null ? 'In no collection' : 'Shift+click picks several'}
               </p>
             )}
             {/* What can be done with the picked entries, over the graph rather than beside it. */}
             {picked.length > 0 && (
               <div
-                className='absolute right-3 top-3 z-20 flex w-72 flex-col gap-3 overflow-y-auto rounded-control material-menu p-3 text-sm shadow-overlay'
+                className='absolute right-3 top-3 z-20 flex w-72 flex-col gap-3 overflow-y-auto rounded-[4px] bg-lifted p-3 shadow-overlay'
                 style={{ maxHeight: `calc(100% - ${reserve + 24}px)` }}
               >
                 <ul className='flex flex-col gap-1.5'>
@@ -1667,8 +1656,8 @@ export function CollectionGraph({
                     <li key={node.anilist_id} className='flex items-start justify-between gap-2'>
                       <span className='min-w-0'>
                         <span className='block break-words text-foreground'>{node.title}</span>
-                        <span className='block truncate font-mono text-[0.65rem] text-muted-foreground'>{[typeOf(node).label, node.in_collection ? node.season : null, meta(node), node.owned ? null : 'not downloaded'].filter(Boolean).join(' · ')}</span>
-                        {!node.in_collection && node.collection_name && <span className='block break-words text-[0.65rem] text-cyan-300'>In {node.collection_name}</span>}
+                        <span className='block truncate font-mono text-[12px] text-muted-foreground'>{[typeOf(node).label, node.in_collection ? node.season : null, meta(node), node.owned ? null : 'not downloaded'].filter(Boolean).join(', ')}</span>
+                        {!node.in_collection && node.collection_name && <span className='block break-words text-[12.5px] text-info'>In {node.collection_name}</span>}
                       </span>
                       <a href={anilistUrl(node.anilist_id)} target='_blank' rel='noreferrer' className='shrink-0 text-muted-foreground hover:text-foreground' title='Open on AniList' aria-label={'Open ' + node.title + ' on AniList'}>
                         <ExternalLink className='size-3.5' />
@@ -1685,7 +1674,7 @@ export function CollectionGraph({
               </div>
             )}
             {busy && (
-              <div className='absolute right-3 z-20 flex items-center gap-2 rounded-button material-menu px-3 py-1.5 text-xs text-muted-foreground' style={{ bottom: reserve + 12 }}>
+              <div className='absolute right-3 z-20 flex items-center gap-2 rounded-[4px] bg-lifted px-3 py-1.5 text-[13px]' style={{ bottom: reserve + 12 }}>
                 <Spinner label='Saving' /> Saving…
               </div>
             )}
@@ -1703,7 +1692,7 @@ export function CollectionGraph({
                 onSave={() => void saveArrangement(false)}
                 onReset={() => void saveArrangement(true)}
                 onDragging={setSeasonDrag}
-                className='absolute inset-x-3 bottom-3 z-10 max-h-[45%] material-menu shadow-overlay'
+                className='absolute inset-x-3 bottom-3 z-10 max-h-[45%] bg-raised shadow-overlay'
                 panelRef={panelRef}
               />
             )}

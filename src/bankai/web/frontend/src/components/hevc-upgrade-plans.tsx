@@ -1,7 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { HevcUpgradePlan } from '@/lib/api';
 import { Checkbox } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 
 function formatSize(bytes: number) {
   if (!bytes) return '—';
@@ -10,7 +9,7 @@ function formatSize(bytes: number) {
 }
 
 function span(first: number, last: number) {
-  return first === last ? 'episode ' + first : 'episodes ' + first + '–' + last;
+  return first === last ? 'episode ' + first : first + '–' + last;
 }
 
 /** The approved form an upgrade request carries: each ticked release with the paths shown for it. */
@@ -33,9 +32,9 @@ export function HevcUpgradePlans({
   onPickedChange: (next: Set<string>) => void;
 }) {
   return (
-    <div className='flex flex-col gap-4'>
+    <div className='flex flex-col'>
       {plans.map((plan) => (
-        <section key={plan.info_hash} className='flex flex-col gap-2 rounded-control border border-border/60 p-3'>
+        <section key={plan.info_hash} className='border-b border-border py-2'>
           <label className='flex items-start gap-2.5'>
             <Checkbox
               className='mt-0.5'
@@ -49,7 +48,7 @@ export function HevcUpgradePlans({
               }}
             />
             <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-              <span className='text-sm break-words text-foreground'>
+              <span className='text-[13.5px] font-[600] break-words'>
                 {plan.title}
                 {plan.detail_url && (
                   <a href={plan.detail_url} target='_blank' rel='noreferrer' className='ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground' aria-label='Open on Nyaa'>
@@ -57,32 +56,22 @@ export function HevcUpgradePlans({
                   </a>
                 )}
               </span>
-              <span className='text-xs text-muted-foreground'>
-                Taken for <span className='font-medium text-foreground'>{plan.entry}</span>, {span(plan.first, plan.last)} · {formatSize(plan.size_bytes)}
-                {plan.keeps.length > 0 && ' · German dub kept: ' + plan.keeps.join(', ')}
+              <span className='font-mono text-[12.5px] text-muted-foreground'>
+                <span className='text-foreground' title='What the release is taken for'>{plan.entry}</span>, {span(plan.first, plan.last)}, {formatSize(plan.size_bytes)}
+                {plan.keeps.length > 0 && <span className='text-transfer'>, German dub kept: {plan.keeps.join(', ')}</span>}
               </span>
             </span>
           </label>
-          <Table size='sm'>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Replaces</TableHead>
-                <TableHead>Folder</TableHead>
-                <TableHead numeric>Episode</TableHead>
-                <TableHead numeric>Size</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {plan.replaces.map((row) => (
-                <TableRow key={row.path}>
-                  <TableCell className='max-w-0 text-xs'><span className='block truncate text-foreground' title={row.path}>{row.name}</span></TableCell>
-                  <TableCell className='text-xs whitespace-nowrap text-muted-foreground'>{row.folder}</TableCell>
-                  <TableCell numeric className='font-mono text-xs'>{row.episode}</TableCell>
-                  <TableCell numeric className='text-xs whitespace-nowrap'>{formatSize(row.size)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ul className='mt-1 pl-[1.6rem] font-mono text-[12.5px] text-muted-foreground'>
+            {plan.replaces.map((row) => (
+              <li key={row.path} className='grid grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem] gap-3' title={row.path}>
+                <span className='text-right text-foreground-soft'>{row.episode}</span>
+                <span className='truncate'>{row.name}</span>
+                <span className='truncate max-sm:hidden'>{row.folder}</span>
+                <span className='text-right'>{formatSize(row.size)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       ))}
     </div>

@@ -5,7 +5,7 @@ import { api, type ArtworkCandidate, type ArtworkSlot } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
@@ -13,10 +13,10 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
 
 /** How a slot's pictures are shaped: posters upright, backdrops and thumbs wide, banners wider, logos as they are. */
 function shape(slot: string) {
-  if (slot === 'fanart' || slot === 'landscape') return { box: 'aspect-video', grid: 'grid-cols-2 sm:grid-cols-3', fit: 'object-cover' };
+  if (slot === 'fanart' || slot === 'landscape') return { box: 'aspect-video', grid: 'grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]', fit: 'object-cover' };
   if (slot === 'banner') return { box: 'aspect-[5.4/1]', grid: 'grid-cols-1 sm:grid-cols-2', fit: 'object-cover' };
-  if (slot === 'logo') return { box: 'aspect-[3/1.2]', grid: 'grid-cols-2 sm:grid-cols-3', fit: 'object-contain p-3' };
-  return { box: 'aspect-[2/3]', grid: 'grid-cols-3 sm:grid-cols-5', fit: 'object-cover' };
+  if (slot === 'logo') return { box: 'aspect-[3/1.2]', grid: 'grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]', fit: 'object-contain p-3' };
+  return { box: 'aspect-[2/3]', grid: 'grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]', fit: 'object-cover' };
 }
 
 function Picture({ url, slot, alt, className }: { url: string | null; slot: string; alt: string; className?: string }) {
@@ -24,7 +24,7 @@ function Picture({ url, slot, alt, className }: { url: string | null; slot: stri
   useEffect(() => setFailed(false), [url]);
   const { box, fit } = shape(slot);
   return (
-    <div className={cn(box, 'w-full overflow-hidden rounded-md', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
+    <div className={cn(box, 'w-full overflow-hidden rounded-[2px]', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
       {url && !failed ? (
         <img src={api.posterUrl(url)} alt={alt} loading='lazy' className={cn('h-full w-full', fit)} onError={() => setFailed(true)} />
       ) : (
@@ -37,7 +37,7 @@ function Picture({ url, slot, alt, className }: { url: string | null; slot: stri
 function caption(item: ArtworkCandidate) {
   const size = item.width && item.height ? item.width + '×' + item.height : null;
   const lang = item.source === 'tmdb' ? (item.lang ? item.lang.toUpperCase() : 'no text') : null;
-  return [item.source === 'tmdb' ? item.label : 'AniList · ' + item.label, lang, size].filter(Boolean).join(' · ');
+  return [item.source === 'tmdb' ? item.label : 'AniList ' + item.label, lang, size].filter(Boolean).join(', ');
 }
 
 /** A film or show of the Movies & Shows library, by its card. */
@@ -114,16 +114,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
     <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) onClose(); }}>
       <DialogContent size='xl' className='max-h-[90dvh]'>
         <DialogHeader>
-          <DialogTitle>Artwork of {title}</DialogTitle>
-          <DialogDescription>
-            {mas ? (
-              <>What Jellyfin shows for the {mas.kind === 'show' ? 'show and each season' : 'film'}. Click a picture to use it, or paste any image&apos;s
-              address: it is written beside the files and Jellyfin takes it over its own. A picture not chosen here stays Jellyfin&apos;s.</>
-            ) : (
-              <>What Jellyfin shows for the show and each season. Click a picture to use it, or paste any image&apos;s address. Automatic takes
-              AniList&apos;s poster and banner{tmdbOn ? ', and TMDB\'s backdrop, thumb, logo and Specials poster' : ''}.</>
-            )}
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
           {slots === null ? <div className='flex h-60 items-center justify-center'><Spinner label='Loading the artwork' /></div> : (
@@ -163,12 +154,12 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                 return (
                   <TabsPanel key={slot.slot} value={slot.slot} className='flex flex-col gap-4'>
                     <div className='flex flex-wrap items-start gap-4'>
-                      <div className={cn(slot.slot === 'poster' || slot.slot.startsWith('season:') ? 'w-36' : 'w-full max-w-md')}>
+                      <div className={cn(slot.slot === 'poster' || slot.slot.startsWith('season:') ? 'w-28' : 'w-full max-w-xs')}>
                         <Picture url={now} slot={slot.slot} alt={slot.label + ' now'} />
                       </div>
                       <div className='flex min-w-0 flex-1 flex-col gap-3'>
                         <div className='flex flex-wrap items-center gap-2'>
-                          <span className='eyebrow'>Now</span>
+                          <span className='wide text-[14px] font-[660]'>Now</span>
                           {slot.url
                             ? <StatusTag variant={slot.chosen ? 'info' : 'success'}>{slot.chosen ? 'Chosen by hand' : 'Automatic'}</StatusTag>
                             : <StatusTag variant={mas ? 'muted' : 'warning'} title={mas && !slot.jellyfin_url ? 'Jellyfin could not be asked which picture it shows' : undefined}>{mas ? 'Jellyfin\'s own' : 'None'}</StatusTag>}
@@ -190,13 +181,13 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                           className='flex gap-2'
                           onSubmit={(event) => { event.preventDefault(); if (pasted.trim()) void choose(slot, pasted.trim()); }}
                         >
-                          <Input placeholder='https://… any image address' value={pasted} onChange={(event) => setPasted(event.target.value)} aria-label={'Image address for ' + slot.label} />
+                          <Input placeholder='https://… any picture' value={pasted} onChange={(event) => setPasted(event.target.value)} aria-label={'Image address for ' + slot.label} />
                           <Button type='submit' variant='secondary' disabled={!pasted.trim() || saving !== null}>Use</Button>
                         </form>
                       </div>
                     </div>
                     {slot.candidates.length ? (
-                      <div className={cn('grid gap-3', grid)}>
+                      <div className={cn('grid gap-x-2 gap-y-3', grid)}>
                         {slot.candidates.map((item) => {
                           const current = item.url === slot.url;
                           return (
@@ -208,22 +199,20 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                               title={caption(item)}
                               aria-label={'Use ' + caption(item)}
                               aria-pressed={current}
-                              className={cn('group relative flex flex-col gap-1 rounded-md text-left focus-ring', current ? 'cursor-default' : 'cursor-pointer')}
+                              className={cn('group relative flex flex-col gap-1 text-left focus-ring', current ? 'cursor-default' : 'cursor-pointer')}
                             >
                               <span className='relative block'>
-                                <Picture url={item.preview} slot={slot.slot} alt={caption(item)} className={cn('ring-2 ring-transparent transition-shadow', current ? 'ring-primary' : 'group-hover:ring-border')} />
-                                {current && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground'><Check className='size-3.5' /></span>}
-                                {saving === item.url && <span className='absolute inset-0 flex items-center justify-center rounded-md bg-background/60'><Spinner /></span>}
+                                <Picture url={item.preview} slot={slot.slot} alt={caption(item)} className={cn('ring-2 ring-transparent transition-shadow', current ? 'ring-brand' : 'group-hover:ring-lifted')} />
+                                {current && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
+                                {saving === item.url && <span className='absolute inset-0 flex items-center justify-center bg-background/60'><Spinner /></span>}
                               </span>
-                              <span className='truncate text-[0.68rem] text-muted-foreground'>{caption(item)}</span>
+                              <span className='truncate font-mono text-[12px] text-muted-foreground'>{caption(item)}</span>
                             </button>
                           );
                         })}
                       </div>
                     ) : (
-                      <p className='text-sm text-muted-foreground'>
-                        Nothing to choose from{mas ? (tmdbOn ? ': TMDB has no such picture for this title' : ': TMDB is not set up') : tmdbOn ? ': neither AniList nor TMDB has this picture for the show' : ': AniList has none, and TMDB is off in the anime settings'}. Paste an image address above.
-                      </p>
+                      <p className='text-muted-foreground'>{tmdbOn ? 'TMDB has none.' : 'TMDB is off.'}</p>
                     )}
                   </TabsPanel>
                 );
@@ -234,7 +223,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
         <DialogFooter>
           {tmdbOn && (
             <Button variant='secondary' onClick={() => void refresh()} disabled={refreshing || slots === null} title='Ask TMDB again for this show&apos;s pictures'>
-              <RefreshCw data-icon='inline-start' className={refreshing ? 'animate-spin' : ''} /> Reload from TMDB
+              <RefreshCw data-icon='inline-start' className={refreshing ? 'animate-spin' : ''} /> Ask TMDB again
             </Button>
           )}
           <Button onClick={onClose} disabled={saving !== null}>Done</Button>

@@ -1,18 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
-import { api, type DoctorKind, type DoctorReport, type DoctorTitle } from '@/lib/api';
-import { StatusTag } from '@/components/status-tag';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { api, type DoctorIssue, type DoctorKind, type DoctorReport, type DoctorTitle } from '@/lib/api';
+import { AnimePoster } from '@/components/AnimePoster';
 import { toast } from '@/lib/toast';
-import { Button, Card, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { Button, Skeleton, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 
 const SCOPE: Record<DoctorTitle['scope'], string> = { anime: 'Anime', shows: 'Show', movies: 'Film' };
-const VARIANT: Record<number, 'destructive' | 'warning' | 'info'> = { 3: 'destructive', 2: 'warning', 1: 'info' };
+const TONE: Record<number, string> = { 3: 'text-destructive', 2: 'text-warning', 1: 'text-info' };
+// Files listed at once; the rest wait behind a number.
+const FILES = 3;
+
+/** "SPY x FAMILY - S01E08.mkv" as "S01E08": the title stands beside it already. */
+const short = (path: string) => {
+  const name = path.split('/').pop() ?? path;
+  return /S\d+E\d+(?:-E?\d+)?/i.exec(name)?.[0] ?? name;
+};
+
+function Issue({ issue }: { issue: DoctorIssue }) {
+  const [all, setAll] = useState(false);
+  const groups = issue.groups ?? [];
+  const shown = all ? groups : groups.slice(0, FILES);
+  return (
+    <div className='grid grid-cols-[9.5rem_minmax(0,1fr)] gap-x-3 max-sm:grid-cols-1'>
+      <span className={cn('font-[600]', TONE[issue.severity] ?? 'text-info')}>{issue.label}</span>
+      <span className='flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5'>
+        <span className='text-foreground-soft'>{issue.text}</span>
+        {shown.map((group, index) => (
+          <span key={index} className='font-mono text-[12.5px] text-muted-foreground' title={group.join('\n')}>{group.map(short).join(' = ')}</span>
+        ))}
+        {groups.length > FILES && (
+          <button type='button' onClick={() => setAll((on) => !on)} className='cursor-pointer font-mono text-[12.5px] hover:text-brand focus-ring'>{all ? 'fewer' : `+${groups.length - FILES}`}</button>
+        )}
+      </span>
+    </div>
+  );
+}
 
 /**
- * The library doctor: every problem the checks found -- wrong episodes, unreadable files, duplicates, titles
- * not matched, missing episodes a release was found for, HEVC upgrades, audio naming no language -- per show or
- * film, worst first. Each title opens its page in its library, where the fix is.
+ * The library doctor: every problem the checks found -- wrong episodes, unreadable files, duplicates, titles not
+ * matched, missing episodes a release was found for, HEVC upgrades, audio naming no language -- per show or film,
+ * worst first. Each title leads to its page in its library, where the fix is.
  */
 export default function Doctor() {
   const [data, setData] = useState<DoctorReport | null>(null);
@@ -28,9 +56,7 @@ export default function Doctor() {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    void load();
-  }, []);
+  useEffect(() => { void load(); }, []);
 
   const kinds = useMemo(
     () => (data ? (Object.keys(data.counts) as DoctorKind[]).sort((a, b) => data.severity[b] - data.severity[a] || a.localeCompare(b)) : []),
@@ -38,75 +64,46 @@ export default function Doctor() {
   );
   const rows = useMemo(() => (data?.titles ?? []).filter((row) => kind === 'all' || row.issues.some((issue) => issue.kind === kind)), [data, kind]);
 
+  if (!data) return <Skeleton className='h-96 w-full' />;
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-2'>
-        {data && <span className='text-xs text-muted-foreground'>{data.titles.length ? `${data.titles.length} titles need a look` : 'Nothing wrong found'}</span>}
-        <Button size='icon-sm' variant='ghost' className='ml-auto' aria-label='Look again' disabled={busy} onClick={() => void load()}>
-          <RefreshCw className={busy ? 'animate-spin' : ''} />
-        </Button>
-      </div>
-      {data && kinds.length > 0 && (
-        <ToggleGroup value={[kind]} onValueChange={(value) => setKind((value[0] as DoctorKind | 'all' | undefined) ?? 'all')} className='flex-wrap'>
-          <ToggleGroupItem value='all'>All <span className='ml-1 font-mono text-[0.68rem] text-muted-foreground'>{data.titles.length}</span></ToggleGroupItem>
+      <div className='flex items-start gap-2'>
+        <ToggleGroup aria-label='Problem' value={[kind]} onValueChange={(value) => setKind((value[0] as DoctorKind | 'all' | undefined) ?? 'all')} className='flex-wrap'>
+          <ToggleGroupItem value='all'>All <span className='font-mono text-[11.5px] text-muted-foreground'>{data.titles.length}</span></ToggleGroupItem>
           {kinds.map((name) => (
             <ToggleGroupItem key={name} value={name}>
-              {data.labels[name]} <span className='ml-1 font-mono text-[0.68rem] text-muted-foreground'>{data.counts[name]}</span>
+              {data.labels[name]} <span className={cn('font-mono text-[11.5px]', TONE[data.severity[name]])}>{data.counts[name]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        <Button size='icon-sm' variant='ghost' className='ml-auto shrink-0' aria-label='Look again' title='Look again' disabled={busy} onClick={() => void load()}>
+          <RefreshCw className={busy ? 'animate-spin' : ''} />
+        </Button>
+      </div>
+      {rows.length === 0 ? (
+        <div className='flex flex-col items-center gap-3 py-20'>
+          <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>無</span>
+          <p className='text-muted-foreground'>Nothing wrong</p>
+        </div>
+      ) : (
+        <ul className='-mx-(--page-gutter) border-t border-border'>
+          {rows.map((row) => (
+            <li key={row.scope + ':' + row.key} className='offscreen-skip grid grid-cols-[2rem_minmax(0,17rem)_minmax(0,1fr)] items-start gap-x-3.5 gap-y-1.5 border-b border-border px-(--page-gutter) py-1.5 text-[13px] [contain-intrinsic-size:auto_54px] hover:bg-card max-md:grid-cols-[2rem_minmax(0,1fr)]'>
+              <Link to={row.link} tabIndex={-1} aria-hidden='true'><AnimePoster url={row.poster_url} title={row.title} className='w-7 rounded-[1px]' /></Link>
+              <Link to={row.link} className='group flex min-w-0 flex-col focus-ring'>
+                <span className='flex items-center gap-1.5 text-[14px] font-[620] group-hover:text-brand' title={row.title}>
+                  <span className='truncate'>{row.title}</span>
+                  <ArrowRight className='size-3.5 shrink-0 opacity-0 group-hover:opacity-100' aria-hidden='true' />
+                </span>
+                <span className='font-mono text-[12.5px] text-muted-foreground'>{SCOPE[row.scope]}</span>
+              </Link>
+              <div className='flex min-w-0 flex-col gap-1 pt-px max-md:col-start-2'>
+                {row.issues.filter((issue) => kind === 'all' || issue.kind === kind).map((issue) => <Issue key={issue.kind} issue={issue} />)}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-      <Card variant='region' className='gap-0 [--card-padding:0px]'>
-        {!data ? (
-          <Skeleton shape='card' className='m-3 h-64' />
-        ) : rows.length === 0 ? (
-          <p className='px-4 py-6 text-sm text-muted-foreground'>Nothing to look at here.</p>
-        ) : (
-          <Table size='sm' className='table-fixed'>
-            <TableHeader>
-              <TableRow>
-                <TableHead className='w-[34%]'>Title</TableHead>
-                <TableHead className='w-20'>Library</TableHead>
-                <TableHead>Problems</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.scope + ':' + row.key} className='align-top'>
-                  <TableCell className='truncate'>
-                    <Link to={row.link} className='flex items-center gap-2 font-medium hover:underline'>
-                      {row.poster_url ? (
-                        <img src={row.poster_url} alt='' loading='lazy' className='h-12 w-8 shrink-0 rounded-sm object-cover' />
-                      ) : (
-                        <span className='h-12 w-8 shrink-0 rounded-sm bg-muted' />
-                      )}
-                      <span className='truncate' title={row.title}>{row.title}</span>
-                    </Link>
-                  </TableCell>
-                  <TableCell className='text-muted-foreground'>{SCOPE[row.scope]}</TableCell>
-                  <TableCell>
-                    <div className='flex flex-col gap-1 py-0.5'>
-                      {row.issues.filter((issue) => kind === 'all' || issue.kind === kind).map((issue) => (
-                        <div key={issue.kind} className='flex min-w-0 items-start gap-2'>
-                          <StatusTag variant={VARIANT[issue.severity] ?? 'info'} className='shrink-0'>{issue.label}</StatusTag>
-                          <span className='min-w-0 text-xs text-muted-foreground'>
-                            {issue.text}
-                            {issue.groups?.map((group, index) => (
-                              <span key={index} className='block truncate font-mono text-[0.68rem]' title={group.join('\n')}>
-                                {group.map((path) => path.split('/').pop()).join('  ·  ')}
-                              </span>
-                            ))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
     </div>
   );
 }

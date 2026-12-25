@@ -1,19 +1,12 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Check, ChevronRight, CirclePlay, Film, Files, Loader2, Plus, Search, Tv, X } from 'lucide-react';
-import { toast } from '@/lib/toast';
-import { api, type DiscoverItem, type FilmpalastDetails, type FilmpalastFeed, type RecentRelease, type RecentReleasePage } from '@/lib/api';
-import { POSTER_IMG, posterSources } from '@/lib/posters';
+import { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Plus, Search } from 'lucide-react';
+import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { AnimePoster } from '@/components/AnimePoster';
 import { GermanRelease } from '@/components/GermanRelease';
-import { StatusTag } from '@/components/status-tag';
-import { Button } from '@zonsh/ui';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Switch } from '@zonsh/ui';
-import { Tabs, TabsList, TabsTab } from '@zonsh/ui';
+import { FindBar, FindGrid, FindPager, Quiet, useAskedQuery } from '@/components/find/find-bar';
+import { FoundPoster } from '@/components/poster-card';
+import { api, type DiscoverItem, type FilmpalastDetails, type FilmpalastFeed, type RecentRelease, type RecentReleasePage } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 const FILMPALAST_HIDE_DOWNLOADED_KEY = 'bankai:filmpalast-hide-downloaded';
 const pageCache = new Map<string, RecentReleasePage>();
@@ -37,26 +30,8 @@ function episodeIdentity(item: RecentRelease) {
   };
 }
 
-function Poster({ item }: { item: RecentRelease }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className='aspect-[2/3] overflow-hidden bg-control-surface'>
-      {item.poster_url && !failed ? (
-        <img
-          {...posterSources(item.poster_url)}
-          {...POSTER_IMG}
-          alt={`${item.title} cover`}
-          className='size-full object-cover'
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <div className='flex size-full items-center justify-center text-muted-foreground'>
-          {item.kind === 'movie' ? <Film className='size-8' /> : <Tv className='size-8' />}
-        </div>
-      )}
-    </div>
-  );
-}
+const FEEDS: Array<[FilmpalastFeed, string]> = [['new', 'New'], ['movies', 'Films'], ['shows', 'Shows'], ['top', 'Top']];
+const two = (value: number) => String(value).padStart(2, '0');
 
 export default function Recent() {
   const [page, setPage] = useState(0);
@@ -67,13 +42,16 @@ export default function Recent() {
   const [selected, setSelected] = useState<RecentRelease | null>(null);
   const [titleQuery, setTitleQuery] = useState('');
   const [matches, setMatches] = useState<DiscoverItem[]>([]);
+  // Of the matches, the one it is: the first, unless its year says another.
+  const [match, setMatch] = useState<DiscoverItem | null>(null);
   const [matching, setMatching] = useState(false);
-  const [queueing, setQueueing] = useState<number | null>(null);
+  const [queueing, setQueueing] = useState(false);
   const [browseQuery, setBrowseQuery] = useState('');
   const [searchResults, setSearchResults] = useState<RecentRelease[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [viewed, setViewed] = useState<RecentRelease | null>(null);
   const [details, setDetails] = useState<FilmpalastDetails | null>(null);
   const [activeMirror, setActiveMirror] = useState<string | null>(null);
   const [hideDownloaded, setHideDownloaded] = useState(() => {
@@ -144,9 +122,8 @@ export default function Recent() {
     [hideDownloaded, kindItems],
   );
 
-  async function searchFilmpalast(event: FormEvent) {
-    event.preventDefault();
-    const query = browseQuery.trim();
+  async function searchFilmpalast(words = browseQuery) {
+    const query = words.trim();
     if (!query) return;
     setSearching(true);
     try {
@@ -171,9 +148,17 @@ export default function Recent() {
     }
   }
 
-  function clearSearch() {
-    setBrowseQuery('');
+  useAskedQuery((query) => {
+    setBrowseQuery(query);
+    void searchFilmpalast(query);
+  });
+
+  function chooseFeed(next: FilmpalastFeed) {
+    setFeed(next);
+    setPage(0);
     setSearchResults(null);
+    setBrowseQuery('');
+    setKind(next === 'shows' ? 'episode' : next === 'movies' || next === 'top' ? 'movie' : 'all');
   }
 
   async function openDetails(item: Pick<RecentRelease, 'url' | 'title'>) {
@@ -199,6 +184,7 @@ export default function Recent() {
     setSelected(item);
     setTitleQuery(term);
     setMatches([]);
+    setMatch(null);
     setMatching(true);
     try {
       const result = await api.discoverSearch(
@@ -208,7 +194,9 @@ export default function Recent() {
         0,
         10,
       );
-      setMatches(result.items);
+      const known = result.items.filter((one) => one.tmdb_id);
+      setMatches(known);
+      setMatch((item.year ? known.find((one) => one.year === item.year) : null) ?? known[0] ?? null);
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -216,9 +204,9 @@ export default function Recent() {
     }
   }
 
-  async function queueSelection(match: DiscoverItem) {
-    if (!selected || !match.tmdb_id) return;
-    setQueueing(match.tmdb_id);
+  async function queueSelection() {
+    if (!selected || !match?.tmdb_id) return;
+    setQueueing(true);
     try {
       const details = await api.discoverGerman(
         match.tmdb_id,
@@ -228,7 +216,7 @@ export default function Recent() {
       if (selected.kind === 'episode') {
         const identity = episodeIdentity(selected);
         if (!identity) {
-          toast.error('The season and episode could not be detected for this release.');
+          toast.error('Its name says no season and episode');
           return;
         }
         await api.queueShow({
@@ -249,10 +237,10 @@ export default function Recent() {
       }
       let year = details.year ?? match.year ?? selected.year ?? undefined;
       if (!year) {
-        const entered = window.prompt(`Enter the release year for "${match.name}":`, '');
+        const entered = window.prompt(`Year of ${match.name}`, '');
         const parsed = entered ? Number.parseInt(entered, 10) : Number.NaN;
         if (!parsed || parsed < 1900 || parsed > 2100) {
-          toast.error('A valid release year is required to queue this movie.');
+          toast.error('Without a year it cannot be queued');
           return;
         }
         year = parsed;
@@ -269,138 +257,67 @@ export default function Recent() {
     } catch (error: any) {
       toast.error(error.message);
     } finally {
-      setQueueing(null);
+      setQueueing(false);
     }
   }
 
+  const identity = selected?.kind === 'episode' ? episodeIdentity(selected) : null;
   return (
-    <div className='flex flex-col gap-6'>
-
-      <div className='flex flex-wrap items-center gap-3'>
-        <form className='flex min-w-80 max-w-2xl flex-1 gap-2' onSubmit={searchFilmpalast}>
-          <InputGroup className='flex-1'>
-            <InputGroupAddon><Search /></InputGroupAddon>
-            <InputGroupInput
-              value={browseQuery}
-              onChange={(event) => setBrowseQuery(event.target.value)}
-              placeholder='Search Filmpalast movies and shows…'
-            />
-            {searchResults && (
-              <InputGroupAddon align='inline-end'>
-                <InputGroupButton type='button' variant='ghost' size='icon' onClick={clearSearch} aria-label='Clear Filmpalast search'>
-                  <X className='size-4' />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-          <Button type='submit' disabled={!browseQuery.trim() || searching}>
-            {searching ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <Search data-icon='inline-start' />}
-            Search
-          </Button>
-        </form>
-
-        <Tabs
-          className='w-auto'
-          value={feed}
-          onValueChange={(value) => {
-            const next = value as FilmpalastFeed;
-            setFeed(next);
-            setPage(0);
-            setSearchResults(null);
-            setBrowseQuery('');
-            if (next === 'shows') setKind('episode');
-            else if (next === 'movies' || next === 'top') setKind('movie');
-            else setKind('all');
-          }}
-        >
-          <TabsList className='max-w-full justify-start overflow-x-auto'>
-            <TabsTab value='new'>New</TabsTab>
-            <TabsTab value='movies'>Movies</TabsTab>
-            <TabsTab value='shows'>Shows</TabsTab>
-            <TabsTab value='top'>Top titles</TabsTab>
-          </TabsList>
-        </Tabs>
-
-        <Tabs className='w-auto' value={kind} onValueChange={(value) => setKind(value as typeof kind)}>
-          <TabsList>
-            <TabsTab value='all'>All</TabsTab>
-            <TabsTab value='movie'>Movies</TabsTab>
-            <TabsTab value='episode'>Episodes</TabsTab>
-          </TabsList>
-        </Tabs>
-        <label className='flex items-center gap-2 whitespace-nowrap text-sm text-foreground'>
-          <Switch
-            checked={hideDownloaded}
-            onCheckedChange={(checked) => setHideDownloaded(checked)}
-            aria-label='Hide downloaded Filmpalast titles'
-          />
-          Hide downloaded
-        </label>
-        {searchResults ? (
-          <span className='ml-auto font-mono text-xs tabular-nums text-muted-foreground'>{searchResults.length} search results</span>
-        ) : data && (
-          <span className='ml-auto font-mono text-xs tabular-nums text-muted-foreground'>
-            Pages {data.source_page_start}–{data.source_page_end} · {data.items.length} releases
-          </span>
+    <div className='flex min-h-full flex-col'>
+      <FindBar
+        value={browseQuery}
+        onChange={setBrowseQuery}
+        onSearch={() => void searchFilmpalast()}
+        onClear={() => setSearchResults(null)}
+        busy={searching}
+        label='Search Filmpalast'
+        placeholder='Film or show on Filmpalast'
+        scope={(
+          <ToggleGroup aria-label='List' value={searchResults ? [] : [feed]} onValueChange={(values) => values[0] && chooseFeed(values[0] as FilmpalastFeed)}>
+            {FEEDS.map(([value, label]) => <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}
+          </ToggleGroup>
         )}
-      </div>
+      >
+        {(searchResults || feed === 'new') && (
+          <ToggleGroup aria-label='Kind' value={[kind]} onValueChange={(values) => values[0] && setKind(values[0] as typeof kind)}>
+            <ToggleGroupItem value='all'>All</ToggleGroupItem>
+            <ToggleGroupItem value='movie'>Films</ToggleGroupItem>
+            <ToggleGroupItem value='episode'>Episodes</ToggleGroupItem>
+          </ToggleGroup>
+        )}
+        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-[13px] text-foreground-soft'>
+          <Switch checked={hideDownloaded} onCheckedChange={(checked) => setHideDownloaded(checked)} aria-label='Leave out what the library has' />
+          Only new to the library
+        </label>
+        {(searchResults || data) && <span className='ml-auto font-mono text-[12.5px] text-muted-foreground'>{visibleItems.length} {searchResults ? 'found' : 'releases'}</span>}
+      </FindBar>
 
-      {(loading && !data) || searching ? (
-        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-          {Array.from({ length: 10 }).map((_, index) => <Skeleton key={index} shape='card' className='aspect-[2/3]' />)}
-        </div>
+      {(loading && !data && !searchResults) || searching ? (
+        <FindGrid>{Array.from({ length: 24 }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
       ) : visibleItems.length === 0 ? (
-        <Empty>
-          <EmptyMedia>{searchResults ? <Search /> : <CalendarClock />}</EmptyMedia>
-          <EmptyTitle>{hideDownloaded && kindItems.length > 0 ? 'All matching titles are downloaded' : searchResults ? 'No Filmpalast matches' : 'No recent releases found'}</EmptyTitle>
-          <EmptyDescription>{hideDownloaded && kindItems.length > 0 ? 'Turn off “Hide downloaded” to show them.' : searchResults ? 'Try a shorter title or different spelling.' : 'Try another page or filter.'}</EmptyDescription>
-        </Empty>
+        <Quiet>{hideDownloaded && kindItems.length > 0 ? `All ${kindItems.length} are in the library.` : 'Nothing found.'}</Quiet>
       ) : (
-        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'>
-          {visibleItems.map((item) => (
-            <Card key={item.url} className='poster-card flex min-w-0 flex-col gap-0 overflow-hidden [--card-padding:0] hover:border-foreground/25'>
-              <CardContent className='cursor-pointer p-0' onClick={() => void openDetails(item)}>
-                <Poster item={item} />
-              </CardContent>
-              <CardHeader className='flex-1 gap-2 p-4 pb-3'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <StatusTag variant={item.kind === 'movie' ? 'review' : 'info'}>
-                    {item.kind === 'movie' ? 'Movie' : 'Episode'}
-                  </StatusTag>
-                  {item.in_library && (
-                    <StatusTag variant='success' className='gap-1' title='Already present in the Bankai library or on the media server.'>
-                      <Check className='size-3' aria-hidden='true' /> Downloaded
-                    </StatusTag>
-                  )}
-                  {item.year && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{item.year}</span>}
-                  {item.runtime_minutes && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{item.runtime_minutes} min</span>}
-                </div>
-                <CardTitle className='line-clamp-2 font-body text-base font-medium leading-6 tracking-normal sm:text-base'>{item.title}</CardTitle>
-              </CardHeader>
-              <CardFooter className='gap-2 p-4 pt-0'>
-                <Button className='flex-1' size='sm' variant='secondary' onClick={() => void openDetails(item)}>
-                  <CirclePlay data-icon='inline-start' /> Details
-                </Button>
-                <Button className='flex-1' size='sm' variant='secondary' onClick={() => void findTitle(item)}>
-                  <Plus data-icon='inline-start' /> Add
-                </Button>
-              </CardFooter>
-            </Card>
+        <FindGrid>
+          {visibleItems.map((item, index) => (
+            <FoundPoster
+              key={item.url}
+              title={item.title}
+              poster={item.poster_url}
+              kind={item.kind}
+              have={item.in_library}
+              eager={index < 12}
+              facts={<>{item.year ?? (item.kind === 'movie' ? 'Film' : 'Episode')}{item.runtime_minutes ? <span className='ml-2'>{item.runtime_minutes} min</span> : null}</>}
+              onClick={() => { setViewed(item); void openDetails(item); }}
+              actions={(
+                <button type='button' onClick={() => void findTitle(item)} aria-label={`Add ${item.title}`} title='Add' className='press absolute right-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-[2px] bg-background/90 outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'>
+                  <Plus className='size-4' />
+                </button>
+              )}
+            />
           ))}
-        </div>
+        </FindGrid>
       )}
-
-      {!searchResults && (
-        <div className='flex items-center justify-center gap-3'>
-          <Button variant='secondary' disabled={page === 0 || loading} onClick={() => setPage((value) => Math.max(0, value - 1))}>
-            Previous
-          </Button>
-          <span className='font-mono text-sm tabular-nums text-foreground'>Page {page + 1}</span>
-          <Button variant='secondary' disabled={!data?.has_next || loading} onClick={() => setPage((value) => value + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      {!searchResults && <FindPager page={page} hasNext={Boolean(data?.has_next)} onPage={setPage} disabled={loading} />}
 
       <Dialog open={detailOpen} onOpenChange={(open) => {
         setDetailOpen(open);
@@ -409,154 +326,111 @@ export default function Recent() {
           setActiveMirror(null);
         }
       }}>
-        <DialogContent size='xl' className='max-h-[92vh] max-w-5xl overflow-y-auto'>
-          {detailLoading ? (
-            <div className='flex min-h-72 items-center justify-center text-muted-foreground'>
-              <Loader2 className='mr-2 size-5 animate-spin' /> Loading title and mirrors…
-            </div>
-          ) : details && (
-            <>
-              <DialogHeader>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <StatusTag variant={details.kind === 'movie' ? 'review' : 'info'}>{details.kind === 'movie' ? 'Movie' : 'Show / episode'}</StatusTag>
-                  {details.year && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{details.year}</span>}
-                  {details.runtime_minutes && <span className='font-mono text-xs tabular-nums text-muted-foreground'>{details.runtime_minutes} min</span>}
-                </div>
-                <DialogTitle>{details.title}</DialogTitle>
-                <DialogDescription>Choose a mirror below to watch it here, or open the player separately.</DialogDescription>
-              </DialogHeader>
-
-              <div className='rounded-control surface-container p-3'>
-                <div className='eyebrow mb-1 flex items-center gap-2 text-[11px]'><Files className='size-3.5' /> File title</div>
-                {details.release_name ? (
-                  <div className='break-all font-mono text-sm text-foreground'>{details.release_name}</div>
-                ) : (
-                  <div className='text-sm text-muted-foreground'>Filmpalast does not publish a file title for this page.</div>
-                )}
+        <DialogContent size='xl' className='h-[88dvh] max-w-[84rem]'>
+          <DialogHeader><DialogTitle className='truncate pr-8'>{details?.title ?? viewed?.title}</DialogTitle></DialogHeader>
+          {detailLoading || !details ? (
+            <p className='flex items-center gap-2 py-6 text-[13px] text-muted-foreground'><Spinner className='size-4' /> Reading the mirrors</p>
+          ) : (
+            <DialogBody className='grid min-h-0 flex-1 content-start gap-x-6 gap-y-4 overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)]'>
+              <div className='flex flex-col gap-3 max-lg:order-last'>
+                <AnimePoster url={viewed?.poster_url ?? details.poster_url} title={details.title} className='w-full rounded-[2px] max-lg:hidden' />
+                <p className='flex gap-3 font-mono text-[13px] text-foreground-soft'>
+                  <span>{details.kind === 'movie' ? 'Film' : 'Show'}</span>
+                  {details.year && <span>{details.year}</span>}
+                  {details.runtime_minutes && <span>{details.runtime_minutes} min</span>}
+                </p>
+                {details.release_name && <p className='break-all font-mono text-[12.5px] text-muted-foreground'>{details.release_name}</p>}
+                {viewed && <Button onClick={() => { setDetailOpen(false); void findTitle(viewed); }}><Plus data-icon='inline-start' /> Add</Button>}
               </div>
-
-              {details.episodes.length > 0 && details.mirrors.length === 0 && (
-                <div className='space-y-2'>
-                  <div className='text-sm font-medium text-foreground'>Episodes</div>
-                  <div className='grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2'>
-                    {details.episodes.map((episode) => (
-                      <Button
-                        key={`${episode.season}-${episode.episode}-${episode.url}`}
-                        className='h-auto justify-between py-3 text-left'
-                        variant='secondary'
-                        onClick={() => void openDetails({ url: episode.url, title: episode.title ?? details.title })}
-                      >
-                        <span className='min-w-0'>
-                          <span className='block font-mono text-xs'>S{String(episode.season).padStart(2, '0')}E{String(episode.episode).padStart(2, '0')}</span>
-                          {episode.title && <span className='block truncate text-xs text-muted-foreground'>{episode.title}</span>}
-                        </span>
-                        <ChevronRight className='size-4 shrink-0' />
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {details.mirrors.length > 0 ? (
-                <div className='space-y-3'>
-                  <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div className='flex flex-wrap gap-2'>
-                      {details.mirrors.map((mirror, index) => (
-                        <Button
-                          key={mirror.url}
-                          size='sm'
-                          variant={activeMirror === mirror.url ? 'primary' : 'secondary'}
-                          aria-pressed={activeMirror === mirror.url}
-                          onClick={() => setActiveMirror(mirror.url)}
-                        >
-                          Mirror {index + 1} · {mirror.host}
-                          {!mirror.supported && <span className='text-[10px] opacity-60'>fallback</span>}
-                        </Button>
-                      ))}
+              <div className='flex min-w-0 flex-col gap-3'>
+                {details.mirrors.length > 0 && (
+                  <>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <ToggleGroup aria-label='Mirror' className='flex-wrap' value={activeMirror ? [activeMirror] : []} onValueChange={(values) => values[0] && setActiveMirror(values[0])}>
+                        {details.mirrors.map((mirror) => (
+                          <ToggleGroupItem key={mirror.url} value={mirror.url} className={mirror.supported ? undefined : 'text-muted-foreground'} title={mirror.supported ? undefined : 'bankai cannot download from it'}>{mirror.host}</ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                      {activeMirror && <Button size='icon-sm' variant='ghost' className='ml-auto' aria-label='Open in its own tab' title='Open in its own tab' onClick={() => window.open(activeMirror, '_blank', 'noopener,noreferrer')}><ExternalLink /></Button>}
                     </div>
                     {activeMirror && (
-                      <Button size='sm' variant='secondary' onClick={() => window.open(activeMirror, '_blank', 'noopener,noreferrer')}>
-                        Open separately
-                      </Button>
+                      <div className='aspect-video overflow-hidden bg-black'>
+                        <iframe
+                          key={activeMirror}
+                          src={activeMirror}
+                          title={`${details.title} player`}
+                          className='size-full'
+                          allow='autoplay; encrypted-media; fullscreen; picture-in-picture'
+                          allowFullScreen
+                          referrerPolicy='origin'
+                          sandbox='allow-scripts allow-same-origin allow-forms allow-presentation'
+                        />
+                      </div>
                     )}
-                  </div>
-                  {activeMirror && (
-                    <div className='aspect-video overflow-hidden rounded-control border border-field-edge bg-black'>
-                      <iframe
-                        key={activeMirror}
-                        src={activeMirror}
-                        title={`${details.title} player`}
-                        className='size-full'
-                        allow='autoplay; encrypted-media; fullscreen; picture-in-picture'
-                        allowFullScreen
-                        referrerPolicy='origin'
-                        sandbox='allow-scripts allow-same-origin allow-forms allow-presentation'
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : details.episodes.length === 0 ? (
-                <Empty>
-                  <EmptyMedia><CirclePlay /></EmptyMedia>
-                  <EmptyTitle>No mirrors found</EmptyTitle>
-                  <EmptyDescription>This Filmpalast page currently has no playable mirror links.</EmptyDescription>
-                </Empty>
-              ) : null}
-            </>
+                  </>
+                )}
+                {details.episodes.length > 0 && details.mirrors.length === 0 && (
+                  <ul className='grid gap-x-6 border-t border-border sm:grid-cols-2'>
+                    {details.episodes.map((episode) => (
+                      <li key={`${episode.season}-${episode.episode}-${episode.url}`} className='border-b border-border'>
+                        <button type='button' className='flex w-full cursor-pointer gap-3 py-1.5 text-left text-[13px] hover:text-brand focus-ring' onClick={() => {
+                          const title = episode.title ?? `${details.title} S${two(episode.season)}E${two(episode.episode)}`;
+                          setViewed({ site: 'filmpalast', title: /S\d{1,2}E\d{1,3}/i.test(title) ? title : `${details.title} S${two(episode.season)}E${two(episode.episode)}`, url: episode.url, kind: 'episode', year: details.year, poster_url: details.poster_url, release_name: null, runtime_minutes: null, in_library: false });
+                          void openDetails({ url: episode.url, title });
+                        }}>
+                          <span className='shrink-0 font-mono text-muted-foreground'>S{two(episode.season)}E{two(episode.episode)}</span>
+                          <span className='truncate'>{episode.title}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {details.mirrors.length === 0 && details.episodes.length === 0 && <Quiet>No mirror plays it at the moment.</Quiet>}
+              </div>
+            </DialogBody>
           )}
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent size='lg' className='max-h-[90vh] max-w-3xl overflow-y-auto'>
+        <DialogContent size='lg' className='max-w-4xl'>
           <DialogHeader>
-            <DialogTitle>Choose the {selected?.kind === 'episode' ? 'show' : 'movie'} identity</DialogTitle>
-            <DialogDescription>
-              Select the matching TMDB {selected?.kind === 'episode' ? 'show' : 'movie'}. Bankai will keep the exact Filmpalast release below as the German source.
-            </DialogDescription>
+            <DialogTitle className='truncate pr-8'>Which {selected?.kind === 'episode' ? 'show' : 'film'} is it?</DialogTitle>
           </DialogHeader>
           {selected && (
-            <div className='rounded-control surface-container p-3'>
-              <div className='font-medium text-foreground'>{selected.title}</div>
+            <div className='flex min-w-0 flex-col'>
+              <span className='font-[600]'>{selected.title}</span>
               <GermanRelease value={selected.release_name} />
             </div>
           )}
-          <div className='flex gap-2'>
-            <Input
-              value={titleQuery}
-              onChange={(event) => setTitleQuery(event.target.value)}
-              onKeyDown={(event) => event.key === 'Enter' && selected && void findTitle(selected, titleQuery.trim())}
-              placeholder='Search TMDB title…'
-            />
-            <Button variant='secondary' disabled={!titleQuery.trim() || matching} onClick={() => selected && void findTitle(selected, titleQuery.trim())}>
-              {matching ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <Search data-icon='inline-start' />}
-              Search
-            </Button>
-          </div>
-          {matching ? (
-            <div className='flex flex-col gap-2'>{Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} shape='item' className='h-16' />)}</div>
-          ) : matches.length === 0 ? (
-            <Empty>
-              <EmptyMedia><Search /></EmptyMedia>
-              <EmptyTitle>No TMDB match yet</EmptyTitle>
-              <EmptyDescription>Adjust the title above and search again.</EmptyDescription>
-            </Empty>
-          ) : (
-            <div className='flex flex-col gap-2'>
-              {matches.map((match) => (
-                <div key={match.tmdb_id ?? match.name} className='flex items-center justify-between gap-3 rounded-control border border-field-edge p-3'>
-                  <div className='min-w-0'>
-                    <div className='truncate font-medium text-foreground'>{match.name}</div>
-                    <div className='font-mono text-xs tabular-nums text-muted-foreground'>{match.year ?? 'Year unknown'}</div>
-                  </div>
-                  <Button size='sm' variant='secondary' disabled={!match.tmdb_id || queueing !== null} onClick={() => void queueSelection(match)}>
-                    {queueing === match.tmdb_id ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <Plus data-icon='inline-start' />}
-                    Queue
-                  </Button>
-                </div>
-              ))}
+          <form className='flex items-center gap-2.5 border-b border-border' onSubmit={(event) => { event.preventDefault(); if (selected && titleQuery.trim()) void findTitle(selected, titleQuery.trim()); }}>
+            {matching ? <Spinner className='size-4' /> : <Search className='size-4 text-muted-foreground' aria-hidden='true' />}
+            <input value={titleQuery} onChange={(event) => setTitleQuery(event.target.value)} aria-label='Title on TMDB' className='h-10 min-w-0 flex-1 bg-transparent outline-none' />
+            <Button type='submit' size='sm' variant='ghost' disabled={!titleQuery.trim() || matching}>Search</Button>
+          </form>
+          <DialogBody className='min-h-0 flex-1 overflow-y-auto py-0'>
+            {!matching && matches.length === 0 && <Quiet>TMDB knows none of that name.</Quiet>}
+            <div role='radiogroup' aria-label='Title'>
+              {matches.map((one) => {
+                const on = one.tmdb_id === match?.tmdb_id;
+                return (
+                  <button key={one.tmdb_id} type='button' role='radio' aria-checked={on} onClick={() => setMatch(one)} className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', on ? 'bg-raised' : 'hover:bg-raised/60')}>
+                    <span aria-hidden='true' className={cn('size-3 shrink-0 border', on ? 'border-brand bg-brand' : 'border-foreground/30')} />
+                    <AnimePoster url={one.poster_url} title={one.name} className='w-8 shrink-0 rounded-[1px]' />
+                    <span className='min-w-0 flex-1'>
+                      <span className='flex items-baseline gap-2'><span className='truncate font-[600]'>{one.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{one.year}</span></span>
+                      {one.overview && <span className='block truncate text-[12.5px] text-muted-foreground'>{one.overview}</span>}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </DialogBody>
+          <DialogFooter>
+            <Button disabled={!match || queueing || (selected?.kind === 'episode' && !identity)} onClick={() => void queueSelection()}>
+              {queueing ? <Spinner /> : <Plus data-icon='inline-start' />} Queue{identity ? ` S${two(identity.season)}E${two(identity.episode)}` : ''}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

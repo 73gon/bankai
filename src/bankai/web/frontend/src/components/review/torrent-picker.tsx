@@ -1,15 +1,11 @@
 /** Choosing the HQ torrent a dub is laid under: the candidates and their filters; the queue and the studio both use it. */
 import { TorrentLinkField } from '@/components/torrent-link-field';
-import { Loader2, RefreshCw, Download, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { Download, ExternalLink, Magnet, Search, Sparkles } from 'lucide-react';
 import { type TitleRow, type TorrentCandidate } from '@/lib/api';
-import { Button } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
+import { Button, Input, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { StatusTag } from '@/components/status-tag';
 import { formatBytes } from '@/lib/utils';
-import { cn } from '@zonsh/ui';
 
 export const QUALITY_ITEMS = [
   { value: '360', label: '360p' },
@@ -17,107 +13,6 @@ export const QUALITY_ITEMS = [
   { value: '720', label: '720p' },
   { value: '1080', label: '1080p' },
 ];
-
-// zon's Empty, composed the way the old EmptyState took its props.
-export function EmptyNote({ icon: Icon, title, description }: { icon: React.ComponentType<{ className?: string }>; title: string; description: string }) {
-  return (
-    <Empty>
-      <EmptyMedia>
-        <Icon />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      <EmptyDescription>{description}</EmptyDescription>
-    </Empty>
-  );
-}
-
-// Truncated cell with a hover tooltip showing the full text. The inner element
-// is width-capped so truncation actually happens in an auto-layout table, and
-// a native `title` provides the full value on hover (never clipped by the
-// table's own overflow container, unlike an absolutely-positioned popover).
-function TruncCell({
-  text,
-  tooltip,
-  mono,
-  width = '16rem',
-}: {
-  text: string | null | undefined;
-  tooltip?: string | null;
-  mono?: boolean;
-  width?: string;
-}) {
-  if (!text) return <span className='text-foreground'>-</span>;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<div className={cn('truncate cursor-default', mono && 'font-mono')} style={{ maxWidth: width }} />}>
-        {text}
-      </TooltipTrigger>
-      <TooltipContent className={cn(mono && 'font-mono')}>{tooltip || text}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-export function TorrentCandidateTable({
-  candidates,
-  busy,
-  onSelect,
-}: {
-  candidates: TorrentCandidate[];
-  busy: boolean;
-  onSelect: (candidate: TorrentCandidate) => void | Promise<void>;
-}) {
-  return (
-    <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 overflow-auto' }} className='min-w-[58rem] table-fixed text-foreground'>
-      <TableHeader className='sticky top-0 z-10 bg-(--field-surface)'>
-        <TableRow>
-          <TableHead className='w-[46%]'>Title</TableHead>
-          <TableHead className='w-32'>Policy</TableHead>
-          <TableHead numeric className='w-24'>Seeders</TableHead>
-          <TableHead numeric className='w-24'>Size</TableHead>
-          <TableHead numeric className='w-24'>Length</TableHead>
-          <TableHead className='w-36'>Source</TableHead>
-          <TableHead numeric className='w-32'>Actions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {candidates.map((candidate) => (
-          <TableRow key={candidate.id}>
-            <TableCell className='font-medium text-foreground'><TruncCell text={candidate.title} width='100%' /></TableCell>
-            <TableCell>
-              <StatusTag variant={candidate.eligible ? 'success' : 'warning'}>{candidate.eligible ? 'Meets policy' : 'Manual override'}</StatusTag>
-            </TableCell>
-            <TableCell numeric>{candidate.seeders}</TableCell>
-            <TableCell numeric>{formatBytes(candidate.size_bytes)}</TableCell>
-            <TableCell numeric>{candidate.runtime_seconds ? `${Math.round(candidate.runtime_seconds / 60)} min` : '—'}</TableCell>
-            <TableCell><TruncCell text={candidate.indexer} width='8rem' /></TableCell>
-            <TableCell className='text-right'>
-              <div className='flex items-center justify-end gap-1'>
-                {candidate.info_url && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          size='icon-sm'
-                          variant='ghost'
-                          nativeButton={false}
-                          render={<a href={candidate.info_url} target='_blank' rel='noreferrer' aria-label={`Open ${candidate.title} details`} />}
-                        />
-                      }
-                    >
-                      <ExternalLink data-icon='inline-start' />
-                    </TooltipTrigger>
-                    <TooltipContent>Open the indexer description</TooltipContent>
-                  </Tooltip>
-                )}
-                <Button size='sm' variant='secondary' disabled={busy} onClick={() => onSelect(candidate)}>Select</Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
 
 export interface TorrentFilters {
   minSeeders: string;
@@ -141,60 +36,100 @@ export function nullableNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function TorrentPickerTools({
-  filters,
-  onChange,
-  onSearch,
-  onMagnet,
-  busy,
-}: {
+/**
+ * The releases a video can come from: what they must have in one line, a magnet or .torrent instead, and the list.
+ * A release outside the rules is marked, not hidden. `onAuto`: let bankai take the best one.
+ */
+export function TorrentPicker({ filters, onChange, onSearch, onMagnet, onSelect, onAuto, candidates, searching, busy }: {
   filters: TorrentFilters;
   onChange: (next: TorrentFilters) => void;
   onSearch: () => void | Promise<void>;
   onMagnet: (magnet: string) => void | Promise<void>;
+  onSelect: (candidate: TorrentCandidate) => void | Promise<void>;
+  onAuto?: () => void;
+  candidates: TorrentCandidate[];
+  searching: boolean;
+  /** A choice is on its way. */
   busy: boolean;
 }) {
+  const [own, setOwn] = useState(false);
+  const locked = busy || searching;
   const field = (key: keyof Omit<TorrentFilters, 'magnet'>, label: string, placeholder: string) => (
-    <label className='flex min-w-0 flex-col gap-1 text-xs text-foreground'>
-      {label}
-      <Input
-        type='number'
-        min='0'
-        step={key.includes('Size') ? '0.1' : '1'}
-        value={filters[key]}
-        onChange={(event) => onChange({ ...filters, [key]: event.target.value })}
-        placeholder={placeholder}
-        size='sm'
-      />
-    </label>
+    <Input
+      type='number'
+      min='0'
+      step={key.includes('Size') ? '0.1' : '1'}
+      value={filters[key]}
+      onChange={(event) => onChange({ ...filters, [key]: event.target.value })}
+      placeholder={placeholder}
+      aria-label={label}
+      className='w-18'
+      size='sm'
+    />
   );
   return (
-    <div className='flex shrink-0 flex-col gap-3 rounded-button surface-container p-3'>
-      <div className='grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(7rem,1fr))_auto] lg:items-end'>
-        {field('minSeeders', 'Min seeders', 'Default')}
-        {field('maxSeeders', 'Max seeders', 'Unlimited')}
-        {field('minSizeGib', 'Min size (GB)', 'Default')}
-        {field('maxSizeGib', 'Max size (GB)', 'Default')}
-        <Button size='sm' variant='secondary' onClick={onSearch} disabled={busy}>
-          {busy ? <Loader2 data-icon='inline-start' className='animate-spin' /> : <RefreshCw data-icon='inline-start' />}
-          Apply
+    <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
+      <form className='flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground' onSubmit={(event) => { event.preventDefault(); void onSearch(); }}>
+        <span className='flex items-center gap-1.5'>Seeds {field('minSeeders', 'Least seeders', 'from')} {field('maxSeeders', 'Most seeders', 'to')}</span>
+        <span className='flex items-center gap-1.5'>GB {field('minSizeGib', 'Least size in GB', 'from')} {field('maxSizeGib', 'Most size in GB', 'to')}</span>
+        <Button size='sm' variant='secondary' type='submit' disabled={locked}>
+          {searching ? <Spinner className='size-3.5' /> : <Search data-icon='inline-start' />} Search
         </Button>
-      </div>
-      <div className='flex flex-col gap-2 sm:flex-row sm:items-start'>
-        <TorrentLinkField
-          className='flex-1'
-          value={filters.magnet}
-          onChange={(magnet) => onChange({ ...filters, magnet })}
-          disabled={busy}
-        />
-        <Button
-          variant='secondary'
-          onClick={() => onMagnet(filters.magnet)}
-          disabled={busy || !filters.magnet.trim()}
-        >
-          <Download data-icon='inline-start' /> Use torrent
-        </Button>
-      </div>
+        <span className='flex items-center gap-1.5 md:ml-auto'>
+          <Button size='sm' variant='ghost' type='button' aria-expanded={own} onClick={() => setOwn((on) => !on)}><Magnet data-icon='inline-start' /> Magnet or .torrent</Button>
+          {onAuto && <Button size='sm' type='button' disabled={busy} onClick={onAuto} title='The best one near the German length, else the one with the most seeds'>{busy ? <Spinner className='size-3.5' /> : <Sparkles data-icon='inline-start' />} Pick for me</Button>}
+        </span>
+      </form>
+      {own && (
+        <div className='flex shrink-0 items-start gap-2'>
+          <TorrentLinkField className='flex-1' value={filters.magnet} onChange={(magnet) => onChange({ ...filters, magnet })} disabled={locked} />
+          <Button onClick={() => onMagnet(filters.magnet)} disabled={locked || !filters.magnet.trim()}><Download data-icon='inline-start' /> Use it</Button>
+        </div>
+      )}
+      {searching && candidates.length === 0 ? (
+        <div className='flex flex-1 items-center justify-center py-10'><Spinner /></div>
+      ) : candidates.length === 0 ? (
+        <div className='flex flex-1 flex-col items-center justify-center gap-2 py-10 text-muted-foreground'>
+          <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>No release
+        </div>
+      ) : (
+        <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }} className='min-w-[46rem] table-fixed'>
+          <TableHeader className='sticky top-0 z-10 bg-popover'>
+            <TableRow>
+              <TableHead>Release</TableHead>
+              <TableHead numeric className='w-20'>Seeds</TableHead>
+              <TableHead numeric className='w-24'>Size</TableHead>
+              <TableHead numeric className='w-24'>Length</TableHead>
+              <TableHead className='w-36'>Indexer</TableHead>
+              <TableHead className='w-28'><span className='sr-only'>Take</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {candidates.map((candidate) => (
+              <TableRow key={candidate.id}>
+                <TableCell>
+                  <span className='flex items-center gap-2'>
+                    <span className='truncate font-mono text-foreground' title={candidate.title}>{candidate.title}</span>
+                    {!candidate.eligible && <StatusTag variant='warning' title='Outside the quality, size or seeder rules'>outside the rules</StatusTag>}
+                  </span>
+                </TableCell>
+                <TableCell numeric>{candidate.seeders}</TableCell>
+                <TableCell numeric>{formatBytes(candidate.size_bytes)}</TableCell>
+                <TableCell numeric>{candidate.runtime_seconds ? `${Math.round(candidate.runtime_seconds / 60)} min` : '–'}</TableCell>
+                <TableCell className='truncate font-mono text-muted-foreground'>{candidate.indexer || '–'}</TableCell>
+                <TableCell>
+                  <span className='flex items-center justify-end gap-1'>
+                    {candidate.info_url && (
+                      <Button size='icon-sm' variant='ghost' nativeButton={false} render={<a href={candidate.info_url} target='_blank' rel='noreferrer' aria-label={`Open ${candidate.title}`} title='Its page' />}><ExternalLink /></Button>
+                    )}
+                    <Button size='sm' variant='secondary' disabled={busy} onClick={() => onSelect(candidate)}>Take</Button>
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }

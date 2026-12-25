@@ -153,7 +153,7 @@ export function MoveMangaFiles({
     ? (['volume', 'chapter'] as const)
       .filter((kind) => plan.missing[kind].length)
       .map((kind) => `${kind}${plan.missing[kind].length === 1 ? '' : 's'} ${runs(plan.missing[kind])}${plan.missing[kind].length >= 500 ? ', …' : ''}`)
-      .join(' · ')
+      .join(', ')
     : '';
   const counts = plan
     ? [plan.counts.volume && `${plan.counts.volume} volume${plan.counts.volume === 1 ? '' : 's'}`, plan.counts.chapter && `${plan.counts.chapter} chapter${plan.counts.chapter === 1 ? '' : 's'}`].filter(Boolean).join(', ')
@@ -164,8 +164,7 @@ export function MoveMangaFiles({
       <MangaPickDialog
         query={files && !target && !renumber ? from.name : null}
         title={files ? `Which series ${files.length === 1 ? 'is ' + files[0] : 'are these ' + files.length + ' files'}?` : ''}
-        description='They move into its folder, made if it has none; each one is numbered in it next.'
-        action='Choose'
+                action='Choose'
         onClose={onClose}
         onPick={async (entry) => setTarget({ id: entry.anilist_id, name: anilistName(entry) })}
       />
@@ -173,23 +172,22 @@ export function MoveMangaFiles({
         <DialogContent size='lg'>
           <DialogHeader>
             <DialogTitle>{renumber ? `Renumber in ${from.name}` : `Move to ${target?.name ?? ''}`}</DialogTitle>
-            <DialogDescription>
-              {counts ? `AniList counts ${counts}. ` : 'AniList gives no count. '}
-              {missing ? `Missing: ${missing}.` : 'Nothing is missing.'} Each book is suggested the first number it lacks when its own does not fit.
+            <DialogDescription className='font-mono'>
+              {[counts && `AniList: ${counts}`, missing ? `missing ${missing}` : 'nothing missing'].filter(Boolean).join(', ')}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
             {!plan && <div className='flex justify-center py-6'><Spinner /></div>}
             {plan && (
-              <ul className='flex flex-col gap-3'>
+              <ul className='flex flex-col border-t border-border'>
                 {plan.files.map((file) => {
                   const row = rows[file.name] ?? { kind: file.suggested.kind, number: String(file.suggested.number) };
                   const verdict = judged.get(file.name);
                   const set = (next: Partial<Row>) => setRows((current) => ({ ...current, [file.name]: { ...row, ...next } }));
                   return (
-                    <li key={file.name} className='flex flex-col gap-1.5'>
+                    <li key={file.name} className='flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-1'>
                       <div className='flex flex-wrap items-center gap-2'>
-                        <span className='w-44 shrink-0 truncate font-mono text-xs text-muted-foreground' title={file.name}>{file.name}</span>
+                        <span className='w-44 shrink-0 truncate font-mono text-[12.5px]' title={file.name}>{file.name}</span>
                         <ArrowRight className='size-3.5 shrink-0 text-muted-foreground' />
                         <Select items={CHOICES} value={row.kind} onValueChange={(value) => value && set({ kind: value as Choice })}>
                           <SelectTrigger size='sm' className='w-32' aria-label={'Volume or chapter for ' + file.name}><SelectValue /></SelectTrigger>
@@ -214,7 +212,7 @@ export function MoveMangaFiles({
                         )}
                       </div>
                       {verdict && (
-                        <p className='pl-0 text-xs sm:pl-[12.5rem]'>
+                        <p className='font-mono text-[12.5px]'>
                           {verdict.name && <span className='font-mono text-foreground'>{verdict.name}</span>}
                           {verdict.text && (
                             <span className={cn(

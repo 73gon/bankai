@@ -1,13 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Check, ExternalLink, Search } from 'lucide-react';
+import { ExternalLink, Search } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { api, type AniListAnime } from '@/lib/api';
 import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
 import { AnimePoster } from '@/components/AnimePoster';
-import { TruncatedText } from '@/components/TruncatedText';
 import { Button } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 
@@ -33,7 +31,6 @@ export function AniListPicker<T extends Entry>({
   facts,
   url,
   linkHint = 'anilist.co',
-  emptyHint,
   controls,
   searchKey,
 }: {
@@ -42,14 +39,13 @@ export function AniListPicker<T extends Entry>({
   onClose: () => void;
   onPick: (entry: T) => Promise<void>;
   title: string;
-  description: string;
-  /** The pick button's label. */
+  description?: string;
+  /** What picking does, on hover. */
   action: string;
   search: (query: string) => Promise<T[]>;
   facts: (entry: T) => string;
   url: (anilistId: number) => string;
   linkHint?: string;
-  emptyHint: string;
   controls?: ReactNode;
   searchKey?: string;
 }) {
@@ -131,9 +127,7 @@ export function AniListPicker<T extends Entry>({
       <DialogContent size='xl' className='max-h-[85dvh]'>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Search by romaji or English title, or paste an AniList id or {linkHint} link. {description}
-          </DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <form
           className='flex flex-wrap items-center gap-2'
@@ -141,7 +135,7 @@ export function AniListPicker<T extends Entry>({
         >
           <Input
             aria-label='Search AniList'
-            placeholder='Title, AniList id or anilist.co link'
+            placeholder={`Title, id or ${linkHint} link`}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             className='min-w-48 flex-1'
@@ -155,37 +149,25 @@ export function AniListPicker<T extends Entry>({
           {searching && results.length === 0 ? (
             <div className='flex justify-center py-10'><Spinner label='Searching AniList' /></div>
           ) : results.length === 0 ? (
-            <Empty>
-              <EmptyMedia><Search /></EmptyMedia>
-              <EmptyTitle>{searched ? 'Nothing found on AniList' : 'Search AniList'}</EmptyTitle>
-              <EmptyDescription>{emptyHint}</EmptyDescription>
-            </Empty>
+            searched && <p className='py-10 text-center text-muted-foreground'>Nothing on AniList</p>
           ) : (
-            <ul className='flex flex-col gap-1'>
+            <ul className='grid gap-x-8 lg:grid-cols-2'>
               {results.map((entry) => {
                 const shown = anilistName(entry);
                 const romaji = entry.romaji && entry.romaji.toLocaleLowerCase() !== shown.toLocaleLowerCase() ? entry.romaji : null;
                 return (
-                  <li key={entry.anilist_id} className='flex items-center gap-3 rounded-button px-2 py-2 transition-colors hover:bg-control-hover'>
-                    <AnimePoster url={entry.cover} title={shown} className='w-10 shrink-0 rounded' />
-                    <div className='min-w-0 flex-1'>
-                      {/* Two lines before they are cut; hovering shows the rest. */}
-                      <TruncatedText text={shown} className='line-clamp-2 break-words text-sm font-medium' />
-                      {romaji && <TruncatedText text={romaji} className='line-clamp-2 break-words text-xs text-muted-foreground' />}
-                      <p className='font-mono text-[0.68rem] tabular-nums text-muted-foreground'>{facts(entry)}</p>
-                    </div>
-                    <Button
-                      size='icon-sm'
-                      variant='ghost'
-                      className='shrink-0 text-muted-foreground'
-                      nativeButton={false}
-                      render={<a href={url(entry.anilist_id)} target='_blank' rel='noreferrer' title='Open on AniList' aria-label={'Open ' + shown + ' on AniList'} />}
-                    >
-                      <ExternalLink />
-                    </Button>
-                    <Button size='sm' variant='secondary' onClick={() => void pick(entry)} disabled={picking !== null}>
-                      <Check data-icon='inline-start' /> {picking === entry.anilist_id ? 'Working…' : action}
-                    </Button>
+                  <li key={entry.anilist_id} className='group flex items-center border-b border-border'>
+                    <button type='button' disabled={picking !== null} title={action} onClick={() => void pick(entry)} className='flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 text-left focus-ring disabled:opacity-50'>
+                      <AnimePoster url={entry.cover} title={shown} className='w-10 shrink-0 rounded-[1px]' />
+                      <span className='min-w-0 flex-1'>
+                        {/* Two lines before they are cut: the whole of a title is often what tells two entries apart. */}
+                        <span className='line-clamp-2 text-[13.5px] font-[600] leading-tight group-hover:text-brand' title={shown}>{shown}</span>
+                        {romaji && <span className='line-clamp-1 text-[12.5px] text-muted-foreground' title={romaji}>{romaji}</span>}
+                        <span className='block font-mono text-[12.5px] text-muted-foreground'>{facts(entry)}</span>
+                      </span>
+                      {picking === entry.anilist_id && <Spinner className='size-4' />}
+                    </button>
+                    <a href={url(entry.anilist_id)} target='_blank' rel='noreferrer' title='On AniList' aria-label={shown + ' on AniList'} className='shrink-0 p-2 text-muted-foreground hover:text-foreground focus-ring'><ExternalLink className='size-3.5' /></a>
                   </li>
                 );
               })}
@@ -203,7 +185,7 @@ export function AniListPickDialog({
   onClose,
   onPick,
   title = 'Link to AniList',
-  description = "Every release named after any of the entry's titles is matched from then on.",
+  description = '',
   action = 'Link',
 }: {
   /** What to search for first; null closes the dialog. */
@@ -224,9 +206,8 @@ export function AniListPickDialog({
       description={description}
       action={action}
       search={async (q) => (await api.anilistSearch(q)).items}
-      facts={(anime) => [formatLabel(anime.format), anime.episodes ? anime.episodes + ' eps' : null, anime.year, 'id ' + anime.anilist_id].filter(Boolean).join(' · ')}
+      facts={(anime) => [formatLabel(anime.format), anime.episodes ? anime.episodes + ' eps' : null, anime.year, 'id ' + anime.anilist_id].filter(Boolean).join(', ')}
       url={anilistUrl}
-      emptyHint='Try the romaji title Erai-raws uses, the English one, or paste the anilist.co link.'
     />
   );
 }

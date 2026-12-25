@@ -16,8 +16,8 @@ export function TextArtTag({ art, className }: { art: ArtworkText | undefined; c
   if (!slots.length) return null;
   const why = slots.map((slot) => `${SLOT_NAMES[slot] ?? slot}: ${art?.[slot as 'poster'] === 'ad' ? 'only advertisement-style art with the title' : 'no art with the title'}`);
   return (
-    <StatusTag variant='muted' className={className} title={`${why.join('; ')}. Choose one by hand in Artwork.`}>
-      No text artwork
+    <StatusTag variant='muted' className={className} title={why.join('; ')}>
+      No text art
     </StatusTag>
   );
 }

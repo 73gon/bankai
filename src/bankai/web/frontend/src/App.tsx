@@ -54,7 +54,7 @@ function useCounts(): Counts {
   return counts;
 }
 
-const short = (count: number) => (count > 999 ? '999+' : String(count));
+const short = (count: number) => (count > 9999 ? '9999+' : String(count));
 
 function PlaceLink({ place, current, count, index }: { place: Place; current: boolean; count: number; index: number }) {
   return (
@@ -176,7 +176,7 @@ export default function App() {
 
       {/* The page scrolls in here, not the window: the pages' sticky bars are sticky to it. */}
       <main data-slot='sidebar-inset' className='page-ground relative flex min-h-0 flex-1 flex-col overflow-y-auto'>
-        <div className='flex w-full flex-1 flex-col px-(--page-gutter) py-3.5'>
+        <div className='flex min-h-0 w-full flex-1 flex-col px-(--page-gutter) py-3.5'>
           <div className='min-h-0 w-full flex-1'><KeptPages /></div>
         </div>
       </main>

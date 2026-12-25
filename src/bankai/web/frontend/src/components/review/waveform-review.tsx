@@ -3,21 +3,13 @@
  * ear and eye, then approved. Opened from the Movies & Shows queue (pages/Library.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Pause, ArrowLeft, Loader2, RotateCcw, CheckCircle2, ZoomIn, ZoomOut, Languages, AudioLines, Download, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Check, Download, Minus, Pause, Play, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Popover, PopoverContent, PopoverTrigger, Skeleton, Slider, Spinner, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { toast } from '@/lib/toast';
-import { api, type AudioCacheStatus, type MediaInfo, type TitleRow, type AudioTrack, type TorrentCandidate } from '@/lib/api';
-import { Button } from '@zonsh/ui';
-import { Input } from '@zonsh/ui';
-import { Slider } from '@zonsh/ui';
-import { Skeleton } from '@zonsh/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@zonsh/ui';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zonsh/ui';
-import { Tabs, TabsList, TabsTab, TabsPanel } from '@zonsh/ui';
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@zonsh/ui';
+import { api, type AudioCacheStatus, type AudioTrack, type MediaInfo, type TitleRow, type TorrentCandidate } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { cn } from '@zonsh/ui';
-import { EMPTY_TORRENT_FILTERS, EmptyNote, nullableNumber, QUALITY_ITEMS, TorrentCandidateTable, torrentContext, type TorrentFilters, TorrentPickerTools } from '@/components/review/torrent-picker';
+import { BarGroup, Fact, LaneHead } from '@/components/review/studio-parts';
+import { EMPTY_TORRENT_FILTERS, QUALITY_ITEMS, TorrentPicker, nullableNumber, torrentContext, type TorrentFilters } from '@/components/review/torrent-picker';
 
 function decodePeaks(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -38,8 +30,8 @@ type TimelineRange = {
 };
 
 const OVERVIEW_WAVEFORM_HEIGHT = 54;
-const ENGLISH_WAVE_COLOR = '#d8f3ff';
-const GERMAN_WAVE_COLOR = '#ffffff';
+const ENGLISH_WAVE_COLOR = '#9fd2ee';
+const GERMAN_WAVE_COLOR = '#f3ece6';
 
 function mergeTimelineRanges(ranges: TimelineRange[]): TimelineRange[] {
   const sorted = ranges
@@ -135,19 +127,23 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   const [canvasW, setCanvasW] = useState(800);
   const [canvasH, setCanvasH] = useState(() => {
     try {
-      const v = parseInt(localStorage.getItem('bankai:review-bars-height') || '', 10);
-      return Number.isFinite(v) && v >= 100 && v <= 640 ? v : 160;
+      const v = parseInt(localStorage.getItem('bankai:review-lane-height') || '', 10);
+      if (Number.isFinite(v) && v >= 100 && v <= 640) return v;
     } catch {
-      return 160;
+      /* not kept: as below */
     }
+    // The two lanes take what the header, the overviews and the control bar leave.
+    if (window.innerWidth < 1024) return 120;
+    return Math.max(100, Math.min(640, Math.round((window.innerHeight - 330) / 40) * 20));
   });
-  useEffect(() => {
+  function chooseHeight(value: number) {
+    setCanvasH(value);
     try {
-      localStorage.setItem('bankai:review-bars-height', String(canvasH));
+      localStorage.setItem('bankai:review-lane-height', String(value));
     } catch {
-      /* ignore */
+      /* not kept */
     }
-  }, [canvasH]);
+  }
   const [dragging, setDragging] = useState(false);
   // Playback quality for the video preview (px height). 360p..1080p. Persisted
   // so the choice carries over to the next review.
@@ -175,7 +171,6 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   const playbackBusyRef = useRef(true);
   playbackBusyRef.current = videoLoading || playing !== 'none';
   const [replaceOpen, setReplaceOpen] = useState(false);
-  const [replaceMode, setReplaceMode] = useState<'auto' | 'manual'>('manual');
   const [replaceCandidates, setReplaceCandidates] = useState<TorrentCandidate[]>([]);
   const [replaceLoading, setReplaceLoading] = useState(false);
   const [replaceFilters, setReplaceFilters] = useState<TorrentFilters>(EMPTY_TORRENT_FILTERS);
@@ -237,10 +232,10 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   );
   const readinessLabel =
     readinessMode === 'eng'
-      ? 'English playback'
+      ? 'English'
       : readinessMode === 'ger'
-        ? 'German playback'
-        : 'dual-audio playback';
+        ? 'German'
+        : 'both';
 
   function germanClipForReference(referenceStart: number, span: number) {
     const sourceStart = (referenceStart - delayMs / 1000) * stretch;
@@ -985,7 +980,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
     const left = xForReferenceTime(viewStart);
     const right = xForReferenceTime(viewStart + windowSec);
     ctx.fillStyle = lane === 'ger'
-      ? 'rgba(244,114,182,0.10)'
+      ? 'rgba(226,40,66,0.16)'
       : 'rgba(56,189,248,0.10)';
     ctx.fillRect(left, 0, Math.max(2, right - left), H);
     ctx.strokeStyle = color;
@@ -1496,7 +1491,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
         atempo: stretch !== 1 ? stretch : undefined,
         track_index: gerStream,
       });
-      toast.success(result.background ? 'Repacking in the background' : 'Approved — ready to send to server');
+      toast.success(result.background ? 'Repacking in the background' : 'Approved');
       onClose();
     } catch (e: any) {
       toast.error(e.message);
@@ -1534,7 +1529,6 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
 
   async function openReplacement() {
     setReplaceOpen(true);
-    setReplaceMode('manual');
     setReplaceCandidates([]);
     setReplaceFilters(EMPTY_TORRENT_FILTERS);
     setReplaceLoading(true);
@@ -1632,59 +1626,63 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
     contentFps?: number | null,
   ) => {
     const bits: string[] = [];
-    if (t?.codec) bits.push(t.codec.toUpperCase());
-    if (t?.channels) bits.push(`${t.channels}ch`);
+    if (t?.codec) bits.push([t.codec.toUpperCase(), t.channels ? `${t.channels}ch` : null].filter(Boolean).join(' '));
     if (t?.sample_rate) bits.push(`${(t.sample_rate / 1000).toFixed(1)} kHz`);
-    if (t?.duration != null) bits.push(`len ${fmtClockMs(t.duration)}`);
-    if (videoFps) bits.push(`video ${videoFps.toFixed(3)} fps`);
+    if (t?.duration != null) bits.push(fmtClockMs(t.duration));
+    if (videoFps) bits.push(`${videoFps.toFixed(3)} fps`);
     if (contentFps && (!videoFps || Math.abs(contentFps - videoFps) > 0.01)) {
-      bits.push(`measured content ${contentFps.toFixed(3)} fps`);
+      bits.push(`really ${contentFps.toFixed(3)} fps`);
     }
     return bits;
   };
 
+  const apply = (value: number) => {
+    const next = +value.toFixed(6);
+    setStretch(next);
+    setStretchInput(next.toFixed(6));
+  };
+  const signed = (value: number) => (value > 0 ? '+' : '') + value;
+  const nudge = (by: number) => (
+    <Button key={by} size='sm' variant='ghost' className='px-2 font-mono' onClick={() => setDelayMs((d) => d + by)}>{signed(by)}</Button>
+  );
+  const waiting = (on: boolean) => on && <span className='pointer-events-none absolute inset-0 flex items-center justify-center'><Spinner /></span>;
+  const overview = (lane: 'eng' | 'ger') => (
+    <div className='relative'>
+      <canvas
+        ref={lane === 'eng' ? engOverviewCanvas : gerOverviewCanvas}
+        width={canvasW}
+        height={OVERVIEW_WAVEFORM_HEIGHT}
+        onPointerDown={onOverviewPointerDown}
+        onPointerMove={onOverviewPointerMove}
+        onPointerUp={onOverviewPointerEnd}
+        onPointerCancel={onOverviewPointerEnd}
+        className='block w-full touch-none cursor-grab active:cursor-grabbing'
+        aria-label={`The whole ${lane === 'eng' ? 'English' : 'German'} track; drag the window over it`}
+      />
+      {waiting(lane === 'eng' ? engOverviewLoading : gerOverviewLoading)}
+    </div>
+  );
+
   return (
     <div className='fixed inset-0 z-50 flex flex-col bg-background'>
-      <div className='flex items-center justify-between gap-3 border-b border-border/50 px-4 py-3 md:px-6'>
-        <div className='flex min-w-0 items-center gap-2'>
-          <Button size='icon' variant='ghost' onClick={onClose} title='Close' aria-label='Close'>
-            <ArrowLeft className='h-5 w-5' />
-          </Button>
-          <h2 className='truncate font-heading text-2xl font-light tracking-[-0.02em]'>
-            {entry.title}
-            {entry.year ? <span className='ml-1 text-muted-foreground'>({entry.year})</span> : null}
-          </h2>
-          <div className='shrink-0 rounded-control material-field px-3 py-1.5 font-mono text-sm text-foreground tabular-nums'>
-            {formatBytes(entry.size ?? info?.size ?? 0)}
-          </div>
-          <div className='shrink-0 rounded-control material-field px-3 py-1.5 text-sm text-foreground'>
-            Delay <span className='font-mono font-semibold'>{delayMs > 0 ? '+' : ''}{delayMs} ms</span>
-            {drift !== 0 && <span className='ml-1 text-xs text-amber-400'>(unsaved {drift > 0 ? '+' : ''}{drift})</span>}
-          </div>
+      <header className='flex h-12 shrink-0 items-center gap-3 bg-card pl-2 pr-(--page-gutter)'>
+        <Button size='icon' variant='ghost' onClick={onClose} title='Back to the queue' aria-label='Back to the queue'><ArrowLeft /></Button>
+        <h2 className='truncate text-[16px]'>{entry.title}</h2>
+        {entry.year && <span className='font-mono text-[13px] text-muted-foreground'>{entry.year}</span>}
+        <div className='ml-auto flex shrink-0 items-center gap-2'>
+          <Button variant='ghost' onClick={openReplacement} disabled={busy != null} aria-label='Another release for the video'><Download data-icon='inline-start' /> <span className='max-sm:hidden'>Another release</span></Button>
+          <Button onClick={approve} disabled={busy === 'approve'}>{busy === 'approve' ? <Spinner className='size-3.5' /> : <Check data-icon='inline-start' />} Approve</Button>
         </div>
-        <div className='flex items-center gap-3'>
-          <Button variant='secondary' onClick={openReplacement} disabled={busy != null}>
-            <Download data-icon='inline-start' /> New torrent
-          </Button>
-          <Button onClick={approve} disabled={busy === 'approve'}>
-            {busy === 'approve' ? <Loader2 className='h-4 w-4 animate-spin' /> : <CheckCircle2 className='h-4 w-4' />}
-            Approve
-          </Button>
-        </div>
-      </div>
+      </header>
+
       {audioPrep && !audioPrep.ready && (
-        <div className='flex flex-wrap items-center gap-3 border-b border-border/50 bg-info/10 px-4 py-2 text-sm text-foreground md:px-6'>
-          {audioPrep.error ? (
-            <span className='text-warning'>The audio could not be read for review: {audioPrep.error}</span>
-          ) : (
+        <div className='relative isolate flex h-8 shrink-0 items-center gap-3 overflow-hidden px-(--page-gutter) font-mono text-[12.5px]'>
+          {audioPrep.error ? <span className='text-warning'>The audio could not be read: {audioPrep.error}</span> : (
             <>
-              <Loader2 className='size-4 animate-spin text-info' />
-              <span>
-                Reading this file&apos;s audio once ({formatBytes(info?.size ?? 0)}): waveforms and sound come from that copy, in an instant, from then on.
-              </span>
-              <span className='font-mono tabular-nums'>{(audioPrep.percent ?? 0).toFixed(0)}%</span>
-              {audioPrep.eta != null && <span className='text-muted-foreground'>about {Math.max(1, Math.round(audioPrep.eta / 60))} min left</span>}
-              <span className='text-muted-foreground'>The picture can be watched meanwhile.</span>
+              <span aria-hidden='true' className='cut-end absolute inset-y-0 left-0 -z-10 bg-brand-deep/70 transition-[width] duration-700' style={{ width: `${audioPrep.percent ?? 0}%` }} />
+              <span>Reading the audio once, {formatBytes(info?.size ?? 0)}</span>
+              <span className='font-[640]'>{(audioPrep.percent ?? 0).toFixed(0)}%</span>
+              {audioPrep.eta != null && <span className='text-muted-foreground'>{Math.max(1, Math.round(audioPrep.eta / 60))} min left</span>}
             </>
           )}
         </div>
@@ -1692,472 +1690,193 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
 
       <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
         <DialogContent size='xl' className='max-h-[88vh] max-w-7xl'>
-          <DialogHeader>
-            <DialogTitle>Repack with a new torrent</DialogTitle>
-            <DialogDescription>
-              The existing HQ video is replaced. The reviewed German audio is retained and the downloaded torrent files are removed after remuxing.
-            </DialogDescription>
-          </DialogHeader>
-          <Tabs className='flex min-h-0 flex-1 flex-col' value={replaceMode} onValueChange={(value) => setReplaceMode(value as 'auto' | 'manual')}>
-            <TabsList>
-              <TabsTab value='auto'>Automatic</TabsTab>
-              <TabsTab value='manual'>Manual</TabsTab>
-            </TabsList>
-            <TabsPanel value='auto'>
-              <div className='flex flex-col gap-4 py-3'>
-                <p className='text-sm text-foreground'>Bankai will prefer an eligible release close to the German runtime, then fall back to the release with the most seeders.</p>
-                <Button onClick={() => startReplacement()} disabled={busy === 'replace'}>
-                  {busy === 'replace' ? <Loader2 className='h-4 w-4 animate-spin' /> : <Download data-icon='inline-start' />}
-                  Pick automatically
-                </Button>
-              </div>
-            </TabsPanel>
-            <TabsPanel value='manual' className='flex min-h-0 flex-1 flex-col overflow-hidden'>
-              <div className='flex min-h-0 flex-1 flex-col gap-3 py-3'>
-                <TorrentPickerTools
-                  filters={replaceFilters}
-                  onChange={setReplaceFilters}
-                  onSearch={searchReviewTorrents}
-                  onMagnet={(magnet) => startReplacement(undefined, magnet)}
-                  busy={replaceLoading || busy === 'replace'}
-                />
-                {replaceLoading ? (
-                  <div className='flex items-center justify-center py-10'>
-                    <Loader2 className='h-6 w-6 animate-spin' />
-                  </div>
-                ) : replaceCandidates.length === 0 ? (
-                  <EmptyNote icon={Download} title='No matching torrents' description='Change the filters or paste a magnet link.' />
-                ) : (
-                  <TorrentCandidateTable candidates={replaceCandidates} busy={busy === 'replace'} onSelect={startReplacement} />
-                )}
-              </div>
-            </TabsPanel>
-          </Tabs>
+          <DialogHeader><DialogTitle>New video for {entry.title}, German audio kept</DialogTitle></DialogHeader>
+          <TorrentPicker
+            filters={replaceFilters}
+            onChange={setReplaceFilters}
+            onSearch={searchReviewTorrents}
+            onMagnet={(magnet) => startReplacement(undefined, magnet)}
+            onSelect={startReplacement}
+            onAuto={() => void startReplacement()}
+            candidates={replaceCandidates}
+            searching={replaceLoading}
+            busy={busy === 'replace'}
+          />
         </DialogContent>
       </Dialog>
 
-      <div className='flex flex-1 flex-col overflow-hidden'>
-        {loading ? (
-          <div className='space-y-3 p-3'>
-            <Skeleton shape='card' className='h-40 w-full' />
-            <Skeleton shape='card' className='h-24 w-full' />
-          </div>
-        ) : (
-          <div className='flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2'>
-            <div className='relative flex min-h-40 flex-1 items-center justify-center'>
-              <div
-                className='relative h-full max-h-full max-w-full overflow-hidden rounded-lg bg-black'
-                style={{ aspectRatio: info?.width && info?.height ? `${info.width} / ${info.height}` : '16 / 9' }}
-              >
-                <video
-                  ref={videoRef}
-                  muted={playing === 'ger' || engStream == null}
-                  playsInline
-                  preload='auto'
-                  onLoadedMetadata={(event) => {
-                    const media = event.currentTarget;
-                    setVideoLoading(true);
-                    const loadedStart = Number(media.dataset.clipStart);
-                    if (Number.isFinite(loadedStart)) {
-                      const loadedLen = Number(media.dataset.clipLen);
-                      markVideoClipCached(
-                        loadedStart,
-                        Number.isFinite(loadedLen) ? loadedLen : media.duration,
-                      );
-                      media.currentTime = Math.max(0, viewStart - loadedStart);
-                    }
-                    captureVideoBuffered(media);
-                  }}
-                  onLoadedData={(event) => {
-                    settleVideoReadiness(event.currentTarget);
-                  }}
-                  onCanPlay={(event) => {
-                    settleVideoReadiness(event.currentTarget);
-                  }}
-                  onProgress={(event) => captureVideoBuffered(event.currentTarget)}
-                  onEmptied={() => setBufferedVideoRanges([])}
-                  onWaiting={() => {
-                    setVideoLoading(true);
-                    pauseGermanForVideo();
-                  }}
-                  onSeeking={() => {
-                    setVideoLoading(true);
-                    pauseGermanForVideo();
-                  }}
-                  onPlaying={() => {
-                    setVideoLoading(false);
-                    resumeGermanWithVideo();
-                  }}
-                  onEnded={() => stopAll()}
-                  onSeeked={(event) => {
-                    settleVideoReadiness(event.currentTarget);
-                    resumeGermanWithVideo();
-                  }}
-                  onError={(event) => {
-                    setVideoLoading(true);
-                    setBufferedVideoRanges([]);
-                    retryVideoPreview(event.currentTarget);
-                  }}
-                  className='h-full w-full object-contain'
-                />
-                {videoLoading && (
-                  <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <Loader2 className='h-8 w-8 animate-spin text-white' />
-                  </div>
-                )}
-                {!videoLoading && playing === 'none' && (
-                  <div className='pointer-events-none absolute bottom-3 left-3 opacity-60' aria-hidden='true'>
-                    <Play className='size-5 fill-current' />
-                  </div>
-                )}
+      {loading ? (
+        <div className='flex flex-1 flex-col gap-3 p-(--page-gutter)'><Skeleton className='h-1/3 w-full' /><Skeleton className='h-1/3 w-full' /></div>
+      ) : (
+        <>
+          <div className='flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden'>
+            {/* The waveforms: each track whole, then the stretch in view, the two stretches against each other. */}
+            <div ref={wrapRef} className='relative order-2 flex min-w-0 flex-col px-(--page-gutter) pb-3 pt-1 max-lg:mx-(--page-gutter) max-lg:px-0 lg:order-1 lg:mx-(--page-gutter) lg:flex-1 lg:overflow-y-auto lg:px-0'>
+              <LaneHead name='English' ink={ENGLISH_WAVE_COLOR}>
+                <span className='truncate max-sm:hidden'>{trackMeta(engTrack, info?.video_fps).join(', ')}</span>
+                <span className='ml-auto text-foreground'>{fmtClock(viewStart)} – {fmtClock(viewStart + windowSec)}</span>
+                <span>of {fmtClock(engOverviewDuration)}</span>
+              </LaneHead>
+              {overview('eng')}
+              <div className='relative mt-1.5'>
+                <canvas ref={engCanvas} width={canvasW} height={canvasH} onClick={(event) => seekFromClientX(event.clientX)} onWheel={onWheelPan} title='Click to seek, wheel to move' className='block w-full cursor-pointer bg-field-surface' />
+                <div ref={engHeadRef} className='pointer-events-none absolute inset-y-0 left-0 z-10 w-0.5 bg-brand' style={{ transform: `translateX(${seekFrac * canvasW}px)` }} />
               </div>
+              <div className='relative mt-0.5'>
+                <canvas ref={gerCanvas} width={canvasW} height={canvasH} onMouseDown={onGerDown} onWheel={onWheelZoom} title='Drag to align, click to seek, wheel to zoom' className='block w-full cursor-ew-resize bg-field-surface' />
+                <div ref={gerHeadRef} className='pointer-events-none absolute inset-y-0 left-0 z-10 w-0.5 bg-brand' style={{ transform: `translateX(${seekFrac * canvasW}px)` }} />
+                {waiting(gerLoading || (gerStream != null && !gerBuf && audioReady))}
+              </div>
+              <div className='mt-1.5'>{overview('ger')}</div>
+              <LaneHead name='German' ink={GERMAN_WAVE_COLOR}>
+                <span className='truncate max-sm:hidden'>{trackMeta(gerTrack, sourceVideoFps ?? sourceFps, sourceFps).join(', ')}</span>
+                <span className='ml-auto flex items-center gap-1.5'><span className='h-3 w-0.5 bg-success' /> start</span>
+                <span className='flex items-center gap-1.5'><span className='h-3 w-0.5 bg-destructive' /> end</span>
+              </LaneHead>
             </div>
 
-            <div ref={wrapRef} className='relative flex max-h-[65vh] min-h-0 shrink-0 flex-col gap-1 overflow-y-auto'>
-              <div className='flex items-center justify-end px-1 text-xs'>
-                <span className='flex flex-wrap items-center justify-end gap-3 text-white'>
-                  <Tooltip>
-                    <TooltipTrigger render={<span className='flex cursor-help items-center gap-1' />}>
-                      <span className='size-2 rounded-sm bg-muted-foreground/40' />
-                      Ready on Bankai
-                    </TooltipTrigger>
-                    <TooltipContent variant='text'>
-                      Every clip required for {readinessLabel} is cached on the server.
-                    </TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger render={<span className='flex cursor-help items-center gap-1' />}>
-                      <span className='size-2 rounded-sm bg-foreground/45' />
-                      Ready now
-                    </TooltipTrigger>
-                    <TooltipContent variant='text'>
-                      Every stream required for {readinessLabel} is already buffered in this browser.
-                    </TooltipContent>
-                  </Tooltip>
-                  <span className='text-muted-foreground'>for {readinessLabel}</span>
-                  <span className='flex items-center gap-1'><span className='h-3 w-0.5 bg-success' /> Start</span>
-                  <span className='flex items-center gap-1'><span className='h-3 w-0.5 bg-destructive' /> End</span>
-                  <span className='font-mono'>{fmtClock(engOverviewDuration)}</span>
-                </span>
+            <aside className='order-1 flex shrink-0 flex-col lg:order-2 lg:w-[clamp(20rem,34vw,42rem)] lg:overflow-y-auto lg:border-l lg:border-border'>
+              <div className='relative w-full overflow-hidden bg-black max-lg:max-h-[38svh]' style={{ aspectRatio: info?.width && info?.height ? `${info.width} / ${info.height}` : '16 / 9' }}>
+            <video
+              ref={videoRef}
+              muted={playing === 'ger' || engStream == null}
+              playsInline
+              preload='auto'
+              onLoadedMetadata={(event) => {
+                const media = event.currentTarget;
+                setVideoLoading(true);
+                const loadedStart = Number(media.dataset.clipStart);
+                if (Number.isFinite(loadedStart)) {
+                  const loadedLen = Number(media.dataset.clipLen);
+                  markVideoClipCached(
+                    loadedStart,
+                    Number.isFinite(loadedLen) ? loadedLen : media.duration,
+                  );
+                  media.currentTime = Math.max(0, viewStart - loadedStart);
+                }
+                captureVideoBuffered(media);
+              }}
+              onLoadedData={(event) => {
+                settleVideoReadiness(event.currentTarget);
+              }}
+              onCanPlay={(event) => {
+                settleVideoReadiness(event.currentTarget);
+              }}
+              onProgress={(event) => captureVideoBuffered(event.currentTarget)}
+              onEmptied={() => setBufferedVideoRanges([])}
+              onWaiting={() => {
+                setVideoLoading(true);
+                pauseGermanForVideo();
+              }}
+              onSeeking={() => {
+                setVideoLoading(true);
+                pauseGermanForVideo();
+              }}
+              onPlaying={() => {
+                setVideoLoading(false);
+                resumeGermanWithVideo();
+              }}
+              onEnded={() => stopAll()}
+              onSeeked={(event) => {
+                settleVideoReadiness(event.currentTarget);
+                resumeGermanWithVideo();
+              }}
+              onError={(event) => {
+                setVideoLoading(true);
+                setBufferedVideoRanges([]);
+                retryVideoPreview(event.currentTarget);
+              }}
+              className='h-full w-full object-contain'
+            />
+                {waiting(videoLoading)}
               </div>
-              <div className='relative'>
-                <canvas
-                  ref={engOverviewCanvas}
-                  width={canvasW}
-                  height={OVERVIEW_WAVEFORM_HEIGHT}
-                  onPointerDown={onOverviewPointerDown}
-                  onPointerMove={onOverviewPointerMove}
-                  onPointerUp={onOverviewPointerEnd}
-                  onPointerCancel={onOverviewPointerEnd}
-                  className='w-full touch-none cursor-grab rounded-md active:cursor-grabbing'
-                  aria-label='Full English audio overview with draggable visible window'
-                />
-                {engOverviewLoading && (
-                  <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <Loader2 className='h-4 w-4 animate-spin text-cyan-100' />
-                  </div>
-                )}
-              </div>
-              <div className='flex items-center justify-between px-1 text-xs'>
-                <span className='flex items-center gap-2 text-cyan-100'>
-                  <Languages className='h-3.5 w-3.5' /> English (reference · click to seek · scroll to move)
-                </span>
-                <span className='font-mono text-white'>
-                  {fmtClock(viewStart)} – {fmtClock(viewStart + windowSec)}
-                </span>
-              </div>
-              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/60 bg-secondary/30 px-3 py-1.5 font-mono text-xs text-white md:text-sm'>
-                {trackMeta(engTrack, info?.video_fps).map((b, i) => (
-                  <span key={i}>{b}</span>
-                ))}
-              </div>
-              <div className='relative'>
-                <canvas
-                  ref={engCanvas}
-                  width={canvasW}
-                  height={canvasH}
-                  onClick={(event) => seekFromClientX(event.clientX)}
-                  onWheel={onWheelPan}
-                  className='w-full cursor-pointer rounded-md bg-black/40'
-                />
-                <div
-                  ref={engHeadRef}
-                  className='pointer-events-none absolute inset-y-0 left-0 z-10 -ml-1.5 w-3'
-                  style={{ transform: `translateX(${seekFrac * canvasW}px)` }}
-                >
-                  <div className='absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-cyan-100 shadow-[0_0_6px_rgba(207,250,254,0.9)]' />
-                  <div className='absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-sm bg-cyan-100' />
-                </div>
-              </div>
-              <div className='flex items-center justify-between px-1 text-xs'>
-                <span className='flex items-center gap-2 text-white'>
-                  <AudioLines className='h-3.5 w-3.5' /> German (filmpalast · drag to align, click to seek)
-                  {gerStream != null && !gerBuf && <Loader2 className='h-3 w-3 animate-spin' />}
-                </span>
-                {lenDrift != null && (
-                  <Tooltip>
-                    <TooltipTrigger render={<span className={cn('font-mono', Math.abs(lenDrift) > 1 ? 'text-amber-400' : 'text-white')} />}>
-                      Δlen {lenDrift > 0 ? '+' : ''}{lenDrift.toFixed(2)}s
-                    </TooltipTrigger>
-                    <TooltipContent variant='text'>Length difference between HQ and German audio. A large value suggests frame-rate or speed drift.</TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/60 bg-secondary/30 px-3 py-1.5 font-mono text-xs text-white md:text-sm'>
-                {trackMeta(gerTrack, sourceVideoFps ?? sourceFps, sourceFps).map((b, i) => (
-                  <span key={i}>{b}</span>
-                ))}
-              </div>
-              <div className='relative'>
-                <canvas
-                  ref={gerCanvas}
-                  width={canvasW}
-                  height={canvasH}
-                  onMouseDown={onGerDown}
-                  onWheel={onWheelZoom}
-                  className='w-full cursor-ew-resize rounded-md bg-black/40'
-                />
-                <div
-                  ref={gerHeadRef}
-                  className='pointer-events-none absolute inset-y-0 left-0 z-10 w-0.5 bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]'
-                  style={{ transform: `translateX(${seekFrac * canvasW}px)` }}
-                />
-                {gerLoading && (
-                  <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <Loader2 className='h-5 w-5 animate-spin text-white' />
-                  </div>
-                )}
-              </div>
-              <div className='relative'>
-                <canvas
-                  ref={gerOverviewCanvas}
-                  width={canvasW}
-                  height={OVERVIEW_WAVEFORM_HEIGHT}
-                  onPointerDown={onOverviewPointerDown}
-                  onPointerMove={onOverviewPointerMove}
-                  onPointerUp={onOverviewPointerEnd}
-                  onPointerCancel={onOverviewPointerEnd}
-                  className='w-full touch-none cursor-grab rounded-md active:cursor-grabbing'
-                  aria-label='Full German audio overview with draggable visible window'
-                />
-                {gerOverviewLoading && (
-                  <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-                    <Loader2 className='h-4 w-4 animate-spin text-white' />
-                  </div>
-                )}
-              </div>
-            </div>
+              <dl className='px-(--page-gutter) py-2 max-lg:hidden'>
+                <Fact label='Delay' tone={drift !== 0 ? 'text-warning' : undefined}>{signed(delayMs)} ms{drift !== 0 && `, ${signed(drift)} not saved`}</Fact>
+                <Fact label='Drift' tone={driftSuspected && stretch === 1 ? 'text-warning' : undefined}>{stretch === 1 ? 'none set' : `×${stretch.toFixed(6)}, ${stretch >= 1 ? '+' : ''}${stretchPct}%`}</Fact>
+                {lenDrift != null && <Fact label='German against English' tone={Math.abs(lenDrift) > 1 ? 'text-warning' : undefined}>{lenDrift > 0 ? `${lenDrift.toFixed(2)} s shorter` : `${Math.abs(lenDrift).toFixed(2)} s longer`}</Fact>}
+                {measuredDrift != null && <Fact label='Measured on the picture' tone={measuredDriftReliable ? undefined : 'text-muted-foreground'}>×{measuredDrift.toFixed(4)}{!measuredDriftReliable && ', too unsure'}</Fact>}
+                {knownDurationStretch != null && <Fact label='A known frame rate change'>×{knownDurationStretch.toFixed(4)}</Fact>}
+                {driftSuspected && !measuredDriftReliable && knownDurationStretch == null && <Fact label='German track' tone='text-warning'>may be incomplete</Fact>}
+                {gerStream == null && <Fact label='German track' tone='text-destructive'>none found</Fact>}
+                {engStream == null && <Fact label='English track' tone='text-destructive'>none found</Fact>}
+                <Fact label='File'>{formatBytes(entry.size ?? info?.size ?? 0)}</Fact>
+                {entry.torrent_source_title && <Fact label='Release'><span title={entry.torrent_source_title}>{entry.torrent_source_title}</span></Fact>}
+                <Fact label={`Ready, ${readinessLabel === 'both' ? 'both tracks' : readinessLabel}`}>
+                  <span className='inline-flex items-center gap-3'>
+                    <span className='flex items-center gap-1.5' title='Clips kept on the server'><span className='size-2 bg-foreground/25' /> on bankai</span>
+                    <span className='flex items-center gap-1.5' title='Loaded in this browser'><span className='size-2 bg-foreground/50' /> here</span>
+                  </span>
+                </Fact>
+              </dl>
+            </aside>
           </div>
-        )}
 
-        {!loading && (
-          <div className='flex shrink-0 flex-col gap-3 border-t border-border bg-card px-4 py-3 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)]'>
-            <div className='flex flex-wrap items-center gap-3'>
-              {/* Zoom */}
-              <div className='flex items-center gap-1'>
-                <Button size='icon-sm' variant='secondary' onClick={() => zoom(2)} title='Zoom out' aria-label='Zoom out'>
-                  <ZoomOut className='h-4 w-4' />
-                </Button>
-                <span className='w-20 text-center font-mono text-xs text-white tabular-nums'>
-                  {windowSec >= 60 ? `${(windowSec / 60).toFixed(1)} min` : `${windowSec}s`} view
-                </span>
-                <Button size='icon-sm' variant='secondary' onClick={() => zoom(0.5)} title='Zoom in' aria-label='Zoom in'>
-                  <ZoomIn className='h-4 w-4' />
-                </Button>
-              </div>
+          <div className='flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border bg-card px-(--page-gutter) py-2'>
+            <BarGroup>
+              {playing !== 'none' ? (
+                <Button size='sm' variant='secondary' className='min-w-28' onClick={pauseAt} title='Space'><Pause data-icon='inline-start' /> {playing === 'eng' ? 'English' : playing === 'ger' ? 'German' : 'Both'}</Button>
+              ) : (
+                <>
+                  <Button size='sm' variant='secondary' onClick={() => playSection('both')} title='Space'><Play data-icon='inline-start' /> Both</Button>
+                  <Button size='sm' variant='ghost' onClick={() => playSection('eng')}>English</Button>
+                  <Button size='sm' variant='ghost' onClick={() => playSection('ger')}>German</Button>
+                </>
+              )}
+            </BarGroup>
 
+            <BarGroup label='Delay'>
+              {[-100, -10, -1].map(nudge)}
+              <span className={cn('wide min-w-24 text-center text-[17px] font-[660] tabular-nums', drift !== 0 && 'text-warning')}>{signed(delayMs)}<span className='ml-1 text-[12px] text-muted-foreground'>ms</span></span>
+              {[1, 10, 100].map(nudge)}
+              {drift !== 0 && <Button size='icon-sm' variant='ghost' onClick={() => setDelayMs(savedDelay)} aria-label='Back to the saved delay' title={`Back to ${signed(savedDelay)} ms`}><RotateCcw /></Button>}
+            </BarGroup>
+
+            <BarGroup label='Drift'>
+              <Input
+                value={stretchInput}
+                onChange={(event) => setStretchInput(event.target.value)}
+                onBlur={() => applyStretchInput()}
+                onKeyDown={(event) => { if (event.key === 'Enter') applyStretchInput(); }}
+                inputMode='decimal'
+                size='sm'
+                className={cn('w-24 font-mono', stretch !== 1 && 'text-warning')}
+                aria-label='German audio drift factor'
+              />
+              {suggestedStretch != null && Math.abs(suggestedStretch - 1) > 0.0005 && Math.abs(suggestedStretch - stretch) > 0.000001 && (
+                <Button size='sm' variant='secondary' className='font-mono' onClick={() => apply(suggestedStretch)}>Take ×{suggestedStretch.toFixed(4)}</Button>
+              )}
+              {fpsStretch != null && Math.abs(fpsStretch - 1) > 0.0005 && (
+                <Button size='sm' variant='ghost' className='font-mono' title='From the frame rates the files state, which can be wrong: listen before approving' onClick={() => apply(fpsStretch)}>
+                  {referenceFps?.toFixed(3)} ÷ {sourceVideoFps?.toFixed(3)}
+                </Button>
+              )}
+              {stretch !== 1 && <Button size='icon-sm' variant='ghost' onClick={() => apply(1)} aria-label='No drift' title='No drift'><RotateCcw /></Button>}
+            </BarGroup>
+
+            <BarGroup className='lg:ml-auto'>
+              <Button size='icon-sm' variant='ghost' onClick={() => zoom(2)} title='Zoom out (-)' aria-label='Zoom out'><Minus /></Button>
+              <span className='w-16 text-center font-mono text-[12.5px]'>{windowSec >= 60 ? `${(windowSec / 60).toFixed(1)} min` : `${+windowSec.toFixed(1)} s`}</span>
+              <Button size='icon-sm' variant='ghost' onClick={() => zoom(0.5)} title='Zoom in (+)' aria-label='Zoom in'><Plus /></Button>
               <Popover>
-                <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label='Review display settings' />}>
-                  <MoreHorizontal data-icon='inline-start' />
-                </PopoverTrigger>
-                <PopoverContent align='start' side='top' className='flex flex-col gap-4'>
-                  <div className='flex flex-col gap-1'>
-                    <PopoverTitle>Display settings</PopoverTitle>
-                    <PopoverDescription>Adjust the waveform height and preview quality.</PopoverDescription>
+                <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label='Height and picture quality' title='Height and picture quality' />}><SlidersHorizontal /></PopoverTrigger>
+                <PopoverContent align='end' side='top' className='flex w-72 flex-col gap-4 text-[13px]'>
+                  <div className='flex items-center gap-3'>
+                    <span className='w-14 shrink-0 text-muted-foreground'>Height</span>
+                    <Slider value={canvasH} min={100} max={640} step={20} onValueChange={(value) => chooseHeight(value)} thumbLabels={['Height of the waveforms']} />
+                    <span className='w-8 text-right font-mono'>{canvasH}</span>
                   </div>
-                  <div className='flex flex-col gap-2'>
-                    <div className='flex items-center justify-between gap-3 text-xs text-foreground'>
-                      <span>Audio bar height</span>
-                      <span className='font-mono tabular-nums'>{canvasH}px</span>
-                    </div>
-                    <Slider
-                      value={canvasH}
-                      min={100}
-                      max={640}
-                      step={20}
-                      onValueChange={(value) => setCanvasH(value)}
-                      thumbLabels={['Audio bar height']}
-                    />
-                  </div>
-                  <div className='flex items-center justify-between gap-3'>
-                    <span className='text-xs text-foreground'>Video quality</span>
-                    <Select
-                      items={QUALITY_ITEMS}
-                      value={String(quality)}
-                      onValueChange={(value) => {
-                        if (value != null) setQuality(Number(value));
-                      }}
-                    >
-                      <SelectTrigger size='sm' className='w-28 min-w-0' aria-label='Video preview quality'>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {QUALITY_ITEMS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                  <div className='flex items-center gap-3'>
+                    <span className='w-14 shrink-0 text-muted-foreground'>Picture</span>
+                    <ToggleGroup aria-label='Video preview quality' value={[String(quality)]} onValueChange={(values) => values[0] && setQuality(Number(values[0]))}>
+                      {QUALITY_ITEMS.map((item) => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}
+                    </ToggleGroup>
                   </div>
                 </PopoverContent>
               </Popover>
-
-              {/* Drift correction (time-stretch) */}
-              <div className='flex flex-wrap items-center gap-2'>
-                <label className='flex items-center gap-2 text-xs text-white'>
-                  Drift
-                  <Input
-                    value={stretchInput}
-                    onChange={(event) => setStretchInput(event.target.value)}
-                    onBlur={() => applyStretchInput()}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') applyStretchInput();
-                    }}
-                    inputMode='decimal'
-                    size='sm'
-                    className='w-28 font-mono tabular-nums'
-                    aria-label='German audio drift factor'
-                  />
-                </label>
-                <Button size='sm' variant='secondary' onClick={() => applyStretchInput()}>
-                  Apply
-                </Button>
-                <span className='font-mono text-xs text-white'>
-                  {stretch >= 1 ? '+' : ''}{stretchPct}%
-                </span>
-                {fpsStretch != null && Math.abs(fpsStretch - 1) > 0.0005 && (
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    title='Apply the HQ FPS divided by the German source video FPS. Declared FPS can differ from actual content cadence, so preview before approving.'
-                    onClick={() => {
-                      const next = +fpsStretch.toFixed(6);
-                      setStretch(next);
-                      setStretchInput(next.toFixed(6));
-                    }}
-                  >
-                    FPS {referenceFps?.toFixed(3)} ÷ {sourceVideoFps?.toFixed(3)} → ×{fpsStretch.toFixed(6)}
-                  </Button>
-                )}
-                {suggestedStretch != null && Math.abs(suggestedStretch - 1) > 0.0005 && (
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    onClick={() => {
-                      const next = +suggestedStretch.toFixed(6);
-                      setStretch(next);
-                      setStretchInput(next.toFixed(6));
-                    }}
-                  >
-                    Suggested ×{suggestedStretch.toFixed(4)}
-                  </Button>
-                )}
-                {stretch !== 1 && (
-                  <Button
-                    size='sm'
-                    variant='ghost'
-                    onClick={() => {
-                      setStretch(1);
-                      setStretchInput('1.000000');
-                    }}
-                  >
-                    Reset drift
-                  </Button>
-                )}
-                {driftSuspected && (
-                  <span className='text-xs text-warning'>
-                    {measuredDriftReliable && measuredDrift != null
-                      ? `Measured ×${measuredDrift.toFixed(4)}`
-                      : knownDurationStretch != null
-                        ? `Known frame-rate conversion ×${knownDurationStretch.toFixed(4)}`
-                        : 'German track may be incomplete'}
-                  </span>
-                )}
-                {!measuredDriftReliable && measuredDrift != null && (
-                  <Tooltip>
-                    <TooltipTrigger render={<span className='cursor-help text-xs text-muted-foreground' />}>
-                      Visual ×{measuredDrift.toFixed(4)} ignored
-                    </TooltipTrigger>
-                    <TooltipContent variant='text'>
-                      Visual matching confidence was too low to recommend this drift factor.
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-
-              {/* Fine nudge */}
-              <div className='flex items-center gap-1'>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d - 100)}>
-                  -100
-                </Button>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d - 10)}>
-                  -10
-                </Button>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d - 1)}>
-                  -1
-                </Button>
-                <span className='px-1 text-xs text-white'>ms</span>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d + 1)}>
-                  +1
-                </Button>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d + 10)}>
-                  +10
-                </Button>
-                <Button size='sm' variant='secondary' onClick={() => setDelayMs((d) => d + 100)}>
-                  +100
-                </Button>
-              </div>
-
-              {savedDelay !== delayMs && (
-                <Button size='sm' variant='ghost' onClick={() => setDelayMs(savedDelay)} title='Reset to saved'>
-                  <RotateCcw className='h-4 w-4' /> Reset
-                </Button>
-              )}
-
-              {/* Playback */}
-              <div className='ml-auto flex items-center gap-2'>
-                {playing !== 'none' ? (
-                  <Button size='sm' variant='secondary' onClick={pauseAt} title='Pause (Space)'>
-                    <Pause className='h-4 w-4' /> Pause {playing === 'eng' ? 'English' : playing === 'ger' ? 'German' : 'both'}
-                  </Button>
-                ) : (
-                  <>
-                    <Button size='sm' variant='secondary' onClick={() => playSection('eng')}>
-                      <Play className='h-4 w-4' /> English
-                    </Button>
-                    <Button size='sm' variant='secondary' onClick={() => playSection('ger')}>
-                      <Play className='h-4 w-4' /> German
-                    </Button>
-                    <Button size='sm' variant='secondary' onClick={() => playSection('both')} title='Play (Space)'>
-                      <Play className='h-4 w-4' /> Play both
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {(engStream == null || gerStream == null) && (
-              <p className='text-xs text-amber-400'>
-                {gerStream == null ? 'No German audio track found. ' : ''}
-                {engStream == null ? 'No English/reference track found.' : ''}
-              </p>
-            )}
+            </BarGroup>
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }
