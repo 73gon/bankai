@@ -58,7 +58,7 @@ def test_now_playing_says_the_drive_and_how(monkeypatch) -> None:
 
     import httpx
 
-    from bankai.web import jellyfin
+    from bankai.web import jellyfin, players
 
     sessions = [
         {"UserName": "malik", "Client": "ZonTV", "DeviceName": "TV", "PlayState": {"IsPaused": False, "PlayMethod": "Transcode", "PositionTicks": 600_000_000},
@@ -70,7 +70,8 @@ def test_now_playing_says_the_drive_and_how(monkeypatch) -> None:
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=sessions))
     monkeypatch.setattr(jellyfin, "configured", lambda: True)
     monkeypatch.setattr(jellyfin, "_client", lambda: httpx.AsyncClient(transport=transport, base_url="http://jellyfin"))
-    (row,) = asyncio.run(jellyfin.playing())
+    (row,), silent = asyncio.run(players.playing())
+    assert silent == []
     assert row["title"] == "Dogs of Berlin S01E01 Pilot" and row["drive"] == "G" and row["method"] == "Transcode"
     assert row["path"] == "/mnt/g/media/shows/Dogs of Berlin/S01E01.mkv" and row["position_seconds"] == 60
     assert row["transcode"]["reasons"] == ["VideoCodecNotSupported"] and row["transcode"]["video_direct"] is False

@@ -127,7 +127,7 @@ def unread(index: Path) -> list[tuple[str, str]]:
 async def read(index: Path, *, limit: int = PER_PASS, seconds: float = SECONDS) -> dict[str, int]:
     """Read up to ``limit`` textless pictures for text; none while someone watches (it takes the processor).
     The next build writes what was found."""
-    from bankai.web import jellyfin, stopping
+    from bankai.web import players, stopping
 
     if not artwork_pick.available():
         return {"read": 0, "left": 0}
@@ -137,7 +137,7 @@ async def read(index: Path, *, limit: int = PER_PASS, seconds: float = SECONDS) 
     try:
         async with net.async_client(timeout=30, follow_redirects=True) as client:
             for slot, url in todo[:limit]:
-                if time.monotonic() - started >= seconds or stopping.requested() or await jellyfin.watching():
+                if time.monotonic() - started >= seconds or stopping.requested() or await players.watching():
                     break
                 path = url[len(prefix):]
                 try:

@@ -3,7 +3,7 @@ video codec, profile, level, bit depth, resolution, HDR (HDR10, HLG, Dolby Visio
 
 Kept in ``file_probe.json`` by path with the file's size and mtime: a file changed (an encode) is read
 again. The pass reads a limited number a time, and none while someone watches in Jellyfin -- every
-read is a seek on the library's spinning disks (jellyfin.watching).
+read is a seek on the library's spinning disks (players.watching).
 """
 
 from __future__ import annotations

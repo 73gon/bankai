@@ -328,6 +328,14 @@ class VpnSettings(BaseModel):
     container: str = "qbittorrent"
 
 
+class ZontvSettings(BaseModel):
+    """The household's ZonTV, asked who is watching (``web/players.py``). ``program_key`` is ZonTV's
+    ``ZONTV_PROGRAM_KEY``, which opens that one address."""
+
+    url: str = ""
+    program_key: str = Field(default="", repr=False)
+
+
 class JellyfinSettings(BaseModel):
     """The Jellyfin server showing the anime library, told what bankai changes in it.
 
@@ -396,6 +404,7 @@ class Settings(BaseSettings):
     notifications: NotificationsSettings = Field(default_factory=NotificationsSettings)
     web: WebSettings = Field(default_factory=WebSettings)
     vpn: VpnSettings = Field(default_factory=VpnSettings)
+    zontv: ZontvSettings = Field(default_factory=ZontvSettings)
     jellyfin: JellyfinSettings = Field(default_factory=JellyfinSettings)
 
     @classmethod

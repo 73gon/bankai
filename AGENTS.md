@@ -80,6 +80,7 @@ src/bankai/
     discover.py              TMDB popular/trending + search + poster cache
     jobs.py                  Web-job queue (pending.json + snapshot)
     media.py                 ffprobe probe + repack helpers
+    players.py               Who is watching (ZonTV, Jellyfin); no answer means somebody might be
     review.py                Per-file review state (stage / delay_ms / fps / drift)
     server.py                Static-file / SPA serving
     title_art.py             Backdrop, logo, poster and facts of every library title, from library.db, for the UI

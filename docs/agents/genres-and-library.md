@@ -67,7 +67,8 @@ writer; ZonTV opens it read-only (WAL). The module's docstring has the tables an
   bit depth, HDR10/HDR10+/HLG/DV with its profile, duration, audio and subtitle streams), kept in
   `file_probe.json` by path with size and mtime, so a re-encoded file is read again. About 0.2 s a
   file. The pass reads for up to 10 minutes and stops while anyone plays something in Jellyfin
-  (`jellyfin.watching`).
+  (`players.watching`: ZonTV and Jellyfin are asked; one set up that does not answer counts as "somebody might be",
+  until 6 h of silence and then only 03:00-06:00).
 - **Episode stills.** TMDB's still of each Movies & Shows episode is saved beside it as
   `<episode>-thumb.jpg` (Jellyfin reads that name too), at most 300 a pass, none while someone
   watches; a `-thumb.jpg` bankai did not save is left alone (`episode_stills.json`). Anime episodes

@@ -20,7 +20,7 @@ saw arrive get the time it first saw them; those already there on the first buil
 
 A pass (``keep``, every 15 minutes in bankai-web): TMDB details of the titles due (tmdb_details), the
 episode stills of Movies & Shows (TMDB's, saved as ``<episode>-thumb.jpg`` beside the file, as anime's
-frame grabs are), ffprobe of files not yet read (file_probe; none while someone watches in Jellyfin),
+frame grabs are), ffprobe of files not yet read (file_probe; none while someone watches),
 then the rows built and written where they changed; last, some textless pictures read for hidden text.
 """
 
@@ -710,10 +710,10 @@ async def save_stills(cards: dict[str, Any], *, limit: int = _STILLS_PER_PASS) -
     import httpx
 
     from bankai.atomic import write_json
-    from bankai.web import jellyfin
+    from bankai.web import players
 
     todo = _wanted_stills(cards)[:limit]
-    if not todo or await jellyfin.watching():
+    if not todo or await players.watching():
         return 0
     try:
         done = json.loads(_stills_path().read_text(encoding="utf-8"))
@@ -757,14 +757,14 @@ def _unprobed(cards: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def probe(cards: dict[str, Any], *, seconds: float = _PROBE_SECONDS) -> int:
-    """Read files not read yet, for up to ``seconds``, in batches; stops while someone watches in Jellyfin."""
-    from bankai.web import file_probe, jellyfin, stopping
+    """Read files not read yet, for up to ``seconds``, in batches; stops while someone watches."""
+    from bankai.web import file_probe, players, stopping
 
     todo = await asyncio.to_thread(_unprobed, cards)
     started = time.monotonic()
     read = 0
     while todo and time.monotonic() - started < seconds and not stopping.requested():
-        if await jellyfin.watching():
+        if await players.watching():
             log.info("library index: someone is watching, files are read later (%d to go)", len(todo))
             break
         batch, todo = todo[:_PROBE_BATCH], todo[_PROBE_BATCH:]

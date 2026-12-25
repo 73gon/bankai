@@ -11,7 +11,7 @@ import pytest
 
 from bankai import net
 from bankai.metadata import tmdb, tmdb_details
-from bankai.web import artwork_pick, artwork_pool, jellyfin, library_index, mas_artwork
+from bankai.web import artwork_pick, artwork_pool, library_index, mas_artwork, players
 
 
 def _picture(path: str, lang: str | None, votes: float = 5.0, w: int = 2000, h: int = 3000) -> dict:
@@ -125,7 +125,7 @@ def _reading(monkeypatch, answer) -> list[str]:
         return False
 
     monkeypatch.setattr(net, "async_client", lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    monkeypatch.setattr(jellyfin, "watching", nobody)
+    monkeypatch.setattr(players, "watching", nobody)
     monkeypatch.setattr(artwork_pick, "available", lambda: True)
     monkeypatch.setattr(artwork_pool, "_FAILED", set())
     return asked
@@ -152,7 +152,7 @@ def test_nothing_is_read_while_someone_watches_or_before_the_first_build(index, 
     async def somebody() -> bool:
         return True
 
-    monkeypatch.setattr(jellyfin, "watching", somebody)
+    monkeypatch.setattr(players, "watching", somebody)
     assert asyncio.run(artwork_pool.read(index))["read"] == 0
     assert asked == []
     assert artwork_pool.unread(tmp_path / "none.db") == []

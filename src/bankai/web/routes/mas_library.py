@@ -384,24 +384,24 @@ def register(app: Any, ctx: dict[str, Any]) -> dict[str, Any]:  # no __future__ 
 
     @app.get("/api/system/usage")
     async def system_usage() -> dict:
-        """CPU, memory, GPU and network now, for the Dashboard; each Windows drive's load and what Jellyfin is
-        playing from which drive (why a film starts slowly or stutters)."""
-        from bankai.web import disk_load, jellyfin
+        """CPU, memory, GPU and network now, for the Dashboard; each Windows drive's load and what is
+        being played from which drive (why a film starts slowly or stutters)."""
+        from bankai.web import disk_load, players
         from bankai.web import system_usage as usage
 
-        async def _playing() -> list:
+        async def _playing() -> tuple[list, list]:
             try:
-                return await asyncio.wait_for(jellyfin.playing(), timeout=3)
+                return await asyncio.wait_for(players.playing(), timeout=3)
             except asyncio.TimeoutError:
-                return []
+                return [], ["The players"]
 
-        out, disks, playing = await asyncio.gather(asyncio.to_thread(usage.sample), asyncio.to_thread(disk_load.sample), _playing())
+        out, disks, (playing, silent) = await asyncio.gather(asyncio.to_thread(usage.sample), asyncio.to_thread(disk_load.sample), _playing())
         if disks is not None:
             holds = disk_load.holds()
             for disk in disks:
                 disk["holds"] = [name for letter in disk["letters"] for name in holds.get(letter, [])]
         out["disks"] = disks
-        out["playing"] = playing
+        out["playing"], out["playing_silent"] = playing, silent
         return out
 
     @app.post("/api/mas/library/delete")

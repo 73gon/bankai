@@ -193,6 +193,12 @@ webhook_url = ""
 on_success = true
 on_failure = true
 
+[zontv]
+# Asked who is watching: passes that load the disks wait meanwhile. Set up and not answering counts as
+# "somebody might be". The key is ZonTV's ZONTV_PROGRAM_KEY; use the https address, the key travels with it.
+url = ""
+program_key = ""
+
 [jellyfin]
 # Jellyfin notices new videos itself but never re-reads a changed NFO file or a
 # new episode picture. With these set, bankai asks it to refresh what it changed.
