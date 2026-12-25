@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useKept, useOnChange } from '@/lib/kept';
 import { ArrowUpToLine, ChevronDown, ChevronUp, CirclePause, CirclePlay, Download, Link2, Play, RefreshCw, ScrollText, Trash2, UploadCloud, X } from '@/icons';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, cn } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
@@ -352,6 +353,7 @@ function entryOf(r: TitleRow, torrents: Array<{ id: string; item: QBittorrentIte
     tone: STATUS_TONE[status],
     step: r.step_label,
     percent: torrent ? torrent.progress * 100 : progressOf(r),
+    kind: /show|episode|season/.test(r.kind) ? 'show' : 'film',
     fill: status === 'transferring' ? 'transfer' : status === 'repacking' ? 'repack' : 'job',
     speed: torrent?.dlspeed,
     secondsLeft: torrent?.eta,
@@ -376,14 +378,14 @@ export default function Library() {
   const [initialPreferences] = useState(readQueuePreferences);
   const [rows, setRows] = useState<TitleRow[]>(queueRowsCache ?? []);
   const [loading, setLoading] = useState(queueRowsCache == null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKept('mas.queue.query', '');
   const filter = useSettled(query, 150);
   const [status, setStatus] = useState(initialPreferences.status);
   const [showCompleted, setShowCompleted] = useState(initialPreferences.showCompleted);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [order, setOrder] = useState<SortCol | null>(initialPreferences.order);
   const [orderDir, setOrderDir] = useState<SortDir>(initialPreferences.orderDir);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useKept('mas.queue.page', 0);
   const pageSize = QUEUE_PAGE_SIZE;
   const [logEntry, setLogEntry] = useState<TitleRow | null>(null);
   const [logs, setLogs] = useState<Record<string, string>>({});
@@ -538,7 +540,7 @@ export default function Library() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = useMemo(() => filtered.slice(safePage * pageSize, safePage * pageSize + pageSize), [filtered, safePage, pageSize]);
-  useEffect(() => {
+  useOnChange(() => {
     setPage(0);
   }, [filter, status, showCompleted, order, orderDir]);
 

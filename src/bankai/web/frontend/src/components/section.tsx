@@ -40,7 +40,7 @@ export function Gauge({ label, value, max = 100, text, warn, title, className }:
       <span className='h-1.5 overflow-hidden rounded-full bg-track' aria-hidden='true'>
         <span className={cn('block h-full rounded-full', (warn ?? share >= 0.9) ? 'bg-warning' : 'bg-foreground/75')} style={{ width: `${share * 100}%` }} />
       </span>
-      <span className={cn('min-w-24 text-right font-mono text-[12.5px]', (warn ?? share >= 0.9) && 'text-warning')}>{text}</span>
+      <span className={cn('min-w-32 text-right font-mono text-[12.5px]', (warn ?? share >= 0.9) && 'text-warning')}>{text}</span>
     </div>
   );
 }

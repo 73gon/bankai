@@ -2,6 +2,9 @@ import { Activity, Component, Suspense, lazy, memo, useEffect, useLayoutEffect, 
 import { Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
 import { Button, Spinner } from '@zonsh/ui';
 import HomePage from '@/pages/Home';
+import { readKept, writeKept } from '@/lib/kept';
+import { pageKey, plainSearch } from '@/shell/places';
+import { restoreScrolling, watchScrolling } from '@/shell/scroll-memory';
 // Every other page is its own chunk, loaded on its first visit; Home, the landing page, is in the main bundle.
 const Discover = lazy(() => import('@/pages/Discover'));
 const Search = lazy(() => import('@/pages/Search'));
@@ -133,41 +136,49 @@ const KeptRoutes = memo(function KeptRoutes({ path, at }: { path: string; at: Lo
  * fetches) rest until it shows again, when they run and refresh it.
  *
  * A hidden page reads the address it was last shown at, not the one shown now: the anime library must not see the
- * Movies & Shows library's ?show=.
+ * Movies & Shows library's ?show=. Films and Shows are one component and two pages (`pageKey`): each keeps its own
+ * search, sorting, open title and place.
  */
 export function KeptPages() {
   const location = useLocation();
   const navigate = useNavigate();
-  const active = location.pathname in PAGES ? location.pathname : null;
+  const active = location.pathname in PAGES ? pageKey(location.pathname, new URLSearchParams(location.search)) : null;
   // Each visited page and the address it was last shown at, in the order first visited.
   const shown = useRef(new Map<string, Location>());
-  // Each page's own scroll position: the pages share one scrolling area.
-  const scrolls = useRef(new Map<string, number>());
   const previous = useRef<string | null>(null);
-  // Come back to a page by a plain link ("/a/library"): it is shown as it was left, and the address follows.
+  // Come back to a page by its plain link ("/a/library"): it is shown as it was left, and the address follows.
   // Handed the bare address, a library closed the title open in its split view, and forgot it (Nov 2026).
   let returning: Location | null = null;
   if (active) {
-    const before = shown.current.get(active);
     const arriving = previous.current !== null && previous.current !== active;
-    if (arriving && before && before.search && !location.search && !location.hash && location.state == null) {
-      returning = before;
-    } else if (!before || before.search !== location.search || before.hash !== location.hash || before.state !== location.state) {
+    // Not visited since the browser tab was reloaded: the address from before.
+    const kept = shown.current.get(active) ?? (arriving ? { ...location, search: readKept<Record<string, string>>('addresses')?.[active] ?? '', state: null } : undefined);
+    const plain = !location.hash && location.state == null && (location.search === '' || location.search === plainSearch(active));
+    if (arriving && kept && kept.search && kept.search !== location.search && plain) {
+      returning = kept;
+      if (!shown.current.has(active)) shown.current.set(active, kept);
+    } else {
+      const before = shown.current.get(active);
       // Back at the same address, the page keeps the location it had: nothing of it renders again.
-      shown.current.set(active, location);
+      if (!before || before.search !== location.search || before.hash !== location.hash || before.state !== location.state) shown.current.set(active, location);
     }
   }
   useEffect(() => {
     // Without the state it was shown with: "opened from the list" there would make the title's close go
     // Back -- to the page just left, not to the list (Nov 2026).
     if (returning) navigate({ pathname: returning.pathname, search: returning.search, hash: returning.hash }, { replace: true });
+    else if (active) {
+      const addresses = readKept<Record<string, string>>('addresses') ?? {};
+      if (addresses[active] !== location.search) writeKept('addresses', { ...addresses, [active]: location.search });
+    }
   });
   useLayoutEffect(() => {
     const area = document.querySelector<HTMLElement>('[data-slot=sidebar-inset]');
-    if (!area || previous.current === active) return;
-    if (previous.current) scrolls.current.set(previous.current, area.scrollTop);
-    area.scrollTop = active ? scrolls.current.get(active) ?? 0 : 0;
+    return area ? watchScrolling(area) : undefined;
+  }, []);
+  useLayoutEffect(() => {
     previous.current = active;
+    restoreScrolling(active);
   }, [active]);
 
   // How many pages are built, for a look from the browser's console.
@@ -178,8 +189,8 @@ export function KeptPages() {
 
   return (
     <>
-      {[...shown.current].map(([path, at]) => (
-        <KeptPage key={path} path={path} at={at} visible={path === active} />
+      {[...shown.current].map(([key, at]) => (
+        <KeptPage key={key} path={at.pathname} at={at} visible={key === active} />
       ))}
       {!active && (
         <Routes>

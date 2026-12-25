@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { Link } from 'react-router-dom';
 import { NativeSelect, NativeSelectOption, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { FindBar, FindGrid, FindPager, Quiet, useAskedQuery } from '@/components/find/find-bar';
@@ -33,11 +34,11 @@ function searchCacheKey(query: string, kind: string, by: string, page: number, p
 
 export default function Search() {
   // Films and shows together by default; Movie or Show narrows it (Person and Studio search are films only).
-  const [kind, setKind] = useState<'all' | 'movie' | 'show'>('all');
-  const [searchBy, setSearchBy] = useState<DiscoverSearchBy>('title');
-  const [q, setQ] = useState('');
+  const [kind, setKind] = useKept<'all' | 'movie' | 'show'>('search.kind', 'all');
+  const [searchBy, setSearchBy] = useKept<DiscoverSearchBy>('search.searchBy', 'title');
+  const [q, setQ] = useKept('search.q', '');
   const [items, setItems] = useState<DiscoverItem[]>([]);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useKept('search.page', 0);
   const [total, setTotal] = useState<number | null>(null);
   const [hasNext, setHasNext] = useState(false);
   const [pageSize, setPageSize] = useState<CatalogPageSize>(loadCatalogPageSize);
@@ -55,7 +56,7 @@ export default function Search() {
   const [personSuggestions, setPersonSuggestions] = useState<PersonSuggestion[]>([]);
   const [personSuggesting, setPersonSuggesting] = useState(false);
   const [personSuggestionsOpen, setPersonSuggestionsOpen] = useState(false);
-  const [personSelection, setPersonSelection] = useState<string | null>(null);
+  const [personSelection, setPersonSelection] = useKept<string | null>('search.personSelection', null);
   const [activePersonIndex, setActivePersonIndex] = useState(-1);
 
   const [selected, setSelected] = useState<DiscoverItem | null>(null);

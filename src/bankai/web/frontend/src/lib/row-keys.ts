@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useOnChange } from '@/lib/kept';
 
 /** Handlers that never change identity, so memoised rows stay as they are; each calls the newest one. */
 export function useStable<T extends object>(handlers: T): T {
@@ -29,8 +30,7 @@ export function useRowKeys(ids: string[], keys: Record<string, (id: string) => v
     if (focused !== wanted) setFocus(focused);
   });
   // Another view starts at its top; after the effect above, which would keep the old place.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { place.current = 0; setFocus(null); }, resetOn);
+  useOnChange(() => { place.current = 0; setFocus(null); }, resetOn);
 
   const latest = useRef({ ids, keys, focused });
   latest.current = { ids, keys, focused };

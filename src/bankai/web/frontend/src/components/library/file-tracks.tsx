@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useOnChange } from '@/lib/kept';
 import { Spinner } from '@zonsh/ui';
 import { api, type TitleFacts } from '@/lib/api';
 import { lasting } from '@/lib/time';
@@ -15,10 +16,10 @@ const CHANNELS: Record<number, string> = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: 
 
 /** A film's file from the library index: its picture, length, audio and subtitle tracks. */
 export function FileTracks({ titleId, path }: { titleId?: string; path: string }) {
-  const [facts, setFacts] = useState<TitleFacts | null | undefined>(undefined);
+  const [facts, setFacts] = useState<TitleFacts | null | undefined>(titleId ? undefined : null);
+  useOnChange(() => setFacts(titleId ? undefined : null), [titleId]);
   useEffect(() => {
     let alive = true;
-    setFacts(titleId ? undefined : null);
     if (!titleId) return;
     api.titleFacts(titleId).then((answer) => { if (alive) setFacts(answer); }, () => { if (alive) setFacts(null); });
     return () => { alive = false; };

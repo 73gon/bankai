@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -302,13 +303,13 @@ export default function Genres() {
   const [draft, setDraft] = useState<GenreRules | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<Tab>('vocabulary');
+  const [tab, setTab] = useKept<Tab>('genres.tab', 'vocabulary');
   // The genre open beside the list.
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [genre, setGenre] = useState('');
-  const [library, setLibrary] = useState('');
-  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [openId, setOpenId] = useKept<string | null>('genres.openId', null);
+  const [query, setQuery] = useKept('genres.query', '');
+  const [genre, setGenre] = useKept('genres.genre', '');
+  const [library, setLibrary] = useKept('genres.library', '');
+  const [onlyChanges, setOnlyChanges] = useKept('genres.onlyChanges', false);
   const [fresh, setFresh] = useState({ en: '', de: '' });
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),

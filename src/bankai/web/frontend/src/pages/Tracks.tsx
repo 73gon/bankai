@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useKept } from '@/lib/kept';
 import { Lock } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { BrowserAudio } from '@/components/browser-audio-card';
@@ -221,7 +222,7 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
 /** Audio and subtitle languages of the three libraries, each switched off on its own. */
 export default function Tracks() {
   const [scopes, setScopes] = useState<Record<TrackScopeName, TrackScope> | null>(null);
-  const [tab, setTab] = useState<TrackScopeName>('anime');
+  const [tab, setTab] = useKept<TrackScopeName>('tracks.tab', 'anime');
   const held = useRef(new Set<TrackScopeName>());
 
   async function load() {

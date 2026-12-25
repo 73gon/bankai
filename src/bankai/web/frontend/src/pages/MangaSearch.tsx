@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { Download, ExternalLink, Star } from '@/icons';
 import { FindBar, Quiet, Seeds, useAskedQuery } from '@/components/find/find-bar';
 import { inBackground, toast } from '@/lib/toast';
@@ -23,9 +24,9 @@ const KNOWN: Record<string, string> = {
 };
 
 export default function MangaSearch() {
-  const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<MangaSearchRow[]>([]);
-  const [searched, setSearched] = useState(false);
+  const [query, setQuery] = useKept('manga.search.query', '');
+  const [rows, setRows] = useKept<MangaSearchRow[]>('manga.search.rows', []);
+  const [searched, setSearched] = useKept('manga.search.searched', false);
   const [searching, setSearching] = useState(false);
   const [downloadFor, setDownloadFor] = useState<MangaSearchRow | null>(null);
   const [follow, setFollow] = useState<string | null>(null);

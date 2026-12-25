@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useKept } from '@/lib/kept';
 import { Ban, Check, Download, ExternalLink, LayoutGrid, Link2, RefreshCw, RotateCcw, Rows3, Search, ShieldCheck, Subtitles, Trash2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeReviewItem, type HeldRelease } from '@/lib/api';
@@ -50,8 +51,8 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
   // A batch held for a card, being considered for download.
   const [batchFor, setBatchFor] = useState<{ item: AnimeReviewItem; candidate: ReplaceCandidate } | null>(null);
   // Blacklist only: every card, those tied to an AniList entry, or those not yet.
-  const [linkFilter, setLinkFilter] = useState<'all' | 'linked' | 'unlinked'>('all');
-  const [query, setQuery] = useState('');
+  const [linkFilter, setLinkFilter] = useKept<'all' | 'linked' | 'unlinked'>('anime.blacklist.links', 'all');
+  const [query, setQuery] = useKept(blacklist ? 'anime.blacklist.query' : 'anime.review.query', '');
   const listPath = blacklist ? pagePaths.animeBlacklist : pagePaths.animeReview;
   // Started from the last answer this browser saw, refreshed straight after.
   const [items, setItems] = useState<AnimeReviewItem[]>(() => recall<{ items: AnimeReviewItem[] }>(listPath)?.items ?? []);
@@ -280,7 +281,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
                 <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <span className='font-mono text-[12.5px] text-muted-foreground'>{visible.length}</span>
+            {visible.length !== items.length && <span className='font-mono text-[12.5px] text-muted-foreground'>{visible.length}</span>}
             <ToggleGroup aria-label='View' className='ml-auto' value={[view]} onValueChange={(values) => { if (values[0]) setView(values[0] as View); }}>
               {([['grid', LayoutGrid, 'Grid'], ['table', Rows3, 'Table']] as const).map(([value, Icon, label]) => (
                 <ToggleGroupItem key={value} value={value} icon={<Icon />} aria-label={label} title={label} />

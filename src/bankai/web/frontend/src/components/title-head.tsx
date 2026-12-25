@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useOnChange } from '@/lib/kept';
 import { Play, Star } from '@/icons';
 import { cn } from '@zonsh/ui';
 import { api, type TitleArt, type TitleFacts } from '@/lib/api';
@@ -28,9 +29,8 @@ export function TitleHead({ art, title, sub, poster, cover = false, plot, facts,
   const [logoGone, setLogoGone] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
   const id = art?.id;
+  useOnChange(() => { setFound(null); setWhole(false); }, [id]);
   useEffect(() => {
-    setFound(null);
-    setWhole(false);
     if (!id) return;
     let alive = true;
     api.titleFacts(id).then((answer) => { if (alive) setFound(answer); }, () => undefined);

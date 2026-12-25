@@ -5,6 +5,9 @@
  */
 import { EmptyMark } from '@/components/empty-mark';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fill, kindTone } from '@/components/fill';
+import type { Kind } from '@/shell/places';
+import { useOnChange } from '@/lib/kept';
 import { inBackground } from '@/lib/toast';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, RefreshCw, RotateCcw, Search, Trash2, X } from '@/icons';
 import {
@@ -82,6 +85,7 @@ export const queueGroupRank = (group: QueueGroupKey) => QUEUE_GROUPS.findIndex((
 
 export interface QueueEntry {
   id: string;
+  kind: Kind;
   group: QueueGroupKey;
   name: string;
   year?: string | number | null;
@@ -129,7 +133,8 @@ export function RowAction({ label, icon, busy, danger, ...props }: {
 }
 
 const moment = (value: number | null | undefined) => (value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
-const FILL = { job: 'bg-fill', transfer: 'bg-transfer/20', repack: 'bg-repack/20' } as const;
+
+const FILL = { transfer: 'text-transfer', repack: 'text-repack' } as const;
 
 /**
  * One job. Running, the row is its own progress: it fills from the left behind the text.
@@ -158,7 +163,7 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
       )}
     >
       {running && (
-        <span aria-hidden='true' className={cn('absolute inset-0 -z-10 transition-[clip-path] duration-700 ease-out', FILL[entry.fill ?? 'job'])} style={{ clipPath: `inset(0 ${100 - (percent)}% 0 0)` }} />
+        <Fill percent={percent} tone={entry.fill && entry.fill !== 'job' ? FILL[entry.fill] : kindTone(entry.kind)} />
       )}
       <span className='flex'>{entry.tickable && <QueueTick label={'Select ' + entry.name} checked={picked} onChange={onPick} />}</span>
 
@@ -529,8 +534,7 @@ export function QueuePager({ page, pageSize, total, loading, onPage }: {
 /** Ticked rows by id; only those still shown count, and a new view starts with none. */
 export function useQueuePicks(shownIds: string[], resetOn: unknown[]) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setPicked(new Set()), resetOn);
+  useOnChange(() => setPicked(new Set()), resetOn);
   const key = shownIds.join('\n');
   useEffect(() => {
     setPicked((current) => {

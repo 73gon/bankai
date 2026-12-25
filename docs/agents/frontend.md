@@ -27,15 +27,34 @@ every device). The inboxes work the same: list, panel (`components/decide.tsx`),
 **Look** (`src/index.css`). A ground (`bg-background`) with one sheet on it, the page (`bg-card`: also a page's own ground,
 `page-ground`); on it `bg-raised` (tiles, rows with a state) and `bg-lifted` (hover, chosen). Dark, or light by the switch at
 the sidebar's foot (`shell/theme.ts`): use the tokens, never a fixed colour, and look at both.
+- Neutral: the grounds carry no hue (tried blue, then plum: both fought the posters). The mark's crimson is where one is --
+  the page in the sidebar, the tab, the row or title open, the field typed in (`mark`) -- and nothing else; never progress,
+  never an error (`destructive` is oranger).
 - Colour only means something: the four kinds (`text-film`, `text-show`, `text-anime`, `text-manga`, each with its icon in
-  `KIND`) and the states (`success`, `warning`, `info`, `destructive`). `bg-fill` is progress. What is chosen is the ink
-  itself (`brand`). The crimson is the mark's alone (`text-mark`).
+  `KIND`) and the states (`success`, `warning`, `info`, `destructive`). Progress is `Fill`
+  (`components/fill.tsx`), a tint of the kind's colour with a line under it. What is ticked is the ink itself (`brand`).
+  Downloading is `info`, seeding `success`, everywhere.
 - Type: `font-display` is Licht, light, for names and figures from 19px up (section names, titles, counts, percentages);
   Licht Sans for everything else, its figures tabular; 13-14px, 12-12.5px for facts. `font-mono` is Licht Sans too (it marks
   figures and file names); Licht Mono only in logs (`.ansi-log`).
 - Icons from `@/icons` (`src/icons/index.ts`, by what they mean); `lucide-react`, which zon/ui asks for, is aliased to
   `src/icons/zon.ts`. An icon the set lacks takes the nearest it has.
 - Corners: sheet 14px, tiles 12px, rows and buttons 8px, posters 4-6px. No borders around things that have a ground.
+
+**Nothing is lost** (the user, Dec 25 2026: moving between pages must keep state and scroll). Pages stay built
+(`shell/kept-pages.tsx`; Films and Shows are two, `pageKey`), and a plain link comes back to the address left, open title and
+all. Three rules keep it so:
+- What a page is left with goes through a reload too: `useKept(key, …)` (`lib/kept.ts`), not `useState`, for a filter, a
+  sorting, a tab, a page number.
+- An effect runs again each time a kept page shows. "A new filter starts at page one" is `useOnChange`, never `useEffect`: as
+  an effect it threw page, ticks and focus away on every return.
+- Scroll is written down as it happens (`shell/scroll-memory.ts`): read on leaving, the area has already shrunk to the next
+  page. A list or panel that scrolls inside a page names itself with `data-keep-scroll`.
+The entry of the page one is on goes to its top.
+
+**Home** keeps unlike things apart: Downloading (titles only, a torrent and its job one row, matched by `plainName`, which
+undoes HTML escapes in torrent names), Working (encoding, filing, the passes at work), Next up (what waits for a slot),
+Schedule (the passes, at the foot).
 
 **Words.** No page titles, no descriptions, no hints saying what a thing does. A label names; a `title` may say the rest.
 Facts stand apart by space, not "·" chains. Sentence case. Times are short (`lib/time.ts`). Empty: `EmptyMark` and one line.

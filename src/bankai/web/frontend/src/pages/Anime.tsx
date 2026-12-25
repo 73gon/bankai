@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Captions, Download, ExternalLink, Link2, Magnet, Search, Volume2 } from '@/icons';
 import ReactMarkdown from 'react-markdown';
@@ -494,7 +495,7 @@ export default function Anime() {
   // Whether AnimeZ's login is in the anime settings: without it the source says so.
   const [animezReady, setAnimezReady] = useState<boolean | null>(null);
   const [params, setParams] = useSearchParams();
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'seeders', dir: 'desc' });
+  const [sort, setSort] = useKept<SortState<SortKey>>('anime.search.sort', { key: 'seeders', dir: 'desc' });
   const view = searched[rows_];
   const initial = resultCache.get(cacheKey(rows_, view, page));
   const [result, setResult] = useState<AnimeSearchPage | null>(initial ?? null);
@@ -745,7 +746,7 @@ export default function Anime() {
             )}
             <Input size='sm' type='number' min={0} inputMode='numeric' value={draft.filters.minSeeders} onChange={(event) => setFilter('minSeeders', event.target.value, false)} onKeyDown={enter} placeholder='Seeds from' aria-label='Least seeds' className='w-28' />
             <Input size='sm' value={draft.filters.titleFilters} onChange={(event) => setFilter('titleFilters', event.target.value, false)} onKeyDown={enter} placeholder='Name has GER, !720p' aria-label='Name has one of these' title='One of these in its name, commas between; !word leaves out' className='w-44 max-sm:min-w-36 max-sm:flex-1' />
-            {!animez && !anirena && <Input size='sm' value={draft.filters.descriptionFilters} onChange={(event) => setFilter('descriptionFilters', event.target.value, false)} onKeyDown={enter} placeholder='Description has Deutsch' aria-label='Description has one of these' title='One of these in its description, commas between' className='w-44 max-sm:min-w-36 max-sm:flex-1' />}
+            {!animez && !anirena && <Input size='sm' value={draft.filters.descriptionFilters} onChange={(event) => setFilter('descriptionFilters', event.target.value, false)} onKeyDown={enter} placeholder='Description has Deutsch' aria-label='Description has one of these' title='One of these in its description, commas between' className='w-48 max-sm:min-w-36 max-sm:flex-1' />}
             {result && (
               <span className='ml-auto flex items-center gap-1 font-mono text-[12.5px] text-muted-foreground' title={aliases.length ? 'Also searched: ' + aliases.join(', ') : undefined}>
                 <span><span className='text-foreground'>{rows.length}</span> releases{aliases.length > 0 && `, ${aliases.length + 1} names`}</span>

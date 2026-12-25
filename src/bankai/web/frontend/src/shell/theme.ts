@@ -10,7 +10,7 @@ const now = (): Theme => (document.documentElement.classList.contains('light') ?
 export function setTheme(theme: Theme): void {
   document.documentElement.classList.toggle('light', theme === 'light');
   document.documentElement.classList.toggle('dark', theme === 'dark');
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#ececee' : '#0d0e10');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#efeeed' : '#0c0b0b');
   try { localStorage.setItem(KEY, theme); } catch { /* not kept */ }
   for (const listener of listeners) listener();
 }

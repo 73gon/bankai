@@ -1,5 +1,6 @@
 import { useEvery } from '@/lib/polling';
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useKept } from '@/lib/kept';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Ban, Download, ExternalLink, Link2, RefreshCw, RotateCcw, Search, X } from '@/icons';
 import { toast } from '@/lib/toast';
@@ -60,7 +61,7 @@ const SeriesRow = memo(function SeriesRow({ card, focused, busy, on }: { card: M
       id={rowId(String(card.anilist_id))}
       data-focused={focused ? '' : undefined}
       onClick={(event) => on.click(String(card.anilist_id), event)}
-      className={cn('group/row grid h-[40px] scroll-mb-4 scroll-mt-14 cursor-pointer items-center gap-x-3 border-b border-border px-(--row-pad) hover:bg-card data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--brand)]', MANGA_COLUMNS)}
+      className={cn('group/row grid h-[40px] scroll-mb-4 scroll-mt-14 cursor-pointer items-center gap-x-3 border-b border-border px-(--row-pad) hover:bg-card data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--mark)]', MANGA_COLUMNS)}
     >
       <AnimePoster url={card.cover} title={name} className='w-6 rounded-[4px]' />
       <span className='flex min-w-0 flex-col md:flex-row md:items-center md:gap-2'>
@@ -231,7 +232,7 @@ export default function MangaReview({ blacklist = false }: { blacklist?: boolean
   const [items, setItems] = useState<MangaReviewCard[]>(() => recall<{ items: MangaReviewCard[] }>(pagePaths.mangaReview)?.items ?? []);
   const [blacklisted, setBlacklisted] = useState<MangaBlacklistRow[]>([]);
   const [loading, setLoading] = useState(() => blacklist || recall(pagePaths.mangaReview) === undefined);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKept(blacklist ? 'manga.blacklist.query' : 'manga.review.query', '');
   // Per card: the releases ticked, and whether something is waiting on the server.
   const [ticked, setTicked] = useState<Record<number, Set<string>>>({});
   const [busy, setBusy] = useState<Set<string>>(new Set());

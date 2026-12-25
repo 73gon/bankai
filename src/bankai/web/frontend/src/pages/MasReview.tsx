@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useKept } from '@/lib/kept';
+import { useAskedQuery } from '@/components/find/find-bar';
 import { ArrowLeftRight, ChevronRight, Download, History, Link2, Radar, RefreshCw, Search, Undo2, UserPlus, Users, X } from '@/icons';
 import { api, type DiscoverItem, type MasCompare, type MasOwned, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
 import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, Versus, rowActions, rowClass } from '@/components/decide';
@@ -181,15 +182,16 @@ const blocking = (group: Group, release: MasReviewRelease) =>
   (group.match?.downloading ?? []).filter((row) => group.kind === 'movie' || row.season === (release.season ?? null));
 
 export default function MasReview() {
-  const [params] = useSearchParams();
-  const [kind, setKind] = useState<Kind>('all');
-  const [query, setQuery] = useState(() => params.get('q') ?? '');
-  // What the library lacks first; a title looked for from the library's page is shown wherever it is.
-  const [place, setPlace] = useState<Place>(() => (params.get('q') ? 'all' : 'new'));
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
+  const [kind, setKind] = useKept<Kind>('mas.review.kind', 'all');
+  const [query, setQuery] = useKept('mas.review.query', '');
+  // What the library lacks first.
+  const [place, setPlace] = useKept<Place>('mas.review.place', 'new');
+  const [sort, setSort] = useKept<SortState<SortKey>>('mas.review.sort', { key: 'found', dir: 'desc' });
+  // A title looked for from the library or the search is shown wherever it is.
+  useAskedQuery((asked) => { setQuery(asked); setPlace('all'); setKind('all'); });
   const [looking, setLooking] = useState(false);
   // Releases whose swarm has no seed left (torrent/swarm.py): out of the list unless asked for.
-  const [showDead, setShowDead] = useState(false);
+  const [showDead, setShowDead] = useKept('mas.review.showDead', false);
   const [opened, setOpened] = useState<Set<string>>(new Set());
   // The panel as a sheet, on a narrow window; the release picked in it, of the title in focus.
   const [sheet, setSheet] = useState(false);
@@ -691,13 +693,13 @@ const ReviewRow = memo(function ReviewRow({ group, release, first, open, picked,
       <TableCell className='w-8 px-1'>
         {first && <AnimePoster url={match?.poster_url ?? null} title={group.name} className='w-6 rounded-[4px] max-md:w-9' />}
       </TableCell>
-      <TableCell className={cn('max-w-0 w-[42%] max-md:w-full', !first && 'md:hidden')}>
+      <TableCell className={cn('max-w-0 w-1/2 max-md:w-full', !first && 'md:hidden')}>
         {first && (
           <div className='flex min-w-0 items-center gap-2'>
             <span className={cn('truncate text-[13.5px] font-semibold', !match && 'text-foreground-soft')} title={group.name}>{group.name}</span>
             <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground md:hidden'>{group.year ?? ''}</span>
             {!match && <StatusTag variant='warning'>Unmatched</StatusTag>}
-            {german && <span className='min-w-0 shrink-[99] truncate text-[12.5px] text-muted-foreground max-md:hidden' title={german}>{german}</span>}
+            {german && <span className='min-w-0 shrink-[9999] truncate text-[12.5px] text-muted-foreground max-md:hidden' title={german}>{german}</span>}
             {(match?.downloading ?? []).slice(0, 1).map((row) => {
               const { tone, label } = DOWNLOADING(row);
               return <StatusTag key={row.id} variant={tone} title={row.title}>{label}</StatusTag>;
@@ -715,7 +717,7 @@ const ReviewRow = memo(function ReviewRow({ group, release, first, open, picked,
       </TableCell>
       {first && <TableCell className={cn(cell, 'text-muted-foreground')}>{group.year ?? '–'}</TableCell>}
       {/* An opened release has the title's and the year's room for its whole name. */}
-      <TableCell colSpan={first ? undefined : 3} className={cn(cell, 'w-[58%] max-w-0', !first && 'pl-6')}>
+      <TableCell colSpan={first ? undefined : 3} className={cn(cell, 'w-1/2 max-w-0', !first && 'pl-6')}>
         <span className='flex min-w-0 items-center gap-2'>
           {release.season != null && <span className='shrink-0 font-semibold text-foreground-soft'>S{release.season}</span>}
           <span className='min-w-0 truncate text-muted-foreground' title={release.title}>{release.title}</span>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { Link } from 'react-router-dom';
 import { Skeleton, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 import { FindGrid, FindPager, Quiet } from '@/components/find/find-bar';
@@ -27,8 +28,8 @@ function normalizeTitle(name: string): string {
 }
 
 export default function Discover() {
-  const [kind, setKind] = useState(discoverView.kind);
-  const [page, setPage] = useState(discoverView.page);
+  const [kind, setKind] = useKept('discover.kind', discoverView.kind);
+  const [page, setPage] = useKept('discover.page', discoverView.page);
   const [pageSize, setPageSize] = useState<CatalogPageSize>(loadCatalogPageSize);
   const initial = discoverCache.get(discoverKey(discoverView.kind, discoverView.page, pageSize));
   const [items, setItems] = useState<DiscoverItem[]>(initial?.items ?? []);

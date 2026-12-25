@@ -1,4 +1,5 @@
 import { memo, useMemo, useState, type MouseEvent } from 'react';
+import { useKept } from '@/lib/kept';
 import { Ban, Download, Link2, Radar, RefreshCw, Replace, Search, X } from '@/icons';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, Versus, rowActions, rowClass } from '@/components/decide';
@@ -59,13 +60,13 @@ type Size = 'all' | 'batch' | 'single';
  * download -- and Remove offers it no more. Releases no AniList entry answered for wait under Unmatched.
  */
 export default function AnimeGerman() {
-  const [show, setShow] = useState<Show>('all');
-  const [size, setSize] = useState<Size>('all');
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'found', dir: 'desc' });
+  const [show, setShow] = useKept<Show>('german.show', 'all');
+  const [size, setSize] = useKept<Size>('german.size', 'all');
+  const [query, setQuery] = useKept('german.query', '');
+  const [sort, setSort] = useKept<SortState<SortKey>>('german.sort', { key: 'found', dir: 'desc' });
   const [looking, setLooking] = useState(false);
   // Releases whose swarm has no seed left (torrent/swarm.py): out of the list unless asked for.
-  const [showDead, setShowDead] = useState(false);
+  const [showDead, setShowDead] = useKept('german.showDead', false);
   // Releases being linked to another AniList entry, and the name searched first.
   const [linking, setLinking] = useState<{ ids: string[]; query: string } | null>(null);
   // Hidden at once on Download or Remove, before the server has answered.
@@ -598,21 +599,22 @@ const ReleaseRow = memo(function ReleaseRow({ row, picked, focused, on }: { row:
       <TableCell className='w-8 px-1'>
         <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-6 rounded-[4px] max-md:w-9' />
       </TableCell>
-      <TableCell className='w-[44%] max-w-0 max-md:w-full'>
+      <TableCell className='w-1/2 max-w-0 max-md:w-full'>
         <div className='flex min-w-0 items-center gap-2'>
           {anime ? (
             <>
-              <span className='truncate text-[13.5px] font-semibold' title={row.name}>{row.name}</span>
+              <span className='min-w-16 truncate text-[13.5px] font-semibold' title={row.name}>{row.name}</span>
               {anime.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{anime.year}</span>}
               {anime.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
-              <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{libraryState(anime)}</span>
+              {/* Gives way before the name does. */}
+              <span className='min-w-0 shrink-[9999] truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{libraryState(anime)}</span>
             </>
           ) : <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>}
         </div>
         <ReleaseLine title={row.title} facts={[span(row), row.resolution, formatSize(row.size_bytes), seedFact(row.swarm, row.seeders ?? 0), ago(row.found_at)]} />
         <div className='mt-1 flex flex-wrap gap-1 empty:hidden md:hidden'><EffectTags plain release={row} owned={(anime?.owned ?? 0) > 0} /></div>
       </TableCell>
-      <TableCell className={cn(cell, 'w-[56%] max-w-0')}>
+      <TableCell className={cn(cell, 'w-1/2 max-w-0')}>
         <span className='flex min-w-0 items-center gap-2'>
           {span(row) && <span className='shrink-0 font-semibold text-foreground-soft'>{span(row)}</span>}
           <span className='min-w-0 truncate text-muted-foreground' title={row.title}>{row.title}</span>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
+import { Fill, toneOfLink } from '@/components/fill';
 import { Link, useLocation } from 'react-router-dom';
-import { Book, Film, RotateCcw, Sparkles, TriangleAlert, Waveform } from '@/icons';
+import { Book, ChevronDown, Film, RotateCcw, Sparkles, TriangleAlert, Waveform } from '@/icons';
 import { Button, Input, NativeSelect, NativeSelectOption, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Skeleton, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { DiskUsage } from '@/components/DiskUsage';
@@ -9,7 +11,7 @@ import { Gauge, Section } from '@/components/section';
 import { TitleModal, opensInModal } from '@/components/library/title-modal';
 import { api, pagePaths, recall, type Dashboard, type DashboardDueItem, type DashboardLane, type DashboardRecent, type NowPlaying, type SystemUsage, type TitleRow } from '@/lib/api';
 import { DRIVE_SLOW_MS, driveSlow } from '@/lib/drives';
-import { jobParts, plainName as plain } from '@/lib/job-title';
+import { jobParts, plainName as plain, unescaped } from '@/lib/job-title';
 import { ago, lasting, timeUntil } from '@/lib/time';
 import { INBOX, sumOf } from '@/shell/places';
 import { toast } from '@/lib/toast';
@@ -36,76 +38,139 @@ function useLive<T>(ask: () => Promise<T>, ms: number, first?: () => T | undefin
 }
 
 type Task = NonNullable<DashboardLane['workers'][number]['task']>;
+interface Move { task: Task; poster?: string | null; speed?: string; percent: number | null }
 
-/** One thing being fetched or made: the row fills behind its text as it goes. */
-function Mover({ task, poster, speed, percent }: { task: Task; poster?: string | null; speed?: string; percent: number | null }) {
+const busyTasks = (lanes: DashboardLane[], key: string): Task[] =>
+  (lanes.find((lane) => lane.key === key)?.workers ?? []).filter((worker) => worker.busy && worker.task).map((worker) => worker.task!);
+
+/** A job still fetching its torrent; past that it is worked on (synced, muxed, filed). */
+const fetching = (task: Task) => !task.detail || /download|search|queue|wait/i.test(task.detail);
+
+/** What is being downloaded, a film's torrent and its job as one; and the jobs past their download. */
+function sortOut(lanes: DashboardLane[], rows: TitleRow[]): { loads: Move[]; jobs: Move[] } {
+  const torrents = busyTasks(lanes, 'downloads').map((task) => ({ task, id: plain(task.title) }));
+  const used = new Set<string>();
+  const loads: Move[] = [];
+  const jobs: Move[] = [];
+  for (const task of busyTasks(lanes, 'pipelines')) {
+    const id = plain(jobParts(task.title).release);
+    const row = rows.find((other) => id && other.job_id && plain(other.title).endsWith(id)) ?? rows.find((other) => other.title === task.title)
+      ?? rows.find((other) => other.job_id && other.poster && plain(jobParts(other.title).name) === plain(jobParts(task.title).name));
+    if (!fetching(task)) { jobs.push({ task, percent: task.percent, poster: row?.poster }); continue; }
+    const torrent = id ? torrents.find((item) => item.id.startsWith(id.slice(0, 40)) || id.startsWith(item.id.slice(0, 40))) : undefined;
+    if (torrent) used.add(torrent.id);
+    loads.push({ task, speed: torrent?.task.detail ?? undefined, percent: torrent?.task.percent ?? task.percent, poster: row?.poster });
+  }
+  for (const { task, id } of torrents) if (!used.has(id)) loads.push({ task: { ...task, title: unescaped(task.title) }, speed: task.detail ?? undefined, percent: task.percent });
+  loads.sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0));
+  return { loads, jobs };
+}
+
+/** One film, show or anime on its way: the row fills behind its text as it goes. */
+function Load({ task, poster, speed, percent }: Move) {
   const { name, year, middle, release } = jobParts(task.title);
+  const still = !speed || /^0 /.test(speed);
   const body = (
-    <div className='group relative isolate flex h-14 items-center gap-3 overflow-hidden rounded-lg bg-raised pl-1.5 pr-3.5'>
-      <span aria-hidden='true' className='absolute inset-0 -z-10 bg-fill transition-[clip-path] duration-700 ease-out' style={{ clipPath: `inset(0 ${100 - (percent ?? 0)}% 0 0)` }} />
-      <AnimePoster url={poster} title={name} className='h-11 w-[1.85rem] shrink-0 rounded-[5px]' />
-      <span className='flex min-w-0 flex-1 flex-col'>
+    <div className='relative isolate flex h-12 items-center gap-3 overflow-hidden rounded-lg bg-raised pl-1.5 pr-3.5' title={task.started_at ? `For ${lasting(Date.now() / 1000 - task.started_at)}` : undefined}>
+      <Fill percent={percent} tone={toneOfLink(task.href)} />
+      <AnimePoster url={poster} title={name} className='h-[2.4rem] w-[1.6rem] shrink-0 rounded-[4px]' />
+      <span className='flex min-w-0 flex-1 flex-col leading-snug'>
         <span className='flex items-baseline gap-2'>
           <span className='truncate font-medium'>{name}</span>
           {year && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{year}</span>}
           {middle && <span className='shrink-0 truncate text-[12.5px] text-foreground-soft'>{middle}</span>}
         </span>
-        <span className='truncate text-[12px] text-muted-foreground' title={release || undefined}>{release || task.detail}</span>
+        {release && <span className='truncate text-[12px] text-muted-foreground' title={release}>{release}</span>}
       </span>
-      <span className='flex shrink-0 flex-col items-end text-[12.5px] leading-snug max-sm:hidden'>
-        <span>{speed ?? (release ? task.detail : null)}</span>
-        {task.started_at ? <span className='text-muted-foreground'>{lasting(Date.now() / 1000 - task.started_at)}</span> : null}
-      </span>
-      <span className='font-display w-14 shrink-0 text-right text-[24px] leading-none'>{percent == null ? '–' : `${Math.round(percent)}%`}</span>
+      <span className={cn('shrink-0 text-[12.5px] max-sm:hidden', still ? 'text-muted-foreground' : 'text-foreground-soft')}>{still ? 'No data' : speed.replace('iB', 'B')}</span>
+      <span className={cn('font-display w-14 shrink-0 text-right text-[22px] leading-none', (percent ?? 0) < 0.5 && 'text-muted-foreground')}>{percent == null ? '–' : `${Math.round(percent)}%`}</span>
     </div>
   );
   return task.href ? <Link to={task.href} className='block rounded-lg focus-ring'>{body}</Link> : body;
 }
 
-/** What runs, title by title; a film's torrent and its job are one row. Below them, the other lanes at work in a line each. */
-function Moving({ lanes, rows }: { lanes: DashboardLane[]; rows: TitleRow[] }) {
-  const lane = (key: string) => lanes.find((item) => item.key === key);
-  const tasks = (key: string) => (lane(key)?.workers ?? []).filter((worker) => worker.busy && worker.task).map((worker) => worker.task!);
-  const torrents = tasks('downloads').map((task) => ({ task, id: plain(task.title) }));
-  const used = new Set<string>();
-  const movers = tasks('pipelines').map((task) => {
-    const id = plain(jobParts(task.title).release);
-    const torrent = id ? torrents.find((item) => item.id.startsWith(id.slice(0, 40)) || id.startsWith(item.id.slice(0, 40))) : undefined;
-    if (torrent) used.add(torrent.id);
-    return { task, speed: torrent?.task.detail ?? undefined, percent: torrent?.task.percent ?? task.percent, poster: rows.find((row) => id && row.job_id && plain(row.title).endsWith(id))?.poster ?? rows.find((row) => row.title === task.title)?.poster };
-  });
-  const loose = torrents.filter((item) => !used.has(item.id)).map(({ task }) => ({ task, speed: task.detail ?? undefined, percent: task.percent, poster: undefined }));
-  const made = ['encoding', 'publishing', 'transfers', 'moves', 'actions'].flatMap(tasks).map((task) => ({ task, speed: undefined, percent: task.percent, poster: undefined }));
-  const all = [...made, ...movers, ...loose].sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0));
-  const passes = [...tasks('automation'), ...tasks('scheduler')];
-  const down = lanes.filter((item) => item.state === 'down');
-  const notes = lanes.filter((item) => item.note && item.state !== 'down');
+const FEW = 8;
 
+function Downloading({ loads, total }: { loads: Move[]; total: number }) {
+  const [all, setAll] = useKept('home.downloads.all', false);
+  const shown = all ? loads : loads.slice(0, FEW);
   return (
-    <Section id='moving' title='Downloading' note={all.length || undefined}>
+    <Section id='moving' title='Downloading' note={loads.length ? <>{loads.length}<span className='ml-3'>{formatBytes(total)}/s</span></> : undefined}>
       <div className='flex flex-col gap-1'>
-        {down.map((item) => (
-          <p key={item.key} className='rounded-lg bg-warning/12 px-3 py-2 text-[13px] text-warning' title={item.description}>
-            <span className='font-medium'>{item.label}</span> does not answer{item.note ? `: ${item.note}` : ''}
-          </p>
-        ))}
-        {all.map((item, index) => <Mover key={item.task.title + index} {...item} />)}
-        {all.length === 0 && <p className='flex h-14 items-center rounded-lg bg-raised px-4 text-muted-foreground'>Nothing right now</p>}
-        {passes.length + notes.length > 0 && (
-          <ul className='flex flex-wrap gap-x-5 gap-y-0.5 px-1 pt-1.5 text-[12.5px] text-muted-foreground'>
-            {passes.map((task, index) => (
-              <li key={index} className='flex min-w-0 items-center gap-1.5' title={task.detail ?? undefined}>
-                <span className='size-1.5 shrink-0 rounded-full bg-success' aria-hidden='true' />
-                <span className='truncate text-foreground-soft'>{task.title}</span>
-                {task.started_at && <span className='shrink-0'>{lasting(Date.now() / 1000 - task.started_at)}</span>}
-              </li>
-            ))}
-            {notes.map((item) => <li key={item.key} className='truncate' title={item.note ?? undefined}>{item.label}: {item.note}</li>)}
-          </ul>
+        {shown.map((item) => <Load key={item.task.title} {...item} />)}
+        {loads.length === 0 && <Nothing>Nothing right now</Nothing>}
+        {loads.length > FEW && (
+          <button type='button' aria-expanded={all} onClick={() => setAll(!all)} className='press flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[13px] text-muted-foreground hover:bg-raised hover:text-foreground focus-ring'>
+            {all ? 'Fewer' : `${loads.length - FEW} more`}<ChevronDown className={cn('size-3.5', all && 'rotate-180')} />
+          </button>
         )}
       </div>
     </Section>
   );
+}
+
+function Nothing({ children }: { children: ReactNode }) {
+  return <p className='flex h-12 items-center rounded-lg bg-raised px-3.5 text-muted-foreground'>{children}</p>;
+}
+
+// The lanes that make or move files, and what each does, in a word.
+const MAKING = [['encoding', 'Encoding'], ['publishing', 'Filing'], ['transfers', 'Copying'], ['moves', 'Moving'], ['actions', 'You asked for']] as const;
+
+/** What the server itself is busy with: one row a piece of work, how far under it; then the passes at work, a line each. */
+function Working({ lanes, jobs }: { lanes: DashboardLane[]; jobs: Move[] }) {
+  const made = [
+    ...MAKING.flatMap(([key, what]) => busyTasks(lanes, key).map((task) => ({ what, task, percent: task.percent }))),
+    ...jobs.map(({ task, percent }) => ({ what: task.detail ?? 'Working', task: { ...task, detail: null }, percent })),
+  ];
+  const queued = lanes.find((lane) => lane.key === 'encoding')?.note;
+  const passes = [...busyTasks(lanes, 'automation'), ...busyTasks(lanes, 'scheduler')];
+  return (
+    <Section id='working' title='Working' note={made.length + passes.length || undefined}>
+      <div className='flex flex-col gap-1'>
+        {made.map(({ what, task, percent }, index) => {
+          const { name, year, middle } = jobParts(task.title);
+          const body = (
+            <div className='relative isolate flex min-h-12 items-center gap-3 overflow-hidden rounded-lg bg-raised px-3.5 py-1.5'>
+              <Fill percent={percent} tone='text-foreground-soft' />
+              <span className='flex min-w-0 flex-1 flex-col leading-snug'>
+                <span className='flex items-baseline gap-2'>
+                  <span className='truncate font-medium' title={name}>{name.replace(/\.(mkv|mp4)$/i, '')}</span>
+                  {year && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{year}</span>}
+                  {middle && <span className='truncate text-[12.5px] text-foreground-soft'>{middle}</span>}
+                </span>
+                <span className='truncate text-[12px] text-muted-foreground'>{task.detail || what}{what === 'Encoding' && queued ? <span className='ml-3'>{queued}</span> : null}</span>
+              </span>
+              {percent != null && <span className='font-display shrink-0 text-[22px] leading-none'>{Math.round(percent)}%</span>}
+            </div>
+          );
+          return task.href ? <Link key={what + index} to={task.href} className='block rounded-lg focus-ring'>{body}</Link> : <div key={what + index}>{body}</div>;
+        })}
+        {passes.length > 0 && (
+          <ul className='px-0.5'>
+            {passes.map((task) => (
+              <li key={task.title} className='flex items-baseline gap-3 border-b border-border py-1.5 text-[13px] last:border-0' title={task.detail ?? undefined}>
+                <span className='flex min-w-0 flex-1 flex-col'>
+                  <span className='truncate text-foreground-soft'>{task.title}</span>
+                  {task.detail && <span className='truncate text-[12px] text-muted-foreground'>{task.detail}</span>}
+                </span>
+                {task.started_at && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{lasting(Date.now() / 1000 - task.started_at)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {made.length + passes.length === 0 && <Nothing>Idle</Nothing>}
+      </div>
+    </Section>
+  );
+}
+
+/** A worker that does not answer: said first, as nothing of its kind goes on until it does. */
+function Silent({ lanes }: { lanes: DashboardLane[] }) {
+  return lanes.filter((item) => item.state === 'down').map((item) => (
+    <p key={item.key} className='rounded-lg bg-warning/12 px-3 py-2 text-[13px] text-warning' title={item.description}>
+      <span className='font-medium'>{item.label}</span> does not answer{item.note ? `: ${item.note}` : ''}
+    </p>
+  ));
 }
 
 /** What only the user can move on: one tile each, the number, and where it leads. */
@@ -139,15 +204,15 @@ const CHANGE: Record<string, { label: string; tone: string }> = {
 
 type Shelf = 'all' | 'mas' | 'anime' | 'manga';
 
-function useKept<T extends string>(key: string, first: T): [T, (value: T) => void] {
+function useChoice<T extends string>(key: string, first: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => { try { return (localStorage.getItem(key) as T) || first; } catch { return first; } });
   return [value, (next) => { setValue(next); try { localStorage.setItem(key, next); } catch { /* not kept */ } }];
 }
 
 /** The library's newest, as posters in one row that scrolls sideways. */
 function Arrivals({ recent }: { recent: Dashboard['recent'] }) {
-  const [shelf, setShelf] = useKept<Shelf>('bankai:now:shelf', 'all');
-  const [what, setWhat] = useKept<'new' | 'changes'>('bankai:now:what', 'new');
+  const [shelf, setShelf] = useChoice<Shelf>('bankai:now:shelf', 'all');
+  const [what, setWhat] = useChoice<'new' | 'changes'>('bankai:now:what', 'new');
   const [opened, setOpened] = useState<DashboardRecent | null>(null);
   const close = useCallback(() => setOpened(null), []);
   const rows = useMemo(() => {
@@ -265,28 +330,42 @@ function PassInterval({ item, children, onChanged }: { item: DashboardDueItem; c
   );
 }
 
-/** What comes next: jobs waiting for a slot, then the timed passes. */
-function Next({ due, onChanged }: { due: Dashboard['due']; onChanged: () => void }) {
-  const groups = (due ?? []).filter((group) => group.items.length > 0);
-  const count = groups.filter((group) => group.lane !== 'scheduled').reduce((sum, group) => sum + group.items.length + group.more, 0);
+/** Jobs waiting for a slot, in their order. */
+function Next({ due }: { due: Dashboard['due'] }) {
+  const groups = (due ?? []).filter((group) => group.lane !== 'scheduled' && group.items.length > 0);
+  const count = groups.reduce((sum, group) => sum + group.items.length + group.more, 0);
+  if (!count) return null;
   return (
-    <Section id='next' title='Next up' note={count ? `${count} waiting` : undefined}>
-      <ul className='max-h-[21rem] overflow-y-auto'>
+    <Section id='next' title='Next up' note={count}>
+      <ul data-keep-scroll='next' className='max-h-[21rem] overflow-y-auto'>
         {groups.flatMap((group) => group.items.map((item, index) => {
           const { name, year } = jobParts(item.title);
-          const label = <>{item.position ? <span className='mr-2 font-mono text-brand'>{item.position}</span> : null}{name}{year && <span className='ml-1.5 font-mono text-[12px] text-muted-foreground'>{year}</span>}</>;
+          const label = <>{item.position ? <span className='mr-2.5 inline-block min-w-3 text-right text-muted-foreground'>{item.position}</span> : null}{name}{year && <span className='ml-1.5 text-[12px] text-muted-foreground'>{year}</span>}</>;
           return (
-            <li key={group.lane + index} className='flex items-center gap-3 border-b border-border py-[5px] text-[13px]' title={item.detail ?? undefined}>
-              <span className='min-w-0 flex-1 truncate'>
-                {item.pass_name ? <PassInterval item={item} onChanged={onChanged}>{label}</PassInterval>
-                  : item.href ? <Link to={item.href} className='hover:text-brand'>{label}</Link> : label}
-              </span>
-              <span className={cn('shrink-0 font-mono text-[12.5px]', item.running ? 'text-success' : 'text-muted-foreground')}>
-                {item.running ? 'running' : item.due_at ? timeUntil(item.due_at) : item.since ? `${ago(item.since)}` : ''}
-              </span>
+            <li key={group.lane + index} className='flex items-center gap-3 border-b border-border py-[5px] text-[13px] last:border-0' title={item.detail ?? undefined}>
+              <span className='min-w-0 flex-1 truncate'>{item.href ? <Link to={item.href} className='hover:underline'>{label}</Link> : label}</span>
+              {item.since && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{ago(item.since)}</span>}
             </li>
           );
         }))}
+      </ul>
+    </Section>
+  );
+}
+
+/** The passes that come round by themselves, and when next; click one to change how often. */
+function Schedule({ due, onChanged }: { due: Dashboard['due']; onChanged: () => void }) {
+  const items = (due ?? []).find((group) => group.lane === 'scheduled')?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <Section id='schedule' title='Schedule' note={items.length}>
+      <ul className='gap-x-8 md:columns-2 2xl:columns-3'>
+        {items.map((item) => (
+          <li key={item.title} className='flex break-inside-avoid items-center gap-3 border-b border-border py-[5px] text-[13px]' title={item.detail ?? undefined}>
+            <span className='min-w-0 flex-1 truncate'>{item.pass_name ? <PassInterval item={item} onChanged={onChanged}>{item.title}</PassInterval> : item.title}</span>
+            <span className={cn('shrink-0 text-[12.5px]', item.running ? 'text-success' : 'text-muted-foreground')}>{item.running ? 'now' : item.due_at ? timeUntil(item.due_at) : ''}</span>
+          </li>
+        ))}
       </ul>
     </Section>
   );
@@ -393,25 +472,31 @@ export default function Home() {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [hash, Boolean(data)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows = titles?.rows ?? [];
+  const rows = useMemo(() => titles?.rows ?? [], [titles]);
+  const { loads, jobs } = useMemo(() => sortOut(data?.lanes ?? [], rows), [data, rows]);
   const failed = rows.filter((row) => row.job_status === 'failed').length;
   const inbox = sumOf(counts?.counts ?? {}, INBOX);
   if (!data) return <Skeleton className='h-80' />;
   return (
     <div className='flex flex-col gap-7'>
       <div className='flex flex-col gap-1.5'>
+        <Silent lanes={data.lanes} />
         <Playing usage={usage} />
         <Section title='Inbox' note={inbox ? `${inbox.toLocaleString('en')} to decide` : undefined}><Waiting counts={counts?.counts ?? {}} failed={failed} /></Section>
       </div>
       <div className='grid grid-cols-1 gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]'>
-        <Moving lanes={data.lanes} rows={rows} />
-        <Next due={data.due} onChanged={refresh} />
+        <Downloading loads={loads} total={data.summary.download_speed} />
+        <div className='flex min-w-0 flex-col gap-6'>
+          <Working lanes={data.lanes} jobs={jobs} />
+          <Next due={data.due} />
+        </div>
       </div>
       <Arrivals recent={data.recent} />
       <div className='grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2'>
         <Machine usage={usage} />
         <DiskUsage />
       </div>
+      <Schedule due={data.due} onChanged={refresh} />
       <IndexerHealth />
     </div>
   );

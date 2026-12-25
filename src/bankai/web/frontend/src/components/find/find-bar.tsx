@@ -35,7 +35,7 @@ export function FindBar({ value, onChange, onSearch, onClear, busy = false, plac
       <form
         role='search'
         onSubmit={(event) => { event.preventDefault(); onSearch?.(); }}
-        className='flex flex-wrap items-center gap-x-3 border-b border-border px-(--page-gutter) transition-colors focus-within:border-brand'
+        className='flex flex-wrap items-center gap-x-3 border-b border-border px-(--page-gutter) transition-colors focus-within:border-mark'
       >
         <label className='flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full'>
           {busy ? <Spinner className='size-4 shrink-0' label='Searching' /> : <Search className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />}

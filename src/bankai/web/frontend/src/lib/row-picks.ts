@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useOnChange } from '@/lib/kept';
 
 /**
  * Rows ticked in a table, picked the way a file manager picks them: a click on a row (or its box) ticks or
@@ -16,8 +17,7 @@ export function useRowPicks(order: string[], resetOn: unknown[]) {
   // Whether Shift was down on the last press: a checkbox's change says nothing of the keys.
   const shiftDown = useRef(false);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setPicked(new Set()); anchor.current = null; }, resetOn);
+  useOnChange(() => { setPicked(new Set()); anchor.current = null; }, resetOn);
   const key = order.join('\n');
   useEffect(() => {
     setPicked((current) => {

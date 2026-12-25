@@ -209,7 +209,7 @@ function FilmDub({ title, german, first, onDone }: { title: DiscoverItem; german
 }
 
 function Mark({ on }: { on: boolean }) {
-  return <span aria-hidden='true' className={cn('size-3 shrink-0 border', on ? 'border-brand bg-brand' : 'border-foreground/30')} />;
+  return <span aria-hidden='true' className={cn('size-3.5 shrink-0 rounded-full border', on ? 'border-[4px] border-brand' : 'border-foreground/30')} />;
 }
 
 // "S02E01", "Staffel 2", "Season 2" in a source's title or address.

@@ -84,7 +84,7 @@ export function LibraryRows<T, K extends string>({ rows, columns, titleKey, titl
   );
 
   return (
-    <div ref={scroller} role='table' aria-rowcount={rows.length} className={cn('page-ground min-h-0 overflow-y-auto', className)}>
+    <div ref={scroller} data-keep-scroll='rows' role='table' aria-rowcount={rows.length} className={cn('page-ground min-h-0 overflow-y-auto', className)}>
       <div role='row' style={grid} className='eyebrow sticky top-0 z-10 grid h-7 items-center gap-x-5 bg-card px-(--row-pad,1.125rem)'>
         {head(titleKey, titleLabel)}
         {shown.map((column) => head(column.key, column.label, column.end))}
@@ -109,7 +109,7 @@ export function LibraryRows<T, K extends string>({ rows, columns, titleKey, titl
               style={{ ...grid, height, transform: `translateY(${item.start}px)` }}
               className={cn(
                 'data-row absolute inset-x-0 top-0 grid cursor-pointer items-center gap-x-5 border-b border-border px-(--row-pad,1.125rem) text-[13px] outline-none hover:bg-raised focus-visible:bg-raised',
-                open && 'bg-lifted shadow-[inset_3px_0_0_var(--brand)] hover:bg-lifted',
+                open && 'bg-lifted shadow-[inset_3px_0_0_var(--mark)] hover:bg-lifted',
               )}
             >
               <div role='cell' className='flex min-w-0 items-center gap-3'>

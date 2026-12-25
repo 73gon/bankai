@@ -86,7 +86,7 @@ src/bankai/
     frontend/                Vite + React + Tailwind v4 SPA
       src/
         App.tsx              App shell: the sidebar, a page's tabs, the keys (docs/agents/frontend.md §0)
-        shell/               places.ts (every page and where it is), search, vitals, theme, kept-pages
+        shell/               places.ts (every page and where it is), search, vitals, theme, kept-pages, scroll-memory
         icons/               Licht Icons, the only icon set (zon.ts: zon/ui's own)
         pages/
           Library.tsx        Movies & Shows queue table (its studio: components/review/waveform-review.tsx)

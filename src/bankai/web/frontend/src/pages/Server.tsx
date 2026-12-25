@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
 import { ChevronRight, FolderCog, GripVertical, MoveRight, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from '@/icons';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -250,7 +251,7 @@ function Column({ title, items, filter, expandable, renamable, directories, mana
         <span className='no-bar flex min-w-0 gap-1 overflow-x-auto'>{directories.map((directory) => <RootChip key={directory} directory={directory} onDrop={onDrop} />)}</span>
         {manage}
       </div>
-      <div className='page-ground min-h-0 flex-1 overflow-y-auto'>
+      <div data-keep-scroll={title} className='page-ground min-h-0 flex-1 overflow-y-auto'>
         {groups.filter((group) => !needle || group.items.length).map((group) => (
           <Folder key={group.directory} directory={group.directory} items={group.items} dropTarget={group.target} expandable={expandable} renamable={renamable} revision={revision} moving={moving} onRename={onRename} onDrop={onDrop} />
         ))}
@@ -266,14 +267,14 @@ export default function Server() {
   const [loading, setLoading] = useState(true);
   const [rescanning, setRescanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useKept('folders.filter', '');
   const [revision, setRevision] = useState(0);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
   const [dirs, setDirs] = useState<Record<LibraryKind, string[]>>({ movie: [], show: [], anime: [], manga: [] });
   // The one library a phone has room for.
-  const [narrow, setNarrow] = useState<LibraryKind>('movie');
+  const [narrow, setNarrow] = useKept<LibraryKind>('folders.narrow', 'movie');
   const [dirBusy, setDirBusy] = useState(false);
   // A drop, checked by the server, waiting for the user's word.
   const [proposal, setProposal] = useState<LibraryMovePlan | null>(null);

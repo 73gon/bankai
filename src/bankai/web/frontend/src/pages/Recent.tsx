@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { ExternalLink, Plus, Search } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
@@ -34,11 +35,11 @@ const FEEDS: Array<[FilmpalastFeed, string]> = [['new', 'New'], ['movies', 'Film
 const two = (value: number) => String(value).padStart(2, '0');
 
 export default function Recent() {
-  const [page, setPage] = useState(0);
-  const [feed, setFeed] = useState<FilmpalastFeed>('new');
+  const [page, setPage] = useKept('filmpalast.page', 0);
+  const [feed, setFeed] = useKept<FilmpalastFeed>('filmpalast.feed', 'new');
   const [data, setData] = useState<RecentReleasePage | null>(() => pageCache.get(pageCacheKey('new', 0)) ?? null);
   const [loading, setLoading] = useState(!pageCache.has(pageCacheKey('new', 0)));
-  const [kind, setKind] = useState<'all' | 'movie' | 'episode'>('all');
+  const [kind, setKind] = useKept<'all' | 'movie' | 'episode'>('filmpalast.kind', 'all');
   const [selected, setSelected] = useState<RecentRelease | null>(null);
   const [titleQuery, setTitleQuery] = useState('');
   const [matches, setMatches] = useState<DiscoverItem[]>([]);
@@ -46,8 +47,8 @@ export default function Recent() {
   const [match, setMatch] = useState<DiscoverItem | null>(null);
   const [matching, setMatching] = useState(false);
   const [queueing, setQueueing] = useState(false);
-  const [browseQuery, setBrowseQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<RecentRelease[] | null>(null);
+  const [browseQuery, setBrowseQuery] = useKept('filmpalast.browseQuery', '');
+  const [searchResults, setSearchResults] = useKept<RecentRelease[] | null>('filmpalast.searchResults', null);
   const [searching, setSearching] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -415,7 +416,7 @@ export default function Recent() {
                 const on = one.tmdb_id === match?.tmdb_id;
                 return (
                   <button key={one.tmdb_id} type='button' role='radio' aria-checked={on} onClick={() => setMatch(one)} className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', on ? 'bg-raised' : 'hover:bg-raised/60')}>
-                    <span aria-hidden='true' className={cn('size-3 shrink-0 border', on ? 'border-brand bg-brand' : 'border-foreground/30')} />
+                    <span aria-hidden='true' className={cn('size-3.5 shrink-0 rounded-full border', on ? 'border-[4px] border-brand' : 'border-foreground/30')} />
                     <AnimePoster url={one.poster_url} title={one.name} className='w-8 shrink-0 rounded-[4px]' />
                     <span className='min-w-0 flex-1'>
                       <span className='flex items-baseline gap-2'><span className='truncate font-semibold'>{one.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{one.year}</span></span>

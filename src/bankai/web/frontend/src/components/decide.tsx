@@ -80,7 +80,7 @@ export function DecidePanel({ backdrop, poster, title, href, facts, sub, childre
         </header>
         <div className='flex flex-col gap-4 px-5 pb-5 pt-1'>{children}</div>
       </div>
-      <footer className='flex shrink-0 flex-wrap gap-1.5 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>{actions}</footer>
+      <footer className='flex shrink-0 flex-wrap gap-1 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>{actions}</footer>
     </>
   );
 }
@@ -88,9 +88,9 @@ export function DecidePanel({ backdrop, poster, title, href, facts, sub, childre
 /** An action of the panel, its key at its end. */
 export function Act({ hint, children, className, ...props }: ComponentProps<typeof Button> & { hint?: string }) {
   return (
-    <Button size='sm' variant='secondary' className={cn('px-2.5', className)} {...props}>
+    <Button size='sm' variant='secondary' className={cn('gap-1.5 px-2', className)} {...props}>
       {children}
-      {hint && <kbd className='ml-1 font-mono text-[11px] opacity-55 max-xl:hidden'>{hint}</kbd>}
+      {hint && <kbd className='font-mono text-[11px] opacity-55 max-xl:hidden'>{hint}</kbd>}
     </Button>
   );
 }
@@ -134,7 +134,7 @@ export function ReleaseChoice({ title, url, chosen, onChoose, facts, tags, befor
   return (
     <li
       onClick={(event: MouseEvent) => { if (!(event.target as HTMLElement).closest('a, button, input')) onChoose(); }}
-      className={cn('flex cursor-pointer items-start gap-2.5 border-l-2 py-1.5 pl-2.5 pr-1.5', chosen ? 'border-brand bg-raised' : 'border-transparent hover:bg-raised/60')}
+      className={cn('flex cursor-pointer items-start gap-2.5 border-l-2 py-1.5 pl-2.5 pr-1.5', chosen ? 'border-mark bg-raised' : 'border-transparent hover:bg-raised/60')}
     >
       {before}
       <div className='min-w-0 flex-1'>
@@ -168,15 +168,15 @@ export function DecideEmpty({ children }: { children: ReactNode }) {
   );
 }
 
-/** A decide row's looks: the crimson edge of the one in focus. */
-export const rowClass = 'group/row scroll-mb-4 scroll-mt-24 cursor-pointer data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--brand)] [&>td]:py-1';
+/** A decide row's looks: a crimson edge of the one in focus. */
+export const rowClass = 'group/row scroll-mb-4 scroll-mt-24 cursor-pointer data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--mark)] [&>td]:py-1';
 /** Its buttons: there on the focused row and under the pointer, always on a touch screen. */
 export const rowActions = 'flex items-center justify-end gap-0.5 xl:opacity-0 xl:group-hover/row:opacity-100 xl:group-data-[focused]/row:opacity-100 xl:focus-within:opacity-100';
 
 /** One of them: a plain button, as hundreds of rows have two or three each. */
 export function RowButton({ label, className, ...props }: ComponentProps<'button'> & { label: string }) {
   return (
-    <button type='button' aria-label={label} className={cn('press flex size-[26px] shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-foreground-soft hover:bg-lifted hover:text-foreground focus-ring disabled:cursor-default disabled:opacity-40 max-xl:size-8 [&_svg]:size-4', className)} {...props} />
+    <button type='button' aria-label={label} className={cn('press flex size-[26px] shrink-0 cursor-pointer items-center justify-center rounded-item text-foreground-soft hover:bg-lifted hover:text-foreground focus-ring disabled:cursor-default disabled:opacity-40 max-xl:size-8 [&_svg]:size-4', className)} {...props} />
   );
 }
 

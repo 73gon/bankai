@@ -1,6 +1,8 @@
-import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Fragment, useContext, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useKept, useOnChange } from '@/lib/kept';
+import { isShows } from '@/shell/places';
 import { EmptyMark } from '@/components/empty-mark';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { usePolled } from '@/lib/polling';
 import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Search, Trash2, Undo2 } from '@/icons';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
@@ -12,7 +14,7 @@ import { cn } from '@zonsh/ui';
 import { nextSort, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
-import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { CORNER_TAG, FooterStat, LibraryAddressContext, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, PosterOrder, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { Empty, EmptyTitle } from '@zonsh/ui';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@zonsh/ui';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
@@ -281,7 +283,7 @@ function BetterTag({ row, better }: { row: Row; better?: { releases: number; tit
   );
 }
 
-function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; following?: boolean }) {
+function TitleCard({ row, onOpen, following, current }: { row: Row; current: boolean; onOpen: () => void; following?: boolean }) {
   const show = isShow(row) ? row : null;
   const tone = show ? COMPLETION[show.completion_state] ?? COMPLETION.unknown : null;
   return (
@@ -290,6 +292,7 @@ function TitleCard({ row, onOpen, following }: { row: Row; onOpen: () => void; f
       title={row.title}
       year={row.year}
       onOpen={onOpen}
+      current={current}
       rule={tone}
       topLeft={following
         ? <StatusTag variant='torrent' className={CORNER_TAG}>Following</StatusTag>
@@ -353,6 +356,9 @@ function showValue(row: MasShow, key: string): number | string {
 // fitting table measures every row again whenever its cells are remounted. The cells that move
 // in sit on its middle (align-middle), beside the name rather than level with the poster's top.
 export default function MasLibrary() {
+  // Films and Shows are two pages of this one (shell/places.ts pageKey), each with its own search and filter.
+  const { search: at } = useLocation();
+  const kept = useContext(LibraryAddressContext) ? 'modal' : isShows(new URLSearchParams(at)) ? 'shows' : 'movies';
   // Started from the last answer this browser saw, refreshed straight after.
   const [movies, setMovies] = useState<MasMovie[]>(() => recall<{ movies: MasMovie[] }>(pagePaths.masLibrary)?.movies ?? []);
   const [shows, setShows] = useState<MasShow[]>(() => recall<{ shows: MasShow[] }>(pagePaths.masLibrary)?.shows ?? []);
@@ -360,7 +366,7 @@ export default function MasLibrary() {
   const [loading, setLoading] = useState(() => recall(pagePaths.masLibrary) === undefined);
   // This visit's own answer is in (the held one may be older than a title opened from it).
   const [fresh, setFresh] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKept(`library.${kept}.query`, '');
   const { view, setView, split } = useLibraryView('mas');
   const [follows, setFollows] = useState<FollowOverview[]>([]);
   // Until the follow list is in, a followed show would flash Match and Follow buttons it does not have.
@@ -377,13 +383,12 @@ export default function MasLibrary() {
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   // Only the titles to sort out: not matched to TMDB, or stored twice.
-  const [only, setOnly] = useState<'unmatched' | 'duplicates' | 'text-art' | 'low' | 'better' | null>(null);
+  const [only, setOnly] = useKept<'unmatched' | 'duplicates' | 'text-art' | 'low' | 'better' | null>(`library.${kept}.only`, null);
   // Titles the review has a better release of (web/mas_owned.py).
   const [better] = usePolled(() => api.masUpgrades(), 300_000);
   const betterOf = (row: Row) => (row.tmdb_id ? better?.[`${isShow(row) ? 'show' : 'movie'}:${row.tmdb_id}`] : undefined);
-  const [tab, setTab] = useState<'movies' | 'shows'>(() => (/[?&](follow|show)=|kind=shows/.test(window.location.search) ? 'shows' : 'movies'));
-  const [movieSort, setMovieSort] = useState<SortState<MovieSort> | null>(null);
-  const [showSort, setShowSort] = useState<SortState<ShowSort> | null>(null);
+  const [movieSort, setMovieSort] = useKept<SortState<MovieSort> | null>('library.movies.sort', null);
+  const [showSort, setShowSort] = useKept<SortState<ShowSort> | null>('library.shows.sort', null);
   // The open title lives in the address (?movie=<key> or ?show=<key>): see useLibraryAddress.
   // ?follow=<tmdb id>: the Torrent tab's "Open in library" lands on that show.
   const [followParams] = useSearchParams();
@@ -449,12 +454,7 @@ export default function MasLibrary() {
     : showKey ? allShows.find((row) => row.key === showKey) ?? null : null;
 
   // The list beside an open title is of its kind; with none open, the one the address names (the sidebar's Films and Shows).
-  const asked = address.search.get('kind') === 'shows' ? 'shows' : address.search.get('kind') === 'movies' ? 'movies' : null;
-  useEffect(() => {
-    if (movieKey) setTab('movies');
-    else if (showKey) setTab('shows');
-    else if (asked) { setTab(asked); setOnly(null); }
-  }, [movieKey, showKey, asked]);
+  const tab: 'movies' | 'shows' = isShows(address.search) ? 'shows' : 'movies';
 
   useEffect(() => {
     if (!opening) return;
@@ -500,10 +500,11 @@ export default function MasLibrary() {
         empty={{ title: empty, icon: <EmptyMark /> }}
         view={view}
         split={split}
-        grid={() => rows.map((row) => <TitleCard key={row.key} row={row} following={isShow(row) && !!row.tmdb_id && followed.has(row.tmdb_id)} onOpen={() => goRow(row)} />)}
+        grid={() => rows.map((row) => <TitleCard key={row.key} row={row} current={row.key === openKey} following={isShow(row) && !!row.tmdb_id && followed.has(row.tmdb_id)} onOpen={() => goRow(row)} />)}
         table={() => table}
         detail={showDetail}
         open={Boolean(active)}
+        of={openKey}
         onClose={closeRow}
       />
     );
@@ -537,8 +538,8 @@ export default function MasLibrary() {
 
   const movieRows = sorted(onlyRows(visibleMovies), movieSort, movieValue);
   const showRows = sorted(onlyRows(visibleShows as MasShow[]), showSort, showValue);
-  const sortMovies = (key: MovieSort) => setMovieSort(nextSort(movieSort, key, MOVIE_FIRST));
-  const sortShows = (key: ShowSort) => setShowSort(nextSort(showSort, key, SHOW_FIRST));
+  const sortMovies = (key: MovieSort) => setMovieSort(nextSort(movieSort ?? { key: 'title', dir: 'asc' }, key, MOVIE_FIRST));
+  const sortShows = (key: ShowSort) => setShowSort(nextSort(showSort ?? { key: 'title', dir: 'asc' }, key, SHOW_FIRST));
 
   const listClass = split ? 'h-full' : 'bleed !px-0 min-h-0 flex-1';
   const moviesTable = (
@@ -610,7 +611,7 @@ export default function MasLibrary() {
             );
           },
         },
-        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (row) => (row.size ? formatSize(row.size) : '–') },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 430, cell: (row) => (row.size ? formatSize(row.size) : '–') },
       ]}
     />
   );
@@ -620,7 +621,7 @@ export default function MasLibrary() {
   // The film's file whose tracks are shown, and the season open.
   const [tracksOf, setTracksOf] = useState<string | null>(null);
   const [seasonOpen, setSeasonOpen] = useState<{ key: string; season: number | null } | null>(null);
-  useEffect(() => setTracksOf(null), [active?.key]);
+  useOnChange(() => setTracksOf(null), [active?.key]);
   const activeShow = active && isShow(active) ? active : null;
   // A film is replaced whole: every file of it.
   const moviePaths = active && !activeShow ? (active as MasMovie).files.map((file) => file.path) : null;
@@ -964,6 +965,9 @@ export default function MasLibrary() {
         view={view}
         onView={setView}
         actions={attention}
+        order={tab === 'movies'
+          ? <PosterOrder sort={movieSort} onSort={sortMovies} options={[['title', 'Title'], ['year', 'Year'], ['size', 'Size'], ['quality', 'Quality'], ['german', 'German']]} />
+          : <PosterOrder sort={showSort} onSort={sortShows} options={[['title', 'Title'], ['episodes', 'Episodes'], ['seasons', 'Seasons'], ['size', 'Size'], ['state', 'State']]} />}
         onRescan={() => void load(true)}
         rescanning={loading}
       />

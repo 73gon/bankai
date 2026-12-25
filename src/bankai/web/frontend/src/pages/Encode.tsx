@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Fill } from '@/components/fill';
+import { useKept } from '@/lib/kept';
 import { ArrowUpToLine, ChevronRight, Shrink, X } from '@/icons';
 import { Button, Checkbox, Skeleton, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { SelectionBar } from '@/components/selection-bar';
@@ -131,7 +133,7 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
     <div className='-mx-(--page-gutter) -mt-3.5 flex flex-col gap-px'>
       {current && (
         <div className='relative isolate flex h-[4.25rem] items-center gap-4 overflow-hidden bg-card px-(--page-gutter)'>
-          <span aria-hidden='true' className='absolute inset-0 -z-10 bg-brand-deep/70 transition-[clip-path] duration-700 ease-out' style={{ clipPath: `inset(0 ${100 - (percent ?? 0)}% 0 0)` }} />
+          <Fill percent={percent} tone='text-foreground-soft' />
           <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
             <span className='truncate text-[16px] font-semibold' title={current.path}>{fileName(current.path)}</span>
             <span className='font-mono text-[12.5px] text-muted-foreground'>{formatBytes(current.size)} to {codecName(current.codec)}</span>
@@ -208,7 +210,7 @@ function Candidates({ library, scope, current, onQueued }: {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'estimate', dir: 'desc' });
+  const [sort, setSort] = useKept<SortState<SortKey>>('encode.sort', { key: 'estimate', dir: 'desc' });
   const free = useMemo(() => scope.candidates.filter((row) => !row.queued && row.path !== current), [scope.candidates, current]);
   const sorted = useMemo(
     () => [...scope.candidates].sort((a, b) => compare(sortValue(a, sort.key, current), sortValue(b, sort.key, current), sort.dir)),
@@ -370,7 +372,7 @@ function Candidates({ library, scope, current, onQueued }: {
  *  Listed: HEVC of 30 Mbps and more in 4K, 15 for 1080p, 10 below; and every file that is not HEVC. Left out: Dolby
  *  Vision profile 5, interlaced pictures, AV1. A result less than a fifth smaller is thrown away. */
 export default function Encode() {
-  const [tab, setTab] = useState<TrackScopeName>('shows');
+  const [tab, setTab] = useKept<TrackScopeName>('encode.tab', 'shows');
   const [data, , load] = usePolled<EncodeOverview>(() => api.encode(), 10000);
   if (data === null) return <Skeleton className='h-96 w-full' />;
   const scope = data.scopes[tab];

@@ -15,5 +15,11 @@ export function jobParts(title: string): JobParts {
   return { name: parts[0].replace(/ \(\d{4}\)$/, ''), year: year?.[1], middle, release };
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç' };
+/** "Look Who&#039;s Back": some indexers put a web page's escapes into the torrent's own name. */
+export const unescaped = (name: string): string =>
+  !name.includes('&') ? name : name.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, dec, hex, word) =>
+    dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[word] ?? whole);
+
 /** A release's name without its punctuation: qBittorrent, the indexer and the job write it differently. */
-export const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+export const plainName = (name: string) => unescaped(name).toLowerCase().replace(/[^a-z0-9]+/g, '');

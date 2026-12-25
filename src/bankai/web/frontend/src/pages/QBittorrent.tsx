@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { unescaped } from '@/lib/job-title';
 import { EmptyMark } from '@/components/empty-mark';
 import { ArrowDown, ArrowUp, Check, Columns3, ListRestart, MoreHorizontal, Pause, Play, Radar, RefreshCw, RotateCcw, Search, Trash2 } from '@/icons';
 import {
@@ -40,10 +41,10 @@ function torrentStatus(item: QBittorrentItem): Status {
   const finished = state.endsWith('up') || item.progress >= 1;
   if (state.includes('error') || state.includes('missing')) return { label: 'Error', tone: 'text-destructive' };
   if (state.includes('queued')) return finished ? COMPLETED : { label: 'Queued', tone: 'text-warning' };
-  if (state.includes('stalledup')) return { label: 'Seeding', tone: 'text-info' };
+  if (state.includes('stalledup')) return { label: 'Seeding', tone: 'text-success' };
   if (state.includes('stalled')) return finished ? COMPLETED : { label: 'Stalled', tone: 'text-warning' };
-  if (state.includes('downloading') || state.includes('forceddl') || state.includes('metadl')) return finished ? COMPLETED : { label: 'Downloading', tone: 'text-success' };
-  if (state.includes('uploading') || state.includes('forcedup')) return { label: 'Seeding', tone: 'text-info' };
+  if (state.includes('downloading') || state.includes('forceddl') || state.includes('metadl')) return finished ? COMPLETED : { label: 'Downloading', tone: 'text-info' };
+  if (state.includes('uploading') || state.includes('forcedup')) return { label: 'Seeding', tone: 'text-success' };
   if (state.includes('checking') || state.includes('moving') || state.includes('allocating')) return { label: 'Checking', tone: 'text-warning' };
   if (finished) return COMPLETED;
   if (state.includes('paused') || state.includes('stopped')) return { label: 'Paused', tone: 'text-muted-foreground' };
@@ -372,7 +373,7 @@ export default function QBittorrent() {
           {error && items.length === 0 ? <span className='text-destructive'>qBittorrent does not answer: {error}</span> : items.length ? 'Nothing matches' : 'No torrents'}
         </div>
       ) : (
-        <Table variant='plain' size='sm' className='table-fixed' style={{ minWidth: tableWidth }} containerProps={{ className: 'min-h-0 flex-1 overflow-auto border-t border-border' }}>
+        <Table variant='plain' size='sm' className='table-fixed' style={{ minWidth: tableWidth }} containerProps={{ className: 'min-h-0 flex-1 overflow-auto border-t border-border', 'data-keep-scroll': 'rows' } as object}>
           <colgroup>
             <col />
             {COLUMNS.filter((column) => shown(column.key)).map((column) => <col key={column.key} style={{ width: column.width }} />)}
@@ -401,10 +402,10 @@ export default function QBittorrent() {
                   onKeyDown={(event) => showKeyboardMenu(event, item)}
                   className='group/row data-row font-mono focus-visible:bg-lifted focus-visible:outline-none'
                   // The row fills as it downloads, behind its text, ending in the cut.
-                  style={done ? undefined : { backgroundImage: `linear-gradient(90deg, var(--fill) ${percent}%, transparent calc(${percent}% + 1px))` }}
+                  style={done || percent < 0.1 ? undefined : { backgroundImage: `linear-gradient(var(--film), var(--film)), linear-gradient(90deg, color-mix(in oklab, var(--film) 6%, transparent), color-mix(in oklab, var(--film) 18%, transparent))`, backgroundSize: `${percent}% 2px, ${percent}% 100%`, backgroundPosition: '0 100%, 0 0', backgroundRepeat: 'no-repeat' }}
                 >
                   <TableCell className='truncate font-medium text-foreground' title={item.name}>
-                    {item.name}
+                    {unescaped(item.name)}
                     {phone && (
                       <span className='flex gap-2.5 text-[12px] font-normal text-muted-foreground'>
                         <span className={status.tone}>{status.label}</span>

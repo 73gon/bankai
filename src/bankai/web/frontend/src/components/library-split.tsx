@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useOnChange } from '@/lib/kept';
 import { X } from '@/icons';
 import { adoptServerPref, localPref, saveSharedPref, serverPrefs } from '@/lib/prefs';
 import { Button, cn } from '@zonsh/ui';
@@ -61,6 +62,8 @@ function useFillHeight(ref: RefObject<HTMLElement | null>, min: number) {
 
 const KEY = 'panel.width';
 const LEAST = 440;
+// The list never gets narrower than two posters.
+const LIST = 372;
 const held = (value: unknown) => (typeof value === 'number' && value >= LEAST && value < 4000 ? value : null);
 
 /**
@@ -68,9 +71,11 @@ const held = (value: unknown) => (typeof value === 'number' && value >= LEAST &&
  * its place while titles are opened one after another. The edge between them is dragged; how wide the title stands is
  * kept for every device and every library (`panel.width` in the UI settings).
  */
-export function LibrarySplit({ list, open, onClose, children }: {
+export function LibrarySplit({ list, open, of, onClose, children }: {
   list: ReactNode;
   open: boolean;
+  /** Which title is open: another one starts at its top. */
+  of?: string | null;
   onClose: () => void;
   /** The open title. */
   children: ReactNode;
@@ -79,6 +84,8 @@ export function LibrarySplit({ list, open, onClose, children }: {
   const dragged = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const height = useFillHeight(box, 400);
+  const panel = useRef<HTMLDivElement>(null);
+  useOnChange(() => { if (panel.current) panel.current.scrollTop = 0; }, [of]);
 
   useEffect(() => {
     let alive = true;
@@ -108,7 +115,7 @@ export function LibrarySplit({ list, open, onClose, children }: {
     if (!event.currentTarget.hasPointerCapture(event.pointerId) || !box.current) return;
     const bounds = box.current.getBoundingClientRect();
     dragged.current = true;
-    const next = Math.round(Math.max(LEAST, Math.min(bounds.width - 320, bounds.right - event.clientX)));
+    const next = Math.round(Math.max(LEAST, Math.min(bounds.width - LIST, bounds.right - event.clientX)));
     setWidth(next);
     saveSharedPref(KEY, next);
   }
@@ -127,9 +134,9 @@ export function LibrarySplit({ list, open, onClose, children }: {
             onPointerMove={drag}
             className='group relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-border before:absolute before:inset-y-0 before:-left-1.5 before:w-3 hover:bg-input'
           />
-          <aside className='relative h-full shrink-0' style={{ width: width ?? 'clamp(27.5rem, 46%, 56rem)', maxWidth: 'calc(100% - 20rem)' }}>
+          <aside className='relative h-full shrink-0' style={{ width: width ?? 'clamp(27.5rem, 46%, 56rem)', maxWidth: `calc(100% - ${LIST}px)` }}>
             <Button variant='ghost' size='icon-sm' onClick={onClose} aria-label='Close' title='Esc' className={cn('absolute right-3 top-3 z-20 bg-card/70')}><X /></Button>
-            <div className='page-ground flex h-full flex-col gap-4 overflow-y-auto px-(--page-gutter) pb-5'>{children}</div>
+            <div ref={panel} data-keep-scroll={of ? 'open:' + of : undefined} className='page-ground flex h-full flex-col gap-4 overflow-y-auto px-(--page-gutter) pb-5'>{children}</div>
           </aside>
         </>
       )}

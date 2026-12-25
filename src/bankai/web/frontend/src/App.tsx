@@ -6,6 +6,8 @@ import { api, pagePaths, recall } from '@/lib/api';
 import { BankaiMark } from '@/components/bankai-mark';
 import { KeptPages } from '@/shell/kept-pages';
 import { INBOX, NAV, entryOf, sumOf, type Counts, type NavEntry, type NavGroup } from '@/shell/places';
+import { scrollToTop } from '@/shell/scroll-memory';
+import { readKept, writeKept } from '@/lib/kept';
 import { SearchAll } from '@/shell/search';
 import { Vitals } from '@/shell/vitals';
 
@@ -55,18 +57,21 @@ function useCounts(): Counts {
 }
 
 function Entry({ entry, current, counts }: { entry: NavEntry; current: boolean; counts: Counts }) {
+  // Back to the tab it was left on, where the tabs are one thing's parts; clicked while on it, to the first.
+  const to = entry.resumes && !current ? readKept<Record<string, string>>('tabs')?.[entry.to] ?? entry.to : entry.to;
   const { icon: Icon } = entry;
   const count = entry.count ? counts[entry.count] ?? 0 : 0;
   return (
     <Link
-      to={entry.to}
+      to={to}
+      onClick={current ? scrollToTop : undefined}
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'flex h-[27px] items-center gap-2.5 rounded-[7px] px-2.5 text-[13.5px] outline-none focus-visible:bg-raised max-lg:h-9 max-lg:text-[15px]',
-        current ? 'bg-lifted font-medium text-foreground' : 'text-foreground-soft hover:bg-raised hover:text-foreground',
+        'relative flex h-[25px] items-center gap-2.5 rounded-[7px] px-2.5 text-[13.5px] outline-none focus-visible:bg-raised max-lg:h-9 max-lg:text-[15px]',
+        current ? 'bg-lifted font-medium text-foreground before:absolute before:inset-y-[6px] before:left-0 before:w-[3px] before:rounded-full before:bg-mark' : 'text-foreground-soft hover:bg-raised hover:text-foreground',
       )}
     >
-      <Icon className={cn('size-4 shrink-0', entry.ink ?? (current ? 'text-foreground' : 'text-muted-foreground'))} />
+      <Icon className={cn('size-4 shrink-0', !current && 'opacity-85', entry.ink ?? (current ? 'text-foreground' : 'text-muted-foreground'))} />
       <span className='truncate'>{entry.label}</span>
       {count > 0 && <span className={cn('ml-auto text-[12.5px]', current ? 'text-foreground' : 'text-muted-foreground')}>{count.toLocaleString('en')}</span>}
     </Link>
@@ -84,8 +89,8 @@ function Group({ group, current, counts }: { group: NavGroup; current?: NavEntry
   return (
     <div className='flex flex-col'>
       {group.label && (group.folds
-        ? <button type='button' onClick={toggle} aria-expanded={!folded} className='eyebrow flex h-7 cursor-pointer items-center gap-1 px-2.5 text-left hover:text-foreground focus-ring'>{group.label}<ChevronDown className={cn('size-3.5 transition-transform', folded && '-rotate-90')} /></button>
-        : <p className='eyebrow flex h-7 items-center px-2.5'>{group.label}</p>)}
+        ? <button type='button' onClick={toggle} aria-expanded={!folded} className='eyebrow flex h-6 cursor-pointer items-center gap-1 px-2.5 text-left hover:text-foreground focus-ring'>{group.label}<ChevronDown className={cn('size-3.5 transition-transform', folded && '-rotate-90')} /></button>
+        : <p className='eyebrow flex h-6 items-center px-2.5'>{group.label}</p>)}
       {/* Folded, the page one is on still shows. */}
       {group.entries.filter((entry) => !folded || entry === current).map((entry) => <Entry key={entry.to + entry.label} entry={entry} current={entry === current} counts={counts} />)}
     </div>
@@ -128,6 +133,15 @@ export default function App() {
   }, [navigate, pathname, current]);
 
   const inbox = sumOf(counts, INBOX);
+  const resumes = current?.resumes ? current.to : null;
+  useEffect(() => {
+    if (resumes) writeKept('tabs', { ...readKept<Record<string, string>>('tabs'), [resumes]: pathname });
+  }, [resumes, pathname]);
+  // The browser's own tab says which page this is, and what waits.
+  const name = current ? (NAV.find((group) => group.entries.includes(current))?.label ?? '') : '';
+  useEffect(() => {
+    document.title = `${inbox ? `(${inbox}) ` : ''}${current?.label ?? 'bankai'}${name ? ` · ${name}` : ''}`;
+  }, [inbox, current, name]);
   const bar = [
     { label: 'Home', icon: Home, to: '/dashboard', on: pathname === '/dashboard' },
     { label: 'Inbox', icon: Inbox, to: '/mas/review', on: pathname.endsWith('/review') || pathname === '/a/german', count: inbox },
@@ -151,9 +165,13 @@ export default function App() {
           <Search className='size-4' /> Find or add
           <kbd className='ml-auto font-[inherit] text-[12px] max-lg:hidden'>/</kbd>
         </button>
-        <nav aria-label='Pages' className='no-bar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2.5 pb-2'>
-          {NAV.map((group) => <Group key={group.id} group={group} current={current} counts={counts} />)}
+        <nav aria-label='Pages' className='no-bar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-2'>
+          {NAV.filter((group) => group.id !== 'settings').map((group) => <Group key={group.id} group={group} current={current} counts={counts} />)}
         </nav>
+        {/* Always in view, however low the window. */}
+        <div className='shrink-0 px-2.5 pt-1.5 shadow-[0_-1px_0_var(--border)]'>
+          {NAV.filter((group) => group.id === 'settings').map((group) => <Group key={group.id} group={group} current={current} counts={counts} />)}
+        </div>
         <Vitals />
       </aside>
 
@@ -172,7 +190,7 @@ export default function App() {
                 const count = tab.count ? counts[tab.count] ?? 0 : 0;
                 const on = tab.to === pathname;
                 return (
-                  <Link key={tab.to} to={tab.to} aria-current={on ? 'page' : undefined} className={cn('relative flex items-center gap-1.5 whitespace-nowrap text-[13.5px] outline-none focus-visible:underline', on ? 'font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                  <Link key={tab.to} to={tab.to} aria-current={on ? 'page' : undefined} className={cn('relative flex items-center gap-1.5 whitespace-nowrap text-[13.5px] outline-none focus-visible:underline', on ? 'font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-mark' : 'text-muted-foreground hover:text-foreground')}>
                     {tab.label}{count > 0 && <span className='text-[12.5px] text-muted-foreground'>{count}</span>}
                   </Link>
                 );

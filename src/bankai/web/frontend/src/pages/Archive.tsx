@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
 import { EmptyMark } from '@/components/empty-mark';
 import { ChevronRight, Download, ExternalLink, HardDriveDownload, Lock, Radar, Save, Search, Upload } from '@/icons';
 import { api, type ArchiveEntry, type ArchiveKind, type ArchiveTitle, type ArchiveView } from '@/lib/api';
@@ -48,10 +49,10 @@ const SORTERS: Record<SortKey, (title: ArchiveTitle) => string | number> = {
  * go back to an earlier one, or rebuild a library a drive took with it. Its backup is one small file.
  */
 export default function Archive() {
-  const [kind, setKind] = useState<ArchiveKind | 'all'>('all');
-  const [only, setOnly] = useState<Only>('all');
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortState<SortKey>>({ key: 'at', dir: 'desc' });
+  const [kind, setKind] = useKept<ArchiveKind | 'all'>('archive.kind', 'all');
+  const [only, setOnly] = useKept<Only>('archive.only', 'all');
+  const [query, setQuery] = useKept('archive.query', '');
+  const [sort, setSort] = useKept<SortState<SortKey>>('archive.sort', { key: 'at', dir: 'desc' });
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [backupOpen, setBackupOpen] = useState(false);
   const [rebuildOpen, setRebuildOpen] = useState(false);
@@ -151,7 +152,7 @@ export default function Archive() {
           <EmptyTitle>{query ? 'Nothing matches' : 'Nothing kept yet'}</EmptyTitle>
         </Empty>
       ) : (
-        <Table variant='plain' size='sm' className='page-ground' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }}>
+        <Table variant='plain' size='sm' className='page-ground' containerProps={{ className: 'min-h-0 flex-1 overflow-auto', 'data-keep-scroll': 'rows' } as object}>
           <TableHeader className='sticky top-0 z-10 bg-card'>
             <TableRow>
               <SortHeader label='Title' column='name' sort={sort} onSort={toggleSort} className='pl-14' />

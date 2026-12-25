@@ -1,4 +1,5 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
+import { useKept } from '@/lib/kept';
 import { EmptyMark } from '@/components/empty-mark';
 import { ArrowRight, Ban, ChevronDown, CircleArrowUp, Download, ExternalLink, FileVideo, Images, Link2, Magnet, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
@@ -14,7 +15,7 @@ import { CollectionGraph, type GraphTarget } from '@/components/CollectionGraph'
 import { nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
-import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, PosterOrder, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { StatusTag } from '@/components/status-tag';
 import { LibraryRows } from '@/components/library/library-rows';
@@ -397,9 +398,9 @@ export default function AnimeLibrary() {
   // Only the cards no AniList entry is known for.
   const [onlyUnmatched, setOnlyUnmatched] = useState(() => storedFilters().onlyUnmatched);
   // Only the shows whose poster or thumb has no clean picture with the title on it.
-  const [onlyTextless, setOnlyTextless] = useState(false);
+  const [onlyTextless, setOnlyTextless] = useKept('anime.library.onlyTextless', false);
   // Only the shows with one video filed as two episodes.
-  const [onlyTwice, setOnlyTwice] = useState(false);
+  const [onlyTwice, setOnlyTwice] = useKept('anime.library.onlyTwice', false);
   const { view, setView, split } = useLibraryView('anime');
   const [sort, setSort] = useState<SortState<LibrarySortKey> | null>(() => storedFilters().sort);
   const [selected, setSelected] = useState<string | null>(null);
@@ -1070,7 +1071,7 @@ export default function AnimeLibrary() {
     dubbed: acc.dubbed + (show.german_dub_count ?? 0),
   }), { size: 0, episodes: 0, hevc: 0, avc: 0, dubbed: 0 }), [visible]);
   function toggleSort(key: LibrarySortKey) {
-    setSort((current) => nextSort(current, key, LIBRARY_FIRST_DIRECTION));
+    setSort((current) => nextSort(current ?? { key: 'title', dir: 'asc' }, key, LIBRARY_FIRST_DIRECTION));
   }
 
   // The open show lives in the address (?show=<key>): see useLibraryAddress.
@@ -1404,7 +1405,7 @@ export default function AnimeLibrary() {
         { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 900, cell: (show) => <span className='text-muted-foreground'>{show.season_count}</span> },
         { key: 'episodes', label: 'Episodes', width: '12rem', from: 560, under: true, cell: (show) => <Progress show={show} /> },
         { key: 'state', label: 'State', width: 'minmax(13rem, 26rem)', from: 1120, under: true, cell: (show) => <StateTags show={show} /> },
-        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (show) => formatSize(show.size) },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 430, cell: (show) => formatSize(show.size) },
       ]}
     />
   );
@@ -1978,6 +1979,7 @@ export default function AnimeLibrary() {
         onView={setView}
         onRescan={() => void load(true)}
         rescanning={loading}
+        order={<PosterOrder sort={sort} onSort={toggleSort} options={[['title', 'Title'], ['episodes', 'Episodes'], ['seasons', 'Seasons'], ['size', 'Size'], ['state', 'State']]} />}
         actions={
           <div className='no-bar flex min-w-0 items-center gap-0.5 max-sm:w-full max-sm:overflow-x-auto'>
             <Attention count={unmatchedCount} on={onlyUnmatched} onChange={setOnlyUnmatched} title='Files no AniList entry is known for'>Unmatched</Attention>
@@ -2013,6 +2015,7 @@ export default function AnimeLibrary() {
             cover={show.poster_url}
             title={show.title}
             onOpen={() => goShow(show.key)}
+            current={show.key === selected}
             onIntent={() => prefetchShow(show.key)}
             onLeave={stopPrefetch}
             topLeft={show.blacklisted ? <StatusTag variant='destructive' className={CORNER_TAG}>Blacklisted</StatusTag>

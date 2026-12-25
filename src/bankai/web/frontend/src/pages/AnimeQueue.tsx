@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useKept, useOnChange } from '@/lib/kept';
 import { CirclePause, CirclePlay, RotateCcw, Trash2 } from '@/icons';
 import { Button } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
@@ -60,6 +61,7 @@ function entryOf(job: Job): QueueEntry {
     tone: look.tone,
     step: job.step_label || job.kind,
     percent: transferring ? job.transfer_percent : job.overall_percent,
+    kind: 'anime',
     fill: transferring ? 'transfer' : 'job',
     speed: job.download_speed,
     secondsLeft: job.download_eta,
@@ -101,13 +103,13 @@ export default function AnimeQueue() {
   const [jobs, setJobs] = useState<Job[]>(() => firstView()?.jobs ?? []);
   const [total, setTotal] = useState(() => firstView()?.total ?? 0);
   const [counts, setCounts] = useState<Record<string, number>>(() => firstView()?.counts ?? {});
-  const [page, setPage] = useState(0);
-  const [showCompleted, setShowCompleted] = useState(false);
-  const [query, setQuery] = useState('');
+  const [page, setPage] = useKept('anime.queue.page', 0);
+  const [showCompleted, setShowCompleted] = useKept('anime.queue.showCompleted', false);
+  const [query, setQuery] = useKept('anime.queue.query', '');
   // Typing must not fire a request per keystroke; the queue snapshot is a filesystem walk on the server.
   const search = useSettled(query);
-  const [status, setStatus] = useState('all');
-  const [sort, setSort] = useState<{ key: QueueSortKey; dir: 'asc' | 'desc' } | null>(null);
+  const [status, setStatus] = useKept('anime.queue.status', 'all');
+  const [sort, setSort] = useKept<{ key: QueueSortKey; dir: 'asc' | 'desc' } | null>('anime.queue.sort', null);
   const [loading, setLoading] = useState(() => firstView() === undefined);
   const [busy, setBusy] = useState<string | null>(null);
   // Ticked jobs, by id: only those on the page as it is now count; another view, other rows.
@@ -116,7 +118,7 @@ export default function AnimeQueue() {
   const pageSize = 100;
 
   // Any filter change invalidates the current offset.
-  useEffect(() => {
+  useOnChange(() => {
     setPage(0);
   }, [search, status, showCompleted]);
 

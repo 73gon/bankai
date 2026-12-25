@@ -8,23 +8,19 @@ import { Section } from '@/components/section';
 import { Skeleton } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 
-/**
- * Each area's colour, fixed by what it is (never by its size or place), from
- * the categorical order validated against the dark card surface. Areas on
- * another drive reuse the first slots under their own legend.
- */
+/** Each area's colour, fixed by what it is (never by its size or place): a library's is its kind's. */
 const SWATCH: Record<string, string> = {
-  anime: '#3987e5',
-  movies: '#d95926',
-  shows: '#199e70',
-  downloads: '#c98500',
-  staging: '#d55181',
-  recycle: '#9085e9',
-  state: '#3987e5',
-  install: '#d95926',
-  work: '#199e70',
-  manga: '#d55181',
-  novels: '#c98500',
+  anime: 'var(--anime)',
+  movies: 'var(--film)',
+  shows: 'var(--show)',
+  downloads: 'var(--warning)',
+  staging: 'var(--success)',
+  recycle: 'var(--muted-foreground)',
+  state: 'var(--info)',
+  install: 'var(--foreground-soft)',
+  work: 'var(--show)',
+  manga: 'var(--manga)',
+  novels: 'var(--warning)',
 };
 const OTHER = 'color-mix(in oklab, var(--muted-foreground) 55%, transparent)';
 

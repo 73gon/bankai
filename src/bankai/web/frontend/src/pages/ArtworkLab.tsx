@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useKept } from '@/lib/kept';
 import { EmptyMark } from '@/components/empty-mark';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, ImageOff, RotateCcw, ScanText, Search, SlidersHorizontal, X } from '@/icons';
 import {
@@ -55,8 +56,8 @@ export default function Artwork() {
   // The rules being tried; null: the panel is closed.
   const [draft, setDraft] = useState<ArtworkTuning | null>(null);
   const [trying, setTrying] = useState(false);
-  const [filter, setFilter] = useState<Filter>('look');
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useKept<Filter>('artwork.filter', 'look');
+  const [query, setQuery] = useKept('artwork.query', '');
   const [open, setOpen] = useState<{ id: string; slot: string } | null>(null);
   const asked = useRef(0);
 

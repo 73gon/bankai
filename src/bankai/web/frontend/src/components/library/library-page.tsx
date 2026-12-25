@@ -1,13 +1,15 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from '@/icons';
+import { ArrowDown, ArrowLeft, ArrowUp, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from '@/icons';
 import { LibrarySplit } from '@/components/library-split';
 import { AnimePoster } from '@/components/AnimePoster';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
+import { NativeSelect, NativeSelectOption } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
+import type { SortState } from '@/components/sort-header';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 
 /*
@@ -136,6 +138,7 @@ export function LibraryHeader({
   view,
   onView,
   actions,
+  order,
   onRescan,
   rescanning = false,
 }: {
@@ -146,6 +149,8 @@ export function LibraryHeader({
   onView: (view: LibraryView) => void;
   /** Buttons of the library's own, before the view switch. */
   actions?: ReactNode;
+  /** What the posters are ordered by; the list has its columns for that. */
+  order?: ReactNode;
   onRescan?: () => void;
   rescanning?: boolean;
 }) {
@@ -160,6 +165,7 @@ export function LibraryHeader({
         {actions}
       </div>
       <div className='flex flex-wrap items-center gap-2'>
+        {view === 'grid' && order}
         <ViewSwitch view={view} onView={onView} />
         {onRescan && (
           <Button size='icon-sm' variant='ghost' onClick={onRescan} disabled={rescanning} aria-label='Rescan' title='Rescan the folders'>
@@ -168,6 +174,28 @@ export function LibraryHeader({
         )}
       </div>
     </div>
+  );
+}
+
+/** The order of the posters: a library's sort columns in a menu, and which way round. */
+export function PosterOrder<K extends string>({ sort, options, onSort }: {
+  /** null: by title. */
+  sort: SortState<K> | null;
+  options: Array<[K, string]>;
+  /** A column chosen, or the one in use again to turn it round. */
+  onSort: (key: K) => void;
+}) {
+  const key = sort?.key ?? options[0][0];
+  const dir = sort?.dir ?? 'asc';
+  return (
+    <span className='flex items-center'>
+      <NativeSelect size='sm' aria-label='Order' value={key} onChange={(event) => onSort(event.target.value as K)}>
+        {options.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+      </NativeSelect>
+      <Button size='icon-sm' variant='ghost' aria-label='Turn the order round' title='Turn the order round' onClick={() => onSort(key)}>
+        {dir === 'asc' ? <ArrowUp /> : <ArrowDown />}
+      </Button>
+    </span>
   );
 }
 
@@ -198,6 +226,7 @@ export function LibraryBody({
   table,
   detail,
   open,
+  of,
   onClose,
 }: {
   loading: boolean;
@@ -210,6 +239,8 @@ export function LibraryBody({
   table: () => ReactNode;
   detail: ReactNode;
   open: boolean;
+  /** Which title is open. */
+  of?: string | null;
   onClose: () => void;
 }) {
   if (loading) return <div className='flex min-h-40 items-center justify-center'><Spinner /></div>;
@@ -224,14 +255,14 @@ export function LibraryBody({
   }
   const list = view === 'grid' ? <PosterGrid>{grid()}</PosterGrid> : table();
   // Beside the open title, never instead of it: the list keeps its place while one title after another is opened.
-  if (split) return <LibrarySplit list={list} open={open} onClose={onClose}>{detail}</LibrarySplit>;
+  if (split) return <LibrarySplit list={list} open={open} of={of} onClose={onClose}>{detail}</LibrarySplit>;
   return <>{list}</>;
 }
 
 /** The posters, as many to a row as there is room for. Paints the ground: opaque, it scrolls on the compositor (App.tsx). */
 export function PosterGrid({ children }: { children: ReactNode }) {
   return (
-    <div className='page-ground h-full min-h-0 flex-1 overflow-y-auto px-(--row-pad,0px) pb-4'>
+    <div data-keep-scroll='posters' className='page-ground h-full min-h-0 flex-1 overflow-y-auto px-(--row-pad,0px) pb-4 pt-1 -mt-1'>
       <div className='grid grid-cols-[repeat(auto-fill,minmax(max(8.25rem,28%),1fr))] gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'>{children}</div>
     </div>
   );
@@ -253,6 +284,7 @@ export function PosterCard({
   bottomLeft,
   rule,
   children,
+  current = false,
   onOpen,
   onIntent,
   onLeave,
@@ -266,6 +298,8 @@ export function PosterCard({
   /** The rule's colour class and what it means. */
   rule?: { className: string; label: string } | null;
   children?: ReactNode;
+  /** It is the title open beside the posters. */
+  current?: boolean;
   onOpen: () => void;
   /** Pointer or focus on it: what will be opened can be fetched ahead. */
   onIntent?: () => void;
@@ -279,9 +313,10 @@ export function PosterCard({
       onPointerLeave={onLeave}
       onFocus={onIntent}
       aria-label={'View ' + title}
+      aria-current={current || undefined}
       className='poster-card group block w-full cursor-pointer text-left focus-ring'
     >
-      <span className='relative block w-full overflow-hidden rounded-[4px]'>
+      <span className={cn('relative block w-full overflow-hidden rounded-[4px]', current && 'outline-2 outline-offset-2 outline-mark')}>
         <AnimePoster url={cover} title={title} className='rounded-none' />
         {topLeft && <span className='absolute left-1.5 top-1.5'>{topLeft}</span>}
         {topRight && <span className='absolute right-1.5 top-1.5'>{topRight}</span>}

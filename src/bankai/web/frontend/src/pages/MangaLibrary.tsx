@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useKept, useOnChange } from '@/lib/kept';
 import { EmptyMark } from '@/components/empty-mark';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRightToLine, Ban, Download, ExternalLink, FolderInput, FolderTree, Link2, ListOrdered, Merge, MoreHorizontal, Network, PanelRightOpen, Pencil, Plus, RotateCcw, Scissors, Star, StarOff, Trash2 } from '@/icons';
@@ -22,7 +23,7 @@ import { releaseSpan } from '@/pages/MangaReview';
 import { LibrarySplit } from '@/components/library-split';
 import { SelectionBar } from '@/components/selection-bar';
 import { TitleHead } from '@/components/title-head';
-import { CORNER_TAG, FooterStat, LibraryFooter, LibraryHeader, PosterCard, PosterGrid, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
+import { CORNER_TAG, FooterStat, LibraryFooter, LibraryHeader, PosterCard, PosterOrder, PosterGrid, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { ago } from '@/lib/time';
 import { useEscape } from '@/lib/use-escape';
 import {
@@ -357,7 +358,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
     }
   }
 
-  useEffect(() => {
+  useOnChange(() => {
     setDetail(id !== null ? seen.get(id) ?? null : null);
     setReleasesOpen(false);
     setPicked(new Set());
@@ -368,8 +369,8 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
     setRenaming(null);
     setGraphPicked([]);
     setArmed(null);
-    if (id !== null) void load(id);
   }, [id]);
+  useEffect(() => { if (id !== null) void load(id); }, [id]);
 
   async function act(work: () => Promise<unknown>, done: string) {
     if (id === null) return;
@@ -770,7 +771,7 @@ function isOpen(row: Row, current: number | null) {
   return current !== null && (row.anilist_id === current || Boolean(row.collection?.members.some((member) => member.anilist_id === current)));
 }
 
-function SeriesGrid({ items, onOpen }: { items: Row[]; onOpen: (id: number) => void }) {
+function SeriesGrid({ items, onOpen, current }: { items: Row[]; current: number | null; onOpen: (id: number) => void }) {
   return (
     <PosterGrid>
       {items.map((series) => (
@@ -779,6 +780,7 @@ function SeriesGrid({ items, onOpen }: { items: Row[]; onOpen: (id: number) => v
           cover={series.cover}
           title={anilistName(series)}
           onOpen={() => onOpen(series.anilist_id)}
+          current={series.anilist_id === current}
           year={series.collection ? undefined : series.year}
           topLeft={series.kind === 'novel' ? <StatusTag variant='outline' className={CORNER_TAG}>Light novel</StatusTag> : null}
           topRight={(series.waiting ?? 0) > 0 ? <StatusTag variant='warning' className={CORNER_TAG}>{series.waiting} to review</StatusTag> : null}
@@ -798,7 +800,7 @@ function SeriesTable({ items, sort, onSort, onOpen, split = false, current = nul
   return (
     // In its own container, as the anime library's; the header stays put as it scrolls. Plain,
     // across the page's whole width: through its gutter, the cells' padding lining up with it.
-    <Table variant='plain' size='sm' containerProps={{ className: split ? 'page-ground @container h-full overflow-auto' : 'page-ground @container min-h-0 flex-1 overflow-auto' }}>
+    <Table variant='plain' size='sm' containerProps={{ className: split ? 'page-ground @container h-full overflow-auto' : 'page-ground @container min-h-0 flex-1 overflow-auto', 'data-keep-scroll': 'rows' } as object}>
       <TableHeader className='sticky top-0 z-10 bg-card'>
         <TableRow>
           <SortHeader label='Series' column='title' sort={sort} onSort={onSort} className='w-full' />
@@ -854,14 +856,14 @@ function SeriesTable({ items, sort, onSort, onOpen, split = false, current = nul
 
 export default function MangaLibrary() {
   const [data, setData] = useState<Library | null>(() => recall<Library>(pagePaths.mangaLibrary) ?? null);
-  const [tab, setTab] = useState<Tab>('library');
+  const [tab, setTab] = useKept<Tab>('manga.library.tab', 'library');
   const { view, setView, split } = useLibraryView('manga');
   // The split view holds the Library and Followed lists; from another tab a series opens as its page.
   const splitHere = split && (tab === 'library' || tab === 'followed');
   // The open series lives in the address (?series=<id>): see useLibraryAddress.
   const address = useLibraryAddress(['series'], { split: splitHere });
-  const [sort, setSort] = useState<SortState<SortKey> | null>(null);
-  const [query, setQuery] = useState('');
+  const [sort, setSort] = useKept<SortState<SortKey> | null>('manga.library.sort', null);
+  const [query, setQuery] = useKept('manga.library.query', '');
   const [matchFolder, setMatchFolder] = useState<MangaFolder | null>(null);
   // What laying the manga out by collection would move (nothing moves until asked), and its dialog.
   const [layout, setLayout] = useState<MangaLayoutPlan | null>(null);
@@ -940,14 +942,14 @@ export default function MangaLibrary() {
     size: (data?.series ?? []).reduce((sum, series) => sum + (series.size ?? 0), 0),
   }), [data]);
 
-  const onSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIRECTION));
+  const onSort = (key: SortKey) => setSort((current) => nextSort(current ?? { key: 'title', dir: 'asc' }, key, FIRST_DIRECTION));
   const listing = (items: Row[]) => {
     const list = view === 'grid'
-      ? <SeriesGrid items={items} onOpen={open} />
+      ? <SeriesGrid current={selected} items={items} onOpen={open} />
       : <SeriesTable items={items} sort={sort} onSort={onSort} onOpen={open} split={split} current={selected} />;
     if (!split) return list;
     return (
-      <LibrarySplit list={list} open={selected !== null} onClose={close}>
+      <LibrarySplit list={list} open={selected !== null} of={selected === null ? null : String(selected)} onClose={close}>
         {selected !== null && <SeriesView id={selected} onOpen={open} onChanged={() => void refresh()} />}
       </LibrarySplit>
     );
@@ -1047,6 +1049,7 @@ export default function MangaLibrary() {
           </ToggleGroup>
         )}
         search={{ value: query, onChange: setQuery, placeholder: 'Series', label: 'Filter series' }}
+        order={(tab === 'library' || tab === 'followed') && <PosterOrder sort={sort} onSort={onSort} options={[['title', 'Title'], ['volumes', 'Volumes'], ['chapters', 'Chapters'], ['size', 'Size'], ['state', 'State']]} />}
         view={view}
         onView={setView}
         // Nothing moves on its own: the collections' folders wait for a word.

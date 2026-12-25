@@ -27,6 +27,8 @@ export interface NavEntry extends NavTab {
   tabs?: NavTab[];
   /** Of two entries at one address, which this is (the address's own words). */
   at?: (search: URLSearchParams) => boolean;
+  /** Its link goes back to the tab last open. */
+  resumes?: boolean;
   /** A search finds it by these too. */
   also?: string;
 }
@@ -38,7 +40,7 @@ export interface NavGroup {
   folds?: boolean;
 }
 
-const isShows = (search: URLSearchParams) => search.has('show') || search.has('follow') || (search.get('kind') === 'shows' && !search.has('movie'));
+export const isShows = (search: URLSearchParams) => search.has('show') || search.has('follow') || (search.get('kind') === 'shows' && !search.has('movie'));
 
 export const NAV: NavGroup[] = [
   { id: 'home', entries: [{ to: '/dashboard', label: 'Home', icon: Home, also: 'dashboard now start' }] },
@@ -72,7 +74,7 @@ export const NAV: NavGroup[] = [
     entries: [
       { to: '/mas/discover', label: 'Discover', icon: Compass, also: 'popular trending' },
       {
-        to: '/mas/search', label: 'Films & shows', icon: Search, ink: 'text-film', also: 'search torrents filmpalast',
+        to: '/mas/search', label: 'Films & shows', icon: Search, ink: 'text-film', also: 'search torrents filmpalast', resumes: true,
         tabs: [{ to: '/mas/search', label: 'Titles' }, { to: '/mas/torrents', label: 'Torrents' }, { to: '/mas/filmpalast', label: 'Filmpalast' }],
       },
       { to: '/a/search', label: 'Anime', icon: Search, ink: 'text-anime', also: 'search nyaa erai releases' },
@@ -101,11 +103,17 @@ export const NAV: NavGroup[] = [
   {
     id: 'settings',
     entries: [{
-      to: '/settings', label: 'Settings', icon: Settings, also: 'keys password',
+      to: '/settings', label: 'Settings', icon: Settings, also: 'keys password', resumes: true,
       tabs: [{ to: '/settings', label: 'General' }, { to: '/mas/settings', label: 'Films & shows' }, { to: '/a/settings', label: 'Anime' }, { to: '/m/settings', label: 'Manga' }],
     }],
   },
 ];
+
+/** Which page an address is: Films and Shows share one, and are two. */
+export const pageKey = (pathname: string, search: URLSearchParams): string =>
+  pathname === '/mas/library' ? pathname + (isShows(search) ? '?kind=shows' : '?kind=movies') : pathname;
+/** A page's address with nothing chosen on it, as the sidebar links to it. */
+export const plainSearch = (key: string): string => (key.includes('?') ? key.slice(key.indexOf('?')) : '');
 
 const path = (to: string) => to.split('?')[0];
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { EmptyMark } from '@/components/empty-mark';
 import { Link } from 'react-router-dom';
 import { ArrowRight, RefreshCw } from '@/icons';
@@ -46,7 +47,7 @@ function Issue({ issue }: { issue: DoctorIssue }) {
 export default function Doctor() {
   const [data, setData] = useState<DoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<DoctorKind | 'all'>('all');
+  const [kind, setKind] = useKept<DoctorKind | 'all'>('doctor.kind', 'all');
   async function load() {
     setBusy(true);
     try {
