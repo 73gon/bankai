@@ -269,10 +269,9 @@
 /* The components bankai imports, for Tailwind to scan. */
 @source "../node_modules/@zonsh/ui/dist/components/_overlay.js";
 @source "../node_modules/@zonsh/ui/dist/components/alert-dialog.js";
-@source "../node_modules/@zonsh/ui/dist/components/badge.js";
 @source "../node_modules/@zonsh/ui/dist/components/button.js";
-@source "../node_modules/@zonsh/ui/dist/components/card.js";
 @source "../node_modules/@zonsh/ui/dist/components/checkbox.js";
+@source "../node_modules/@zonsh/ui/dist/components/combobox.js";
 @source "../node_modules/@zonsh/ui/dist/components/dialog.js";
 @source "../node_modules/@zonsh/ui/dist/components/drawer.js";
 @source "../node_modules/@zonsh/ui/dist/components/empty.js";
@@ -283,7 +282,6 @@
 @source "../node_modules/@zonsh/ui/dist/components/kbd.js";
 @source "../node_modules/@zonsh/ui/dist/components/locale.js";
 @source "../node_modules/@zonsh/ui/dist/components/menu.js";
-@source "../node_modules/@zonsh/ui/dist/components/meter.js";
 @source "../node_modules/@zonsh/ui/dist/components/native-select.js";
 @source "../node_modules/@zonsh/ui/dist/components/popover.js";
 @source "../node_modules/@zonsh/ui/dist/components/progress.js";
@@ -291,14 +289,12 @@
 @source "../node_modules/@zonsh/ui/dist/components/scroll-area.js";
 @source "../node_modules/@zonsh/ui/dist/components/select.js";
 @source "../node_modules/@zonsh/ui/dist/components/separator.js";
-@source "../node_modules/@zonsh/ui/dist/components/sidebar.js";
 @source "../node_modules/@zonsh/ui/dist/components/skeleton.js";
 @source "../node_modules/@zonsh/ui/dist/components/slider.js";
 @source "../node_modules/@zonsh/ui/dist/components/spinner.js";
 @source "../node_modules/@zonsh/ui/dist/components/switch.js";
 @source "../node_modules/@zonsh/ui/dist/components/table.js";
 @source "../node_modules/@zonsh/ui/dist/components/tabs.js";
-@source "../node_modules/@zonsh/ui/dist/components/tag.js";
 @source "../node_modules/@zonsh/ui/dist/components/textarea.js";
 @source "../node_modules/@zonsh/ui/dist/components/toast.js";
 @source "../node_modules/@zonsh/ui/dist/components/toggle-group.js";

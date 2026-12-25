@@ -39,10 +39,10 @@ export function TitleHead({ art, title, sub, poster, cover = false, plot, facts,
   const text = found?.text?.en?.plot ? found.text.en : found?.text?.de;
   const logo = art?.logo && logoGone !== art.logo ? sized(art.logo, 'w500') : undefined;
   return (
-    <header className={cn('bleed relative isolate flex min-h-72 flex-col justify-end overflow-hidden pb-4 pt-10', className)}>
+    <header className={cn('bleed relative isolate flex min-h-[clamp(17rem,42vh,27rem)] flex-col justify-end overflow-hidden pb-4 pt-10', className)}>
       {art?.backdrop && (
         <div className='absolute inset-y-0 right-0 -z-10 w-full lg:w-[78%]' aria-hidden='true'>
-          <img key={art.backdrop} src={sized(art.backdrop, 'w1280')} alt='' decoding='async' className='h-full w-full object-cover object-[50%_22%] transition-opacity duration-300 starting:opacity-0' />
+          <img key={art.backdrop} src={sized(art.backdrop, 'w1280')} alt='' decoding='async' className='h-full w-full object-cover object-[50%_28%] transition-opacity duration-300 starting:opacity-0' />
           <div className='absolute inset-0 bg-linear-to-r from-background via-background/55 to-background/5' />
           <div className='absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-background via-background/70 to-transparent' />
         </div>

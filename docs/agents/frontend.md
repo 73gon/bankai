@@ -34,7 +34,9 @@ attribute may say the rest. Lines join facts with commas or gaps, not "·" chain
 **Parts.** `components/section.tsx` (`Section`: a name, a note, its actions; `Gauge`: one quantity in a line),
 `components/title-head.tsx` (`TitleHead`: an open title's backdrop, logo, facts, plot, actions; pictures by
 `useTitleArt()` in `lib/title-art.ts` from `/api/title-art`, `web/title_art.py`), `StatusTag` (a tinted word),
-`library-page.tsx`, `queue-page.tsx`, `SelectionBar`, `EpisodeBar`, `AnimePoster`. A page's controls are one line at its
+`library-page.tsx`, `library-rows.tsx`, `queue-page.tsx` (`QueueList`/`QueueRow`: running, waiting, failed, done), `decide.tsx`
+(the reviews: list, panel, keys by `lib/row-keys.ts`), `settings-form.tsx`, `find/find-bar.tsx`, `SelectionBar`, `EpisodeBar`,
+`AnimePoster`. A page that throws shows that in its own place, the shell stays (`PageBoundary`). A page's controls are one line at its
 top: what it filters first, actions at the right, icon buttons with `aria-label` and `title` for refresh and rescan.
 
 **Motion.** Only what tells something: a fill growing, a poster under the pointer. Nothing opened from the keyboard moves.
@@ -106,8 +108,10 @@ later, `web/ui_prefs.py` -> `ui_prefs.json`; `/api/ui/` writes invalidate no sna
 it is opened again on coming back from another tab (`useRememberedOpen`). The split takes the height the
 scrolling area shows below its top (`useFillHeight`, less what follows it, measured by its size, not where it sits: `spaceBelow` -- a footer pinned to the page's bottom, Movies & Shows' counts, moved with nothing and kept the split at its first height, half the screen (Nov 2026); the area's scrollHeight is never under its height, so on a page shorter than a tall screen it gave back the split's own height and the split stayed at its 400 px floor), so each pane scrolls on its own: the group sets
 `width`/`height: 100%` inline, which beat any class on it, and the page scrolled both panes (Nov 2026). Where AGENTS.md still says
-"drawer" it means that view. The library tables are zon `<Table fit>`: as they narrow, lesser columns move
-into the title cell (`inline`, by `priority`) before any goes. Episode columns are one `EpisodeBar`
+"drawer" it means that view. The anime and Movies & Shows lists are `components/library/library-rows.tsx`
+(`LibraryRows`: only the rows in view exist, a column that does not fit stands under the title); zon's fitting table laid
+out all 430 films at once, 20-30 s of a blocked page on a busy machine (Dec 2026). Never give such a list a parent without
+a height, not even before it is measured (`library-split.tsx`): it draws every row. Episode columns are one `EpisodeBar`
 (`components/episode-bar.tsx`): a show's episodes end to end, season after season (`strip`, from
 `anime_library.episode_strip` / the MAS library), each stretch lit where the library has them and coloured
 by encode (anime) or language (shows).

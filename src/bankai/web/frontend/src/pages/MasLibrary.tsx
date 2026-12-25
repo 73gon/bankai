@@ -8,7 +8,7 @@ import { api, pagePaths, recall, type AnimeLibraryEpisode, type DiscoverItem, ty
 import { StatusTag } from '@/components/status-tag';
 import { Button } from '@zonsh/ui';
 import { cn } from '@zonsh/ui';
-import { SortHeader, nextSort, type SortState } from '@/components/sort-header';
+import { nextSort, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
 import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
@@ -26,6 +26,7 @@ import { Attention } from '@/components/library/attention';
 import { FileTracks } from '@/components/library/file-tracks';
 import { SelectionBar } from '@/components/selection-bar';
 import { TitleHead } from '@/components/title-head';
+import { LibraryRows } from '@/components/library/library-rows';
 import { useTitleArt } from '@/lib/title-art';
 import { useEscape } from '@/lib/use-escape';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
@@ -350,18 +351,6 @@ function showValue(row: MasShow, key: string): number | string {
 // At module scope: a component defined in the page is a new type on every render, and the
 // fitting table measures every row again whenever its cells are remounted. The cells that move
 // in sit on its middle (align-middle), beside the name rather than level with the poster's top.
-function TitleCell({ row }: { row: Row }) {
-  return (
-    <TableCell>
-      <span className='inline-flex max-w-full items-center gap-2.5 align-middle'>
-        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
-        <span className='min-w-0 truncate font-[600] text-foreground'>{row.title}</span>
-        {row.year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{row.year}</span> : null}
-      </span>
-    </TableCell>
-  );
-}
-
 export default function MasLibrary() {
   // Started from the last answer this browser saw, refreshed straight after.
   const [movies, setMovies] = useState<MasMovie[]>(() => recall<{ movies: MasMovie[] }>(pagePaths.masLibrary)?.movies ?? []);
@@ -545,102 +534,84 @@ export default function MasLibrary() {
       || (only === 'text-art' && textlessCount === 0) || (only === 'low' && lowCount === 0) || (only === 'better' && betterCount === 0)) setOnly(null);
   }, [only, unmatchedCount, duplicateCount, textlessCount, lowCount, betterCount]);
 
-  function rowProps(row: Row) {
-    return {
-      tabIndex: 0,
-      onClick: () => goRow(row),
-      onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goRow(row); } },
-      'aria-current': split && row.key === active?.key ? ('true' as const) : undefined,
-      className: 'data-row cursor-pointer items-center aria-current:bg-lifted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus',
-    };
-  }
-
-  // In its own container, as the anime library's: plain, across the page's whole width
-  // through its gutter (index.css), the header staying put as the rows scroll. Fitted to its
-  // width: as it narrows -- the split view's divider -- the lesser columns move in after the
-  // title, one by one, and a column is only left out when nothing else is left to move.
-  // The tables' scrolling bodies paint the ground (page-ground), as the app's scrolling area: opaque, they scroll on the compositor (App.tsx).
-  const tableContainer = { className: split ? 'h-full' : 'min-h-0 flex-1' };
   const movieRows = sorted(onlyRows(visibleMovies), movieSort, movieValue);
   const showRows = sorted(onlyRows(visibleShows as MasShow[]), showSort, showValue);
   const sortMovies = (key: MovieSort) => setMovieSort(nextSort(movieSort, key, MOVIE_FIRST));
   const sortShows = (key: ShowSort) => setShowSort(nextSort(showSort, key, SHOW_FIRST));
 
+  const listClass = split ? 'h-full' : 'bleed !px-0 min-h-0 flex-1';
   const moviesTable = (
-    <Table fit size='sm' variant='plain' className='page-ground' containerProps={tableContainer}>
-      <TableHeader className='sticky top-0 z-10 bg-card'>
-        <TableRow>
-          <SortHeader label='Title' column='title' sort={movieSort} onSort={sortMovies} />
-          {/* The title cell names the year under the title already: the first to go, and nothing is lost. */}
-          <SortHeader label='Year' column='year' sort={movieSort} onSort={sortMovies} priority={1} />
-          <SortHeader label='Quality' column='quality' sort={movieSort} onSort={sortMovies} inline priority={4} />
-          <SortHeader label='Audio' column='german' sort={movieSort} onSort={sortMovies} inline priority={3} />
-          <SortHeader label='Size' column='size' sort={movieSort} onSort={sortMovies} align='right' inline priority={2} />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {movieRows.map((row) => (
-          <TableRow key={row.key} {...rowProps(row)}>
-            <TitleCell row={row} />
-            <TableCell className='font-mono text-[12.5px] text-muted-foreground'>{row.year ?? '–'}</TableCell>
-            <TableCell className='align-middle'><Quality value={row.quality} /></TableCell>
-            <TableCell className='align-middle'>
-              <div className='flex items-center gap-1.5 whitespace-nowrap'>
-                <Dub german={row.german} />
-                {copiesText(row) && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
-                <LowTag row={row} />
-                <BetterTag row={row} better={betterOf(row)} />
-                {!row.tmdb_id && <StatusTag variant='muted'>Not matched</StatusTag>}
-                <TextArtTag art={row.artwork_text} />
-              </div>
-            </TableCell>
-            <TableCell numeric className='align-middle text-foreground'>{formatSize(row.size)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <LibraryRows<MasMovie, MovieSort>
+      rows={movieRows}
+      titleKey='title'
+      titleLabel='Title'
+      sort={movieSort}
+      onSort={sortMovies}
+      idOf={(row) => row.key}
+      title={(row) => row.title}
+      year={(row) => row.year}
+      poster={(row) => row.poster_url}
+      current={split ? active?.key : null}
+      onOpen={goRow}
+      className={listClass}
+      columns={[
+        {
+          key: 'german', label: 'Audio', width: 'minmax(13rem, 24rem)', from: 760, under: true,
+          cell: (row) => (
+            <span className='inline-flex items-center gap-1.5'>
+              <Dub german={row.german} />
+              {copiesText(row) && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
+              <LowTag row={row} />
+              <BetterTag row={row} better={betterOf(row)} />
+              {!row.tmdb_id && <StatusTag variant='muted'>Not matched</StatusTag>}
+              <TextArtTag art={row.artwork_text} />
+            </span>
+          ),
+        },
+        { key: 'quality', label: 'Quality', width: '4rem', from: 380, under: true, cell: (row) => <Quality value={row.quality} /> },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (row) => formatSize(row.size) },
+      ]}
+    />
   );
 
   const showsTable = (
-    <Table fit size='sm' variant='plain' className='page-ground' containerProps={tableContainer}>
-      <TableHeader className='sticky top-0 z-10 bg-card'>
-        <TableRow>
-          <SortHeader label='Series' column='title' sort={showSort} onSort={sortShows} />
-          <SortHeader label='Seasons' column='seasons' sort={showSort} onSort={sortShows} inline priority={1} />
-          <SortHeader label='Episodes' column='episodes' sort={showSort} onSort={sortShows} inline priority={3} />
-          <SortHeader label='Size' column='size' sort={showSort} onSort={sortShows} align='right' inline priority={2} />
-          {/* The last resort: its badges are on the title's page too, and the bar shows what is missing. */}
-          <SortHeader label='State' column='state' sort={showSort} onSort={sortShows} priority={4} />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {showRows.map((row) => {
-          const tone = COMPLETION[row.completion_state] ?? COMPLETION.unknown;
-          const isFollowed = !!row.tmdb_id && followed.has(row.tmdb_id);
-          return (
-            <TableRow key={row.key} {...rowProps(row)}>
-              <TitleCell row={row} />
-              <TableCell className='align-middle font-mono text-[12.5px] text-muted-foreground'>
-                {row.season_count ? `${row.season_count} season${row.season_count === 1 ? '' : 's'}` : '–'}
-              </TableCell>
-              <TableCell className='align-middle'><ShowEpisodes show={row} /></TableCell>
-              <TableCell numeric className='align-middle text-foreground'>{row.size ? formatSize(row.size) : '–'}</TableCell>
-              <TableCell>
-                <div className='flex flex-wrap items-center gap-1.5'>
-                  <span className={cn('size-1.5', tone.className)} />
-                  <span className='font-mono text-[12.5px] text-muted-foreground'>{tone.label}</span>
-                  {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
-                  {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
-                  <BetterTag row={row} better={betterOf(row)} />
-                  {!row.tmdb_id && !row.key.startsWith('follow:') && <StatusTag variant='muted'>Not matched</StatusTag>}
-                  <TextArtTag art={row.artwork_text} />
-                </div>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <LibraryRows<MasShow, ShowSort>
+      rows={showRows}
+      titleKey='title'
+      titleLabel='Series'
+      sort={showSort}
+      onSort={sortShows}
+      idOf={(row) => row.key}
+      title={(row) => row.title}
+      year={(row) => row.year}
+      poster={(row) => row.poster_url}
+      current={split ? active?.key : null}
+      onOpen={goRow}
+      className={listClass}
+      columns={[
+        { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 960, cell: (row) => row.season_count || '–' },
+        { key: 'episodes', label: 'Episodes', width: '12rem', from: 700, under: true, cell: (row) => <ShowEpisodes show={row} /> },
+        {
+          key: 'state', label: 'State', width: 'minmax(12rem, 22rem)', from: 1000,
+          cell: (row) => {
+            const tone = COMPLETION[row.completion_state] ?? COMPLETION.unknown;
+            const isFollowed = !!row.tmdb_id && followed.has(row.tmdb_id);
+            return (
+              <span className='inline-flex items-center gap-1.5'>
+                <span className={cn('size-1.5', tone.className)} />
+                <span className='text-muted-foreground'>{tone.label}</span>
+                {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
+                {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
+                <BetterTag row={row} better={betterOf(row)} />
+                {!row.tmdb_id && !row.key.startsWith('follow:') && <StatusTag variant='muted'>Not matched</StatusTag>}
+                <TextArtTag art={row.artwork_text} />
+              </span>
+            );
+          },
+        },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (row) => (row.size ? formatSize(row.size) : '–') },
+      ]}
+    />
   );
 
   const art = useTitleArt();

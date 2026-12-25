@@ -118,10 +118,11 @@ export function LibrarySplit({
   }, [key, groupRef]);
 
   return (
-    // The group's box: the page's whole width, out past its gutters, and a height of its own. The
+    // Never without a height, not even before it is measured: a list that draws only the rows in view would draw all of
+    // them once. The group's box: the page's whole width, out past its gutters, and a height of its own. The
     // group sets width and height 100% inline, so it takes its size from here -- given as classes on
     // the group they lost, and the group grew with the longer pane while the page scrolled both.
-    <div ref={box} className={cn('-mx-(--page-gutter) border-t border-border/60', className)} style={{ height: height ?? undefined }}>
+    <div ref={box} className={cn('-mx-(--page-gutter) border-t border-border/60', className)} style={{ height: height ?? '70dvh' }}>
       <ResizablePanelGroup
         groupRef={groupRef}
         defaultLayout={initial ?? undefined}

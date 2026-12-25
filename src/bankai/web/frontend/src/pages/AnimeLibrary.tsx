@@ -10,12 +10,13 @@ import { HevcUpgradePlans, approvedOf } from '@/components/hevc-upgrade-plans';
 import { ArtworkDialog } from '@/components/ArtworkDialog';
 import { SeasonArcsDialog } from '@/components/SeasonArcsDialog';
 import { CollectionGraph, type GraphTarget } from '@/components/CollectionGraph';
-import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
+import { nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
 import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { StatusTag } from '@/components/status-tag';
+import { LibraryRows } from '@/components/library/library-rows';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
@@ -1383,60 +1384,28 @@ export default function AnimeLibrary() {
   }
 
   const showTable = (
-      // Plain, across the page's whole width (its rows' padding lines up with the gutter), and
-      // fitted to the room it has: as it narrows -- the split view's divider dragged -- the lesser
-      // columns glide one by one into the series cell, seasons first, onto the line under the
-      // title, after the year. Its scrolling body paints the ground, as the app's scrolling area:
-      // opaque, it scrolls on the compositor (App.tsx).
-      <Table fit variant='plain' className='page-ground' containerProps={{ className: split ? 'h-full' : '-mx-(--page-gutter) w-auto min-h-0 flex-1' }}>
-          <TableHeader className='sticky top-0 z-10 bg-card'>
-            <TableRow>
-              {/* Fixed widths: the columns never shift with what the rows hold, and measuring is cheap. */}
-              <TableHead width='auto'><span className='sr-only'>Poster</span></TableHead>
-              <SortHeader label='Series' column='title' sort={sort} onSort={toggleSort} titleColumn />
-              {/* Seasons to the right, beside Size: a number or two left-aligned under its label sat
-                  140px from the size. 5rem: the widest size, "999.99 GiB". */}
-              <SortHeader label='Seasons' column='seasons' sort={sort} onSort={toggleSort} align='right' inline priority={1} width='5.5rem' />
-              <SortHeader label='Episodes' column='episodes' sort={sort} onSort={toggleSort} inline priority={4} width='11rem' />
-              <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' inline priority={2} width='5rem' />
-              {/* 13rem: the widest state ("Complete · 5 without German") on one line; more wraps. */}
-              <SortHeader label='State' column='state' sort={sort} onSort={toggleSort} inline priority={3} width='13rem' />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((show) => (
-              <TableRow
-                key={show.key}
-                tabIndex={0}
-                onClick={() => goShow(show.key)}
-                aria-current={split && show.key === selected ? 'true' : undefined}
-                onPointerEnter={() => prefetchShow(show.key)}
-                onPointerLeave={stopPrefetch}
-                onFocus={() => prefetchShow(show.key)}
-                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); goShow(show.key); } }}
-                className='data-row cursor-pointer aria-current:bg-brand-deep/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus'
-              >
-                <TableCell><AnimePoster url={show.poster_url} title={show.title} className='w-6 shrink-0 rounded-[1px]' /></TableCell>
-                <TableCell className='[&>[data-slot=table-title-text]]:min-w-0 [&>[data-slot=table-title-text]]:flex-1'>
-                  {/* The title takes the room its column has and is cut off only where that is too
-                      little. To the table it needs about 24 letters (`contain`, `min-w`): once its
-                      column would be narrower, the next column glides in under it. */}
-                  <span className='inline-flex w-full min-w-[24ch] items-baseline gap-2 align-top [contain:inline-size]'>
-                    <span className='truncate text-[13.5px] font-[600]' title={show.title}>{show.title}</span>
-                    {show.year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{show.year}</span> : null}
-                  </span>
-                </TableCell>
-                {/* Moved in, a cell says what it is: "2 seasons". */}
-                <TableCell className='font-mono text-[12.5px] text-muted-foreground'>
-                  {show.season_count}<span className='hidden in-data-[mode=inline]:inline'>&nbsp;season{show.season_count === 1 ? '' : 's'}</span>
-                </TableCell>
-                <TableCell><Progress show={show} /></TableCell>
-                <TableCell numeric className='font-mono text-[12.5px] text-foreground-soft'>{formatSize(show.size)}</TableCell>
-                <TableCell><StateTags show={show} /></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-      </Table>
+    <LibraryRows<AnimeLibraryShow, LibrarySortKey>
+      rows={visible}
+      titleKey='title'
+      titleLabel='Series'
+      sort={sort}
+      onSort={toggleSort}
+      idOf={(show) => show.key}
+      title={(show) => show.title}
+      year={(show) => show.year}
+      poster={(show) => show.poster_url}
+      current={split ? selected : null}
+      onOpen={(show) => goShow(show.key)}
+      onIntent={(show) => prefetchShow(show.key)}
+      onLeave={stopPrefetch}
+      className={split ? 'h-full' : 'bleed !px-0 min-h-0 flex-1'}
+      columns={[
+        { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 900, cell: (show) => <span className='text-muted-foreground'>{show.season_count}</span> },
+        { key: 'episodes', label: 'Episodes', width: '12rem', from: 560, under: true, cell: (show) => <Progress show={show} /> },
+        { key: 'state', label: 'State', width: 'minmax(13rem, 26rem)', from: 1120, under: true, cell: (show) => <StateTags show={show} /> },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (show) => formatSize(show.size) },
+      ]}
+    />
   );
 
   // Every dialog, whichever way the page is laid out.

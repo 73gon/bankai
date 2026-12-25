@@ -1,6 +1,7 @@
-import type { ComponentProps, MouseEvent, ReactNode } from 'react';
+import { useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { Button, cn } from '@zonsh/ui';
+import { api } from '@/lib/api';
 import { sized } from '@/lib/title-art';
 import { posterSources } from '@/lib/posters';
 
@@ -55,14 +56,18 @@ export function DecidePanel({ backdrop, poster, title, href, facts, sub, childre
   children?: ReactNode;
   actions: ReactNode;
 }) {
-  const picture = backdrop ? { src: sized(backdrop, 'w780') } : poster ? posterSources(poster) : null;
+  // A size the host does not have for this cover: the cover as given, then none.
+  const [failed, setFailed] = useState<{ url: string; times: number } | null>(null);
+  const url = backdrop ?? poster ?? null;
+  const times = failed && failed.url === url ? failed.times : 0;
+  const picture = !url || times > 1 ? null : times === 1 ? { src: api.posterUrl(url) } : backdrop ? { src: sized(backdrop, 'w780') } : posterSources(url);
   return (
     <>
       <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
         <header className={cn('relative isolate flex flex-col justify-end gap-1 px-5 pb-3', picture ? 'h-56 max-xl:h-40' : 'pt-6')}>
           {picture && (
             <>
-              <img key={picture.src} {...picture} sizes='448px' alt='' className={cn('absolute inset-0 -z-10 h-full w-full object-cover', backdrop ? 'object-[50%_20%]' : 'object-[50%_18%]')} />
+              <img key={picture.src} {...picture} sizes='448px' alt='' onError={() => setFailed({ url: url!, times: times + 1 })} className={cn('absolute inset-0 -z-10 h-full w-full object-cover', backdrop ? 'object-[50%_20%]' : 'object-[50%_18%]')} />
               <span aria-hidden='true' className='absolute inset-0 -z-10 bg-linear-to-t from-card via-card/70 to-transparent' />
             </>
           )}

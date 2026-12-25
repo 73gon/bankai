@@ -175,7 +175,7 @@ export default function App() {
       </header>
 
       {/* The page scrolls in here, not the window: the pages' sticky bars are sticky to it. */}
-      <main data-slot='sidebar-inset' className='page-ground relative flex min-h-0 flex-1 flex-col overflow-y-auto'>
+      <main data-slot='sidebar-inset' className='page-ground relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden'>
         <div className='flex min-h-0 w-full flex-1 flex-col px-(--page-gutter) py-3.5'>
           <div className='min-h-0 w-full flex-1'><KeptPages /></div>
         </div>
