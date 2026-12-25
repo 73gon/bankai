@@ -1844,6 +1844,30 @@ def anime_worker() -> None:
     asyncio.run(main())
 
 
+@library_app.command("nfo")
+def library_nfo_command(
+    ids: list[str] = typer.Argument(..., help="Titles as the library index names them: tmdb:movie:<id>, tmdb:tv:<id>."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the files instead of writing them."),
+) -> None:
+    """Write the NFO files of films and ordinary shows (web/mas_nfo.py)."""
+    from bankai.web import mas_artwork, mas_nfo
+
+    asyncio.run(mas_artwork.root_languages())
+    for title_id in ids:
+        try:
+            files = mas_nfo.plan(title_id)
+        except KeyError:
+            console.print(f"[red]Not a film or show of the library: {title_id}[/red]")
+            raise typer.Exit(1) from None
+        if dry_run:
+            for path, text in files.items():
+                typer.echo(f"--- {path}\n{text}")
+            continue
+        for what, paths in mas_nfo.write(files).items():
+            for path in paths:
+                typer.echo(f"{what}: {path}")
+
+
 @library_app.command("worker")
 def library_worker_command() -> None:
     """Run the encode, browser-audio and track-cleanup passes in the foreground, apart from the web UI.

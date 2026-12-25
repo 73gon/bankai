@@ -75,6 +75,7 @@ src/bankai/
     mas_owned.py             What the library has of a film/show, and how a review release compares
     kept_files.py            Files a Replace took the place of: swapped safely, kept 7 days, put back
     archive.py               Every torrent downloaded, kept for good (archive.db); its backup; archive_fetch.py: out of it again
+    mas_nfo.py               NFO files beside films and shows, from library.db (`bankai library nfo`)
     mas_download.py          Queue a film's or show's release, from the review or the archive
     german_sweep.py          German audio on public sites in names' language lists and descriptions (both reviews)
     discover.py              TMDB popular/trending + search + poster cache

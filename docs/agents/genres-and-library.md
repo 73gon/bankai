@@ -82,3 +82,11 @@ writer; ZonTV opens it read-only (WAL). The module's docstring has the tables an
   pictures (the best 8 per title and slot, every title's best first; none while someone watches).
 - **When.** bankai-web's lifespan runs `library_index.keep`: 3 minutes after start, then every 15
   minutes. A build takes about 20 s (in a thread: it lists picture files on G:).
+
+## NFO files of films and shows (Dec 2026)
+
+`web/mas_nfo.py`, `bankai library nfo <id>…` (`--dry-run` prints): `movie.nfo`, `tvshow.nfo`, `season.nfo` and one per episode, from
+`library.db` alone, so ZonTV can go by folders. NFO is one source for ZonTV, never a requirement (the user, Dec 25 2026). Never over
+a file bankai did not write or somebody changed since (`mas_nfo.json` keeps hashes); Jellyfin is not told. A trial so far: five films
+and Avatar (Cinderella 1950 and 2015, The Wave, Downfall, How to Train Your Dragon 2025). Before a pass writes them all, an episode's
+NFO has to follow its file through renames and Replace (`mas_rename`, `kept_files`).
