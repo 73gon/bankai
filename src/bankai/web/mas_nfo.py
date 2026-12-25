@@ -47,11 +47,14 @@ def _file(root: str, body: str) -> str:
 
 
 def _text(texts: dict[str, dict[str, Any]], lang: str, field: str) -> str | None:
-    """A text in the folder's language, else in the other one."""
-    for key in (lang, "en" if lang == "de" else "de"):
-        if (texts.get(key) or {}).get(field):
-            return texts[key][field]
-    return None
+    """A text in the folder's language. A plot or tagline there is only in the other one is left out: a reader
+    takes what stands here for the folder's language, and asks TMDB for what does not."""
+    return (texts.get(lang) or {}).get(field) or None
+
+
+def _name(texts: dict[str, dict[str, Any]], lang: str) -> str | None:
+    """A title: one in the other language is better than none."""
+    return _text(texts, lang, "title") or _text(texts, "en" if lang == "de" else "de", "title")
 
 
 def _title(row: dict[str, Any], texts: dict[str, dict[str, Any]], people: list[dict[str, Any]], lang: str) -> str:
@@ -61,7 +64,7 @@ def _title(row: dict[str, Any], texts: dict[str, dict[str, Any]], people: list[d
         for name in ("tmdb", "imdb", "tvdb")
     )
     body = (
-        _tag("title", _text(texts, lang, "title") or row["name"])
+        _tag("title", _name(texts, lang) or row["name"])
         + _tag("originaltitle", row.get("original_title"))
         + _tag("plot", _text(texts, lang, "plot"))
         + _tag("tagline", _text(texts, lang, "tagline"))
@@ -71,14 +74,17 @@ def _title(row: dict[str, Any], texts: dict[str, dict[str, Any]], people: list[d
         + _tag("rating", row.get("rating"))
         + _tag("mpaa", row.get("age_rating"))
         + "".join(_tag("genre", genre) for genre in json.loads(row.get("genres") or "[]"))
+        + "".join(_tag("tag", word) for word in json.loads(row.get("keywords") or "[]"))
     )
     if row.get("collection_name"):
         body += f"  <set>\n  {_tag('name', row['collection_name'])}  </set>\n"
     body += ids + _tag("dateadded", row.get("added_at"))
     body += "".join(_tag("director", person["name"]) for person in people if person["role"] == "director")
+    body += "".join(_tag("credits", person["name"]) for person in people if person["role"] == "creator")
     for person in [person for person in people if person["role"] == "cast"][:_CAST]:
         body += f"  <actor>\n  {_tag('name', person['name'])}"
         body += f"  {_tag('role', person['character'])}" if person.get("character") else ""
+        body += f"  {_tag('tmdbid', person.get('tmdb_person_id'))}" if person.get("tmdb_person_id") else ""
         body += "  </actor>\n"
     return body
 
@@ -86,7 +92,7 @@ def _title(row: dict[str, Any], texts: dict[str, dict[str, Any]], people: list[d
 def _episode(row: dict[str, Any], texts: dict[str, dict[str, Any]], show: str, lang: str) -> str:
     last = row.get("number_last")
     return _file("episodedetails", (
-        _tag("title", _text(texts, lang, "title"))
+        _tag("title", _name(texts, lang))
         + _tag("showtitle", show)
         + _tag("season", row["season"])
         + _tag("episode", row["number"])
@@ -143,7 +149,7 @@ def plan(title_id: str) -> dict[Path, str]:
             episode = episodes.get(file["episode_id"])
             if episode is None:
                 continue
-            show = _text(texts, lang, "title") or row["name"]
+            show = _name(texts, lang) or row["name"]
             out[video.with_name(video.stem + ".nfo")] = _episode(episode, _by_lang(words.get(episode["id"], [])), show, lang)
             season = seasons.get(episode["season"])
             if season is not None and len(inside) > 2:

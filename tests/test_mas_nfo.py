@@ -20,14 +20,15 @@ def library(tmp_path, monkeypatch):
         movies, shows = tmp_path / "movies", tmp_path / "shows_en"
         put = lambda table, **row: library_index._insert(db, table, row)  # noqa: E731
         put("titles", id="tmdb:movie:1", kind="movie", library="movies", name="The Wave", tmdb_id=1, imdb_id="tt1", year=2008,
-            age_rating="FSK-12", genres='["Drama", "Thriller"]', collection_name="A & B Filmreihe", added_at="2026-03-28T22:09:31Z")
+            age_rating="FSK-12", genres='["Drama", "Thriller"]', keywords='["school"]', collection_name="A & B Filmreihe", added_at="2026-03-28T22:09:31Z")
         put("titles", id="tmdb:movie:2", kind="movie", library="movies", name="Two", tmdb_id=2)
         put("titles", id="tmdb:tv:3", kind="show", library="shows", name="Show", tmdb_id=3)
         put("titles", id="anime:4", kind="show", library="anime", name="Anime")
         put("title_text", title_id="tmdb:movie:1", lang="de", title="Die Welle", plot="Böse\x0b <Zeichen> & mehr")
         put("title_text", title_id="tmdb:movie:1", lang="en", title="The Wave", plot="plot", tagline="Only here")
         put("people", title_id="tmdb:movie:1", ord=0, role="director", name="D")
-        put("people", title_id="tmdb:movie:1", ord=1, role="cast", name="A", character="R")
+        put("people", title_id="tmdb:movie:1", ord=1, role="cast", name="A", character="R", tmdb_person_id=77)
+        put("people", title_id="tmdb:movie:1", ord=2, role="creator", name="C")
         put("seasons", id="tmdb:tv:3:s1", title_id="tmdb:tv:3", number=1, name_en="Season 1", name_de="Staffel 1")
         put("episodes", id="tmdb:tv:3:s1e2", title_id="tmdb:tv:3", season=1, number=2, number_last=3, air_date="2020-01-02")
         put("episode_text", episode_id="tmdb:tv:3:s1e2", lang="en", title="Second")
@@ -45,10 +46,11 @@ def test_a_film_in_its_folders_language_is_valid_and_complete(library) -> None:
     ((path, text),) = mas_nfo.plan("tmdb:movie:1").items()
     assert path == library / "movies" / "Wave (2008)" / "movie.nfo"
     root = ElementTree.fromstring(text.encode())
-    said = {tag: root.findtext(tag) for tag in ("title", "plot", "tagline", "mpaa", "dateadded", "set/name", "director", "actor/role")}
+    said = {tag: root.findtext(tag) for tag in ("title", "plot", "tagline", "mpaa", "dateadded", "set/name", "director", "actor/role", "actor/tmdbid", "credits", "tag")}
     assert root.tag == "movie" and said == {
-        "title": "Die Welle", "plot": "Böse <Zeichen> & mehr", "tagline": "Only here", "mpaa": "FSK-12",
-        "dateadded": "2026-03-28T22:09:31Z", "set/name": "A & B Filmreihe", "director": "D", "actor/role": "R"}
+        "title": "Die Welle", "plot": "Böse <Zeichen> & mehr", "tagline": None, "mpaa": "FSK-12",
+        "dateadded": "2026-03-28T22:09:31Z", "set/name": "A & B Filmreihe", "director": "D", "actor/role": "R",
+        "actor/tmdbid": "77", "credits": "C", "tag": "school"}
     assert [genre.text for genre in root.iter("genre")] == ["Drama", "Thriller"]
     assert {item.get("type"): (item.text, item.get("default")) for item in root.iter("uniqueid")} == {"tmdb": ("1", "true"), "imdb": ("tt1", None)}
 
