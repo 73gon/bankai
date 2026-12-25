@@ -3028,17 +3028,16 @@ async def check_hevc_upgrades(*, entries: int = 3) -> dict[str, int]:
     upgrading = upgrading_episodes()
 
     def stale() -> dict[int, float]:
-        # Every entry's files looked at on G: -- off the event loop: with torrents writing there one look
-        # took minutes, and bankai-web answered nothing meanwhile (Nov 2026).
+        # From the held library tree; off the event loop all the same, for the walk a first look may take.
         probes = _load_codec_cache()
         checked = hevc_checked()
         rows = anime_files.load()
         now = time.time()
         oldest: dict[int, float] = {}
-        for aid in sorted({aid for pairs in rows.values() for aid, _episode in pairs}):
+        for aid, episodes in sorted(anime_files.held(rows).items()):
             if now - _HEVC_CHECK_FAILED.get(aid, 0.0) < 86400:
                 continue
-            for episode, paths in _entry_episode_files(aid).items():
+            for episode, paths in episodes.items():
                 if (aid, episode) in upgrading:
                     continue
                 if "avc" not in {(probes.get(str(path)) or {}).get("codec") for path in paths}:

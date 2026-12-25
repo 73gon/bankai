@@ -589,6 +589,7 @@ _GERMAN_SUBS_EPISODES = 5
 # How often the held library tree is checked against the disk: the delay
 # before a newly published episode shows in the libraries.
 _LIBRARY_WALK_SECONDS = 60.0
+_WALK_TOOK = [0.0]
 # Superseded and month-old finished jobs are moved out of the jobs directory,
 # which every snapshot visits; see bgjobs.archive_finished_jobs.
 _JOB_ARCHIVE_SECONDS = 3600.0
@@ -1081,7 +1082,9 @@ async def _refresh_library() -> None:
     """Keep the library tree current."""
     from bankai.web import library_walk
 
+    began = time.monotonic()
     await asyncio.to_thread(library_walk.refresh_all)
+    _WALK_TOOK[0] = time.monotonic() - began
 
 
 # Failed anime downloads tidied by the hourly archive pass (tidy_failed_anime).
@@ -1709,7 +1712,8 @@ async def scheduler(*, poll_seconds: float = 2.0) -> None:
         # Off to the side: checking the tree is seconds of 9p round trips, and
         # dispatching queued work must not wait for it.
         if _due("library_walk", next_walk_pass) and (walk_task is None or walk_task.done()):
-            next_walk_pass = time.monotonic() + interval("library_walk")
+            # A busy drive is not kept busy by looking: ten times as long between the looks as one took.
+            next_walk_pass = time.monotonic() + max(interval("library_walk"), min(900.0, 10 * _WALK_TOOK[0]))
             _pass_due("library_walk", next_walk_pass)
             if walk_task is not None and walk_task.exception() is not None:
                 log.warning("library walk refresh failed: %r", walk_task.exception())

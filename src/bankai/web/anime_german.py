@@ -646,10 +646,10 @@ async def discover() -> dict[str, int]:
 
 def library_german(anilist_ids: list[int]) -> dict[int, dict[int, dict[str, Any]]]:
     """Each entry's episodes in the library: their files and whether they have German audio
-    (None while their tracks are not read yet). Reads folders: never on the event loop."""
+    (None while their tracks are not read yet), from the held library tree."""
     from bankai.web import anime, anime_files, track_cleanup
 
-    found, listed = anime_files.library_episodes(anilist_ids)
+    found, listed = anime_files.library_episodes(anilist_ids, from_tree=True)
     inventory = track_cleanup.load_inventory()
     out: dict[int, dict[int, dict[str, Any]]] = {}
     for aid, episodes in found.items():

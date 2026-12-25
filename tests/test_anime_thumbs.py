@@ -164,3 +164,14 @@ def test_a_time_past_a_short_episode_falls_back_to_the_share(monkeypatch):
     assert anime_thumbs.position(1440.0) == 600.0
     assert anime_thumbs.position(300.0) == 120.0
     reset_settings_cache()
+
+
+def test_a_restart_does_not_look_at_every_picture_again(tmp_path, monkeypatch):
+    root, _season = _library(tmp_path)
+    _fake_frames(monkeypatch, [])
+    assert anime_thumbs.sweep(root, limit=9)["made"] == 3
+    # As a new process: nothing in memory, the pictures' folder gone quiet.
+    monkeypatch.setattr(anime_thumbs, "_DONE", {})
+    monkeypatch.setattr(anime_thumbs, "_done_loaded", [])
+    monkeypatch.setattr(anime_thumbs, "thumb_path", lambda video: pytest.fail("looked at a picture"))
+    assert anime_thumbs.sweep(root, limit=9) == {"made": 0, "remaining": 0, "failed": 0}

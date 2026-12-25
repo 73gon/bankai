@@ -159,6 +159,12 @@ looked at every anime file inline (`check_hevc_upgrades`; now in a thread, and t
 pass run off to the side like `mas_follow`). `web/loop_watch.py` writes every thread's stack to the journal when
 the loop has not run for 20 s (py-spy needs root) -- look there first when the UI hangs.
 
+**A question to a Windows drive is dear** (measured Dec 25 2026): a stat on /mnt/g took 0.5 ms in September and 7-30 ms
+with the machine's 6 processors overloaded (`/proc/pressure/cpu` at 75%: other projects' builds and renders), and writing
+went from 89 to 5-10 MB/s -- on every /mnt drive, the SSD too; Linux's own disk did 108. It is the way through
+Windows (9p, 64 KB a round trip), not the disk, and not Python. So a pass over the whole library asks the held tree
+(`library_walk.files` / `lister`, `anime_files.held`), never the drive file by file.
+
 **Tabs answer from snapshots** (`web/snapshots.py`): each tab's response is
 kept built and gzipped, rebuilt in the background when its input files change,
 and invalidated by any successful non-GET `/api/` request so the page's next

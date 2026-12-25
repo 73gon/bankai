@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import time
 
+import pytest
+
 from bankai.web import library_walk
 
 
@@ -203,3 +205,21 @@ def test_subtitle_names_are_held_and_a_tree_listed_without_them_is_listed_again(
     (season / "Frieren - S01E01.en.srt").write_text("subs")
     _bump(season)
     assert library_walk.refresh_all() == {str(tmp_path)}
+
+
+def test_the_anime_library_is_read_from_the_held_tree_not_file_by_file(tmp_path, monkeypatch):
+    from bankai.web import anime_files
+
+    root, staging = tmp_path / "anime", tmp_path / "staging"
+    for path in (root / "Show" / "E01.mkv", staging / "Show" / "E02.mkv"):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"x")
+    monkeypatch.setattr(anime_files, "anime_root", lambda: root)
+    monkeypatch.setattr(anime_files, "staging_root", lambda: staging)
+    rows = {"Show/E01.mkv": [(1, 1)], "Show/E02.mkv": [(1, 2)], "Show/E03.mkv": [(1, 3)]}
+    library_walk.files([root, staging])
+    monkeypatch.setattr("pathlib.Path.is_file", lambda self: pytest.fail("asked the drive"))
+    monkeypatch.setattr("pathlib.Path.iterdir", lambda self: pytest.fail("listed the drive"))
+    assert anime_files.held(rows) == {1: {1: [root / "Show" / "E01.mkv"], 2: [staging / "Show" / "E02.mkv"]}}
+    found, listed = anime_files.library_episodes([1], rows=rows, from_tree=True)
+    assert found == {1: {1: [root / "Show" / "E01.mkv"]}} and listed[root / "Show"] == {"E01.mkv"}

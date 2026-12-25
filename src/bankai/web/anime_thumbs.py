@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from bankai.atomic import write_json
@@ -39,9 +40,11 @@ _LEGACY_SPEC = "percent:50:960"
 _GENERATION = "_generation"
 
 # Episodes known to have a current picture, by path -> (the file's mtime, the
-# setting) then: the crawl stats each picture once per process, not on every
-# pass over 9p.
+# setting) then: the crawl stats each picture once a week, not on every pass
+# over 9p, nor after every restart (``_done_path``: seven thousand looks at 13 ms).
 _DONE: dict[str, tuple[float, str]] = {}
+_DONE_KEEP = 7 * 86400.0
+_done_loaded: list[Path] = []
 # Files ffmpeg could not take a frame from, by path -> (size, mtime): not
 # tried again until the file changes, or they would use up every pass.
 _FAILED: dict[str, tuple[int, float]] = {}
@@ -53,6 +56,35 @@ def thumb_path(video: Path) -> Path:
 
 def _specs_path() -> Path:
     return bgjobs.jobs_root().parent / "anime_thumb_specs.json"
+
+
+def _done_path() -> Path:
+    return bgjobs.jobs_root().parent / "anime_thumbs_done.json"
+
+
+def _load_done() -> None:
+    """What was known before the restart, once per state folder; looked at anew when it is a week old."""
+    path = _done_path()
+    if _done_loaded == [path]:
+        return
+    _done_loaded[:] = [path]
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if time.time() - float(raw["at"]) < _DONE_KEEP:
+            _DONE.update({key: (float(mtime), str(spec)) for key, (mtime, spec) in raw["done"].items() if key not in _DONE})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def _save_done(before: int) -> None:
+    if len(_DONE) == before:
+        return
+    try:
+        at = float(json.loads(_done_path().read_text(encoding="utf-8"))["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        at = 0.0
+    fresh = time.time() - at < _DONE_KEEP
+    write_json(_done_path(), {"at": at if fresh else time.time(), "done": _DONE})
 
 
 def _load_specs() -> dict:
@@ -87,6 +119,7 @@ def regenerate() -> None:
     _save_specs(specs)
     _DONE.clear()
     _FAILED.clear()
+    _done_path().unlink(missing_ok=True)
 
 
 def position(duration: float) -> float:
@@ -184,6 +217,8 @@ def sweep(root: Path, *, limit: int) -> dict[str, int]:
     specs = _load_specs()
     spec = current_spec(specs)
     made = remaining = failed = 0
+    _load_done()
+    before = len(_DONE)
     written: list[Path] = []
     for row in library_walk.files([root]):
         key, mtime, size = row["path"], float(row["mtime"]), int(row["size"])
@@ -209,6 +244,7 @@ def sweep(root: Path, *, limit: int) -> dict[str, int]:
             _FAILED[key] = (size, mtime)
             failed += 1
             log.warning("No thumbnail could be taken from %s", video.name)
+    _save_done(before)
     if written:
         # Read again first: a regenerate asked for meanwhile is kept.
         fresh = _load_specs()

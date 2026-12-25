@@ -140,6 +140,21 @@ def existing(rel: str) -> list[Path]:
     return [path for path in locations(rel) if path.is_file()]
 
 
+def held(rows: dict[str, Pairs] | None = None) -> dict[int, dict[int, list[Path]]]:
+    """Every entry's episodes with a file, in the library or staged, from the held library tree: for a pass over
+    all of them. ``on_disk`` asks the drive about each file: seven thousand of them at 13 ms each kept G: busy for
+    minutes, every ten minutes (Dec 2026)."""
+    from bankai.web import library_walk
+
+    there = {row["path"] for row in library_walk.files([anime_root(), staging_root()])}
+    found: dict[int, dict[int, list[Path]]] = {}
+    for rel, pairs in (rows if rows is not None else _read()).items():
+        paths = [path for path in locations(rel) if str(path) in there]
+        for aid, episode in pairs if paths else ():
+            found.setdefault(aid, {}).setdefault(episode, []).extend(paths)
+    return found
+
+
 def on_disk(anilist_id: int, *, rows: dict[str, Pairs] | None = None) -> dict[int, list[Path]]:
     """One entry's episodes that have a file, and those files."""
     found: dict[int, list[Path]] = {}
@@ -151,19 +166,25 @@ def on_disk(anilist_id: int, *, rows: dict[str, Pairs] | None = None) -> dict[in
 
 
 def library_episodes(
-    anilist_ids: Iterable[int], *, rows: dict[str, Pairs] | None = None
+    anilist_ids: Iterable[int], *, rows: dict[str, Pairs] | None = None, from_tree: bool = False
 ) -> tuple[dict[int, dict[int, list[Path]]], dict[Path, set[str]]]:
     """Each entry's episodes with a file in the library itself, and those files.
 
     Also returns the names in each folder looked at, which hold the subtitle
     files beside an episode. A folder is listed once rather than a stat per
     file: over /mnt/g a stat is ~5 ms, and the long shows have a thousand episodes.
+    ``from_tree``: from the held library tree, up to a few minutes old, for a pass over the whole library.
     """
+    from bankai.web import library_walk
+
     entries = by_entry(rows)
     listed: dict[Path, set[str]] = {}
+    names = library_walk.lister([anime_root()]) if from_tree else None
 
     def present(path: Path) -> bool:
-        if path.parent not in listed:
+        if path.parent not in listed and names is not None:
+            listed[path.parent] = set(names(path.parent) or ())
+        elif path.parent not in listed:
             try:
                 listed[path.parent] = {child.name for child in path.parent.iterdir()}
             except OSError:
