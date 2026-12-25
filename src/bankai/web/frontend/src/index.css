@@ -1,128 +1,236 @@
 @import 'tailwindcss';
-/* @zonsh/ui from npm, its stylesheet trimmed for bankai (generated: scripts/zon-styles.mjs). */
+/* @zonsh/ui from npm, its stylesheet trimmed for bankai (generated: scripts/zon-styles.mjs): the parts' behaviour. */
 @import './zon.css';
+@import './type.css';
 
 /* ---------------------------------------------------------------------------
-   bankai on zon/ui. Everything visual comes from zon: its tokens, the
-   material utilities (material-primary / -raised / -row / -field / -menu,
-   surface-card, surface-container), Licht for type and the components of
-   @zonsh/ui (npm). The app is always dark (<html class="dark">).
+   bankai's look (Dec 2026). docs/agents/frontend.md says what is what.
 
-   One departure from zon's monochrome rule, by choice: the few colours that
-   carry meaning stay -- completion, the encode badges, transfers, the type
-   colours of the relation graph. zon defines --success and --destructive;
-   these add the rest, in the same lightness as zon's success.
+   Ground   blackened plum, three steps (--background, --card, --raised)
+   Ink      bone (--foreground), two softer steps
+   Crimson  --brand: where you are, what is ticked, what waits for you. Never an error, never a plain button.
+   Cut      one slant everywhere (--cut): the place you are in, the edge of anything that fills up.
+   Type     Archivo, wide where a page speaks, narrow where it counts (type.css).
+
+   zon/ui supplies behaviour; every one of its material tokens is set here, flat.
    --------------------------------------------------------------------------- */
 
 :root,
 .dark {
-  --info: oklch(0.74 0.14 245);
-  --warning: oklch(0.78 0.15 75);
-  --transfer: oklch(0.75 0.17 300);
-  --starting: oklch(0.52 0.15 255);
-  --extract: oklch(0.78 0.13 225);
-  --torrent: oklch(0.74 0.21 330);
-  --repack: oklch(0.78 0.14 190);
-  /* bankai's mark: crimson, deeper than --destructive so the logo never reads as an error (Nov 2026).
-     The app is always dark; favicon.svg keeps #b3122e for a light tab. */
-  --brand: #e0283f;
+  --background: oklch(0.158 0.014 350);
+  --card: oklch(0.192 0.017 350);
+  --raised: oklch(0.236 0.02 350);
+  --lifted: oklch(0.282 0.024 350);
+  --foreground: oklch(0.955 0.011 70);
+  --foreground-soft: oklch(0.83 0.014 40);
+  --muted-foreground: oklch(0.68 0.02 10);
+  --card-foreground: var(--foreground);
+  --popover: var(--raised);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: oklch(0.17 0.02 350);
+  --secondary: var(--card);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--raised);
+  --accent: var(--raised);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.95 0.03 20 / 10%);
+  --input: oklch(0.95 0.03 20 / 16%);
+  --ring: var(--brand);
+
+  --brand: oklch(0.615 0.232 21);
+  --brand-ink: oklch(0.985 0.01 40);
+  --brand-deep: oklch(0.36 0.13 14);
+
+  /* What a colour says. Red-orange for what failed, so it never reads as the crimson above. */
+  --destructive: oklch(0.72 0.17 40);
+  --success: oklch(0.79 0.14 158);
+  --warning: oklch(0.83 0.14 85);
+  --info: oklch(0.77 0.11 235);
+  --transfer: oklch(0.76 0.13 300);
+  --starting: oklch(0.72 0.09 255);
+  --extract: oklch(0.8 0.1 215);
+  --torrent: oklch(0.77 0.15 340);
+  --repack: oklch(0.8 0.1 185);
+
+  /* zon's materials, flat. */
+  --control-surface: var(--raised);
+  --control-hover: var(--lifted);
+  --control-pressed: var(--card);
+  --control-edge: transparent;
+  --control-highlight: transparent;
+  --control-inner-edge: transparent;
+  --control-menu: oklch(0.222 0.02 350);
+  --control-muted: var(--muted-foreground);
+  --control-focus: var(--brand);
+  --control-thumb: var(--muted-foreground);
+  --control-thumb-on: var(--brand-ink);
+  --field-surface: oklch(0.13 0.012 350);
+  --field-edge: oklch(0.95 0.03 20 / 13%);
+  --field-inset: transparent;
+  --primary-fill: var(--foreground);
+  --primary-fill-hover: oklch(1 0 0);
+  --primary-fill-pressed: oklch(0.86 0.014 60);
+  --primary-text: var(--primary-foreground);
+  --primary-text-shadow: none;
+  --primary-shadow: 0 0 0 0 transparent;
+  --primary-shadow-pressed: 0 0 0 0 transparent;
+  --page-glow: transparent;
+  --page-tone: var(--background);
+
+  --font-body: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Archivo Wide Cut', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Archivo Narrow Cut', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+
+  /* Small and square; only what floats is rounded at all. */
+  --radius-button: 3px;
+  --radius-control: 3px;
+  --radius-item: 2px;
+  --radius-checkbox: 2px;
+  --radius-card: 0px;
+  --control-h-sm: 26px;
+  --control-h: 32px;
+  --control-h-lg: 38px;
+  --icon-button: 30px;
+  --density: 0.86;
+  --check-size: 16px;
+  --switch-w: 30px;
+  --switch-h: 17px;
+  --switch-thumb: 13px;
+  --kbd-h: 18px;
+  --hairline-opacity: 100%;
+  --card-space: 14px;
+  --card-space-sm: 16px;
+  --card-space-md: 16px;
+  --duration: 130ms;
+
+  --cut: 9px;
+  --page-gutter: 0.875rem;
+}
+@media (width >= 48rem) {
+  :root { --page-gutter: 1.125rem; }
 }
 
 @theme inline {
-  --color-info: var(--info);
-  --color-warning: var(--warning);
   --color-transfer: var(--transfer);
   --color-starting: var(--starting);
   --color-extract: var(--extract);
   --color-torrent: var(--torrent);
   --color-repack: var(--repack);
   --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-deep: var(--brand-deep);
+  --color-raised: var(--raised);
+  --color-lifted: var(--lifted);
+  --color-line: var(--border);
+  --font-display: var(--font-heading);
+  --font-kanji: 'Bankai Kanji';
+}
+
+@layer base {
+  html, body { background: var(--background); }
+  body {
+    font-size: 14px;
+    line-height: 1.45;
+    text-rendering: auto;
+  }
+  h1, h2, h3, h4 {
+    font-weight: 680;
+    letter-spacing: -0.012em;
+    line-height: 1.15;
+  }
+  ::selection { background: var(--brand); color: var(--brand-ink); }
+}
+
+@layer components {
+  /* A dialog lists things and wants the room; a question (`data-confirm`, size sm, alerts) keeps its own size. */
+  [data-slot='dialog-content']:not([data-size='sm']):not([data-confirm]) {
+    min-width: min(80vw, 100%);
+    min-height: min(80dvh, 100%);
+  }
+  [data-slot='dialog-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 680; }
+
+  /* What fills up ends in the cut: every meter, progress bar and `.fill`. */
+  [data-slot='meter-track'], [data-slot='progress-track'] {
+    border: 0;
+    border-radius: 0;
+    background: oklch(0.95 0.03 20 / 11%);
+    box-shadow: none;
+  }
+  [data-slot='meter-indicator'], [data-slot='progress-indicator'] {
+    border-radius: 0;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  }
+
+  /* Tables: hairlines, a narrow header, tight rows. */
+  [data-slot='table'] { font-size: 13px; }
+  [data-slot='table-head'] {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 560;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: var(--muted-foreground);
+  }
+  [data-slot='table-head'] button { text-transform: none; }
+  [data-slot='table-container'] { background: transparent; border-radius: 0; }
+  [data-slot='table-container'][data-variant='card'] { border-inline: 0; background: transparent; box-shadow: none; }
+
+  [data-slot='card'] { background: var(--card); border-color: var(--border); box-shadow: none; }
+  [data-slot='card-title'] { font-size: 15px; font-weight: 680; }
+
+  [data-slot='empty-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 640; }
 }
 
 @layer utilities {
-  /* Job logs: keep the console's own line breaks. */
-  .ansi-log {
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
+  .font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0.002em; }
+  .font-kanji { font-family: 'Bankai Kanji'; font-weight: 400; line-height: 1; }
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 560; letter-spacing: 0.01em; text-transform: none; color: var(--muted-foreground); }
+  .wide { font-family: var(--font-heading); }
 
-  /* A plain table on a page runs the full width of the page, out to the
-     sidebar and the window edge; its first and last cells keep the text in
-     line with the page's gutter. Tables in dialogs, drawers and cards stay put. */
+  /* The cut. `cut` slants both ends (a place you are in), `cut-end` the right one (something filling up). */
+  .cut { clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+  .cut-end { clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+
+  /* Job logs keep the console's own line breaks, and a real monospace. */
+  .ansi-log { white-space: pre-wrap; word-break: break-word; font-family: 'Licht Mono', ui-monospace, monospace; }
+
+  /* A plain table on a page runs to the window's edges; its outer cells stay in line with the gutter. */
   main [data-slot='table-container'][data-variant='plain']:not([data-slot='card'] *) {
     margin-inline: calc(var(--page-gutter, 0px) * -1);
     width: calc(100% + 2 * var(--page-gutter, 0px));
     max-width: none;
   }
 
-  /* Its header row sits on the secondary surface rather than the near-black page,
-     like the sidebar, so the column names read as a band above the rows. */
-  main [data-slot='table'][data-variant='plain'] > thead {
-    background-color: var(--secondary);
+  /* Out to the window's edges, with the gutter given back inside. */
+  .bleed { margin-inline: calc(var(--page-gutter) * -1); padding-inline: var(--page-gutter); }
+
+  .data-row { transition: background-color var(--duration) var(--ease); }
+  .data-row:active { background-color: var(--control-hover); }
+
+  /* The app's scrolling areas are opaque: they scroll on the compositor. */
+  .page-ground { background-color: var(--background); }
+
+  /* A card out of view is not styled, laid out, painted or its poster decoded until it comes near. */
+  .poster-card, .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+  .poster-card img { transition: scale 260ms var(--ease); }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .poster-card:hover img { scale: 1.035; }
   }
 
-  /* Dense library rows. The whole row is the control, so it gets the press
-     feedback a button would -- background rather than scale, since a
-     full-width row scaling reads as the table itself shifting. */
-  .data-row {
-    transition:
-      background-color var(--duration) var(--ease),
-      border-color var(--duration) var(--ease);
-  }
-  .data-row:active {
-    background-color: var(--control-hover);
-  }
+  .press { transition: scale 120ms var(--ease), background-color var(--duration) var(--ease), color var(--duration) var(--ease); }
+  .press:active { scale: 0.975; }
 
-  /* bankai: zon's page ground, painted by the app's scrolling area itself (lib/ground.ts bakes
-     the grain into --page-ground-tile): opaque, the area scrolls on the compositor instead of
-     being painted again every frame. It scrolls with the page; at the top it is body's exactly,
-     the light lined up with the window (100vw, from the right edge) as body's fixed one is. */
-  .page-ground {
-    background-color: var(--background);
-    background-image: radial-gradient(110% 65% at 50% -10%, var(--page-glow), transparent 60%), var(--page-ground-tile, none);
-    background-size: 100vw 100vh, 200px 200px;
-    background-position: right top, left top;
-    background-repeat: no-repeat, repeat;
-    background-attachment: local;
-  }
-
-  /* Poster cards lift rather than scale: a poster growing crops its own art. */
-  /* A card scrolled out of view is not styled, laid out or painted -- nor its poster
-     decoded -- until it comes near; its last size holds its place. Hundreds of covers
-     (the blacklist, the libraries) were all decoded on opening. */
-  .poster-card,
-  .offscreen-skip {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 340px;
-  }
-
-  .poster-card {
-    transition:
-      border-color var(--duration) var(--ease),
-      box-shadow var(--duration) var(--ease),
-      transform var(--duration) var(--ease);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .poster-card:hover {
-      transform: translateY(-2px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .data-row,
-    .poster-card {
-      transition-property: background-color, border-color, color;
-    }
-    .poster-card:hover {
-      transform: none;
-    }
-  }
+  .no-bar { scrollbar-width: none; }
+  .no-bar::-webkit-scrollbar { display: none; }
 }
 
-/* Dialogs take at least 80% of the window, both ways (the user's word, Nov 2026): a dialog that lists
-   things -- a torrent's files, releases, episodes -- had a third of a large screen and scrolled in a
-   box of ten rows. Alert dialogs (another slot), the small size and dialogs marked `data-confirm` --
-   a question and its buttons -- keep their own size; larger ones (the relation graphs) keep theirs. */
-[data-slot='dialog-content']:not([data-size='sm']):not([data-confirm]) {
-  min-width: min(80vw, 100%);
-  min-height: min(80dvh, 100%);
-}
+/* Over zon's own utilities, so outside the layers. */
+/* A chosen segment is lit, not raised. */
+[data-slot='toggle-group'], [data-slot='tabs-list'] { background: transparent; border-color: transparent; padding: 0; gap: 1px; box-shadow: none; }
+[data-slot='toggle-group'] > *:not([data-slot='toggle-group-indicator']) { padding-inline: 9px; }
+[data-slot='toggle-group-indicator'], [data-slot='tabs-indicator'] { background: var(--lifted); box-shadow: none; border: 0; border-radius: 2px; }
+
+[data-slot='checkbox'] { background: transparent; border-color: oklch(0.95 0.03 20 / 28%); box-shadow: none; }
+[data-slot='checkbox'][data-checked], [data-slot='checkbox'][data-indeterminate] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: none; }
+[data-slot='switch'][data-checked] { background: var(--brand); }

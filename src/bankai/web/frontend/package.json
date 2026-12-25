@@ -15,6 +15,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@fontsource-variable/archivo": "^5.3.1",
     "@tanstack/react-virtual": "^3.14.26",
     "@xyflow/react": "^12.12.0",
     "@zonsh/ui": "^0.7.0",

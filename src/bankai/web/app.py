@@ -3338,6 +3338,11 @@ def create_app() -> Any:
     from bankai.web.routes import artwork_lab as _routes_artwork_lab
 
     _routes_artwork_lab.register(app, locals())
+
+    # -- the pictures and facts titles are drawn with (web/title_art.py) --
+    from bankai.web.routes import title_art as _routes_title_art
+
+    _routes_title_art.register(app, locals())
     _encode_stamp = _exported["_encode_stamp"]
     _manga_releases_stamp = _exported["_manga_releases_stamp"]
     _mas_inputs = _exported["_mas_inputs"]

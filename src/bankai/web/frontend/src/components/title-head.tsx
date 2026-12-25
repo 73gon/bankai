@@ -1,0 +1,80 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Play, Star } from 'lucide-react';
+import { cn } from '@zonsh/ui';
+import { api, type TitleArt, type TitleFacts } from '@/lib/api';
+import { sized } from '@/lib/title-art';
+import { AnimePoster } from '@/components/AnimePoster';
+
+/**
+ * The head of an open title: its backdrop fading into the page, its logo (or its name, set wide), a line of facts,
+ * the plot, and what can be done with it. Anything of the page's own goes in `facts` (small, inline) and `actions`.
+ */
+export function TitleHead({ art, title, sub, poster, facts, actions, children, className }: {
+  art?: TitleArt;
+  title: string;
+  /** Under the name: another title, the folder. */
+  sub?: ReactNode;
+  poster?: string | null;
+  facts?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const [found, setFound] = useState<TitleFacts | null>(null);
+  const [logoGone, setLogoGone] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
+  const id = art?.id;
+  useEffect(() => {
+    setFound(null);
+    setWhole(false);
+    if (!id) return;
+    let alive = true;
+    api.titleFacts(id).then((answer) => { if (alive) setFound(answer); }, () => undefined);
+    return () => { alive = false; };
+  }, [id]);
+  const text = found?.text?.en?.plot ? found.text.en : found?.text?.de;
+  const logo = art?.logo && logoGone !== art.logo ? sized(art.logo, 'w500') : undefined;
+  return (
+    <header className={cn('bleed relative isolate flex min-h-72 flex-col justify-end overflow-hidden pb-4 pt-10', className)}>
+      {art?.backdrop && (
+        <div className='absolute inset-y-0 right-0 -z-10 w-full lg:w-[78%]' aria-hidden='true'>
+          <img key={art.backdrop} src={sized(art.backdrop, 'w1280')} alt='' decoding='async' className='h-full w-full object-cover object-[50%_22%] transition-opacity duration-300 starting:opacity-0' />
+          <div className='absolute inset-0 bg-linear-to-r from-background via-background/55 to-background/5' />
+          <div className='absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-background via-background/70 to-transparent' />
+        </div>
+      )}
+      <div className='flex items-end gap-5'>
+        {!art?.backdrop && <AnimePoster url={poster ?? art?.poster} title={title} className='w-32 shrink-0 max-sm:hidden' />}
+        <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
+          {logo ? (
+            <h1 className='m-0'>
+              <img src={logo} alt={title} onError={() => setLogoGone(art!.logo)} className='max-h-28 max-w-[min(24rem,80%)] object-contain object-left-bottom drop-shadow-[0_2px_14px_rgb(0_0_0/0.55)]' />
+            </h1>
+          ) : <h1 className='max-w-[24ch] text-[clamp(1.6rem,3.2vw,2.75rem)] leading-[1.02] font-[760]'>{title}</h1>}
+          <div className='flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[13px] text-foreground-soft'>
+            {logo && <span className='font-semibold text-foreground'>{title}</span>}
+            {sub}
+            {art?.year && <span>{art.year}</span>}
+            {found?.rating ? <span className='flex items-center gap-1'><Star className='size-3 fill-current text-warning' />{found.rating.toFixed(1)}</span> : null}
+            {found?.runtime ? <span>{found.runtime} min</span> : null}
+            {found?.age_rating && <span>{found.age_rating}</span>}
+            {found?.genres?.length ? <span className='text-muted-foreground'>{found.genres.filter((genre) => genre !== 'Anime').slice(0, 4).join(', ')}</span> : null}
+            {found?.trailer_youtube && (
+              <a href={`https://www.youtube.com/watch?v=${found.trailer_youtube}`} target='_blank' rel='noreferrer' className='flex items-center gap-1 hover:text-foreground focus-ring'>
+                <Play className='size-3' /> Trailer
+              </a>
+            )}
+            {facts}
+          </div>
+          {text?.plot && (
+            <button type='button' onClick={() => setWhole((on) => !on)} className={cn('max-w-[72ch] cursor-pointer whitespace-pre-line text-left text-[13.5px] leading-snug text-foreground-soft focus-ring', !whole && 'line-clamp-2')}>
+              {text.plot}
+            </button>
+          )}
+          {actions && <div className='mt-1 flex flex-wrap items-center gap-1.5'>{actions}</div>}
+        </div>
+      </div>
+      {children}
+    </header>
+  );
+}

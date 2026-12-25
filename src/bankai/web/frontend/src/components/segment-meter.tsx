@@ -31,13 +31,13 @@ export function SegmentMeter({ parts, total, className, title }: { parts: MeterP
   }
   return (
     <div
-      className={cn('flex h-[13px] items-center gap-[2px] overflow-hidden rounded-[3px] border border-field-edge bg-field-surface px-[2px] shadow-field', className)}
+      className={cn('flex h-[6px] items-center gap-[2px] overflow-hidden', className)}
       title={title}
       role='img'
       aria-label={title}
     >
       {Array.from({ length: SEGMENTS }, (_, index) => (
-        <span key={index} className={cn('h-[7px] min-w-px flex-1 rounded-[1px]', filled[index] ?? 'bg-control-surface')} />
+        <span key={index} className={cn('h-full min-w-px flex-1', filled[index] ?? 'bg-foreground/12')} />
       ))}
     </div>
   );

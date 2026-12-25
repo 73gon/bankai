@@ -216,8 +216,6 @@ export default function AnimeQueue() {
         empty={jobs.length === 0}
         what='Anime'
         filtered={filtered}
-        showCompleted={showCompleted}
-        emptyHint='Automatic and manual Erai downloads will appear here.'
         onClearFilters={clearFilters}
       >
         <Table variant='plain' className='min-w-[900px] table-fixed'>

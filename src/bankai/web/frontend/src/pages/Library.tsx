@@ -1201,8 +1201,6 @@ export default function Library() {
         empty={filtered.length === 0}
         what='Movies & Shows'
         filtered={filter.trim() !== '' || status !== 'all'}
-        showCompleted={showCompleted}
-        emptyHint='Queue a title from Discover or Search: it will appear here.'
         onClearFilters={() => {
           setQuery('');
           setStatus('all');

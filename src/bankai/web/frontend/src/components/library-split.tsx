@@ -138,12 +138,10 @@ export function LibrarySplit({
         <ResizablePanel id='list' defaultSize='40%' minSize='18rem' className='page-ground [--page-gutter:0px]'>{list}</ResizablePanel>
         <ResizableHandle />
         <ResizablePanel id='detail' minSize='28rem'>
-          <div className='page-ground flex h-full flex-col gap-6 overflow-y-auto px-(--page-gutter) pb-5 pt-3'>
+          <div className='page-ground relative flex h-full flex-col gap-4 overflow-y-auto px-(--page-gutter) pb-5'>
             {open ? (
               <>
-                <div className='flex justify-end'>
-                  <Button variant='ghost' size='icon-sm' onClick={onClose} aria-label='Close'><X /></Button>
-                </div>
+                <Button variant='ghost' size='icon-sm' onClick={onClose} aria-label='Close' className='absolute right-3 top-3 z-20 bg-background/60'><X /></Button>
                 {children}
               </>
             ) : (

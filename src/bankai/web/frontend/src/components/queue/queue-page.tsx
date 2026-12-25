@@ -18,7 +18,6 @@ import {
   Checkbox,
   Empty,
   EmptyActions,
-  EmptyDescription,
   EmptyTitle,
   InputGroup,
   InputGroupAddon,
@@ -93,10 +92,10 @@ export function QueueProgress({ percent, label, speed, secondsLeft, swarm, tone 
 }) {
   const value = Math.max(0, Math.min(100, percent ?? 0));
   return (
-    <div className='flex min-w-36 flex-col gap-2'>
-      <span className='flex items-center gap-1.5 whitespace-nowrap font-mono text-xs tabular-nums'>
+    <div className='flex min-w-36 flex-col gap-1'>
+      <span className='flex items-baseline gap-1.5 whitespace-nowrap font-mono text-[12.5px]'>
         {label && <span className={tone === 'transfer' ? 'text-transfer' : tone === 'repack' ? 'text-repack' : 'text-muted-foreground'}>{label}</span>}
-        <span>{Math.round(value)}%</span>
+        <span className='font-[640] text-foreground'>{Math.round(value)}%</span>
         {/* Speed and time left while downloading, as qBittorrent's tab shows them. */}
         {speed ? (
           <span className='text-muted-foreground'>
@@ -104,10 +103,10 @@ export function QueueProgress({ percent, label, speed, secondsLeft, swarm, tone 
           </span>
         ) : <SwarmNote swarm={swarm} />}
       </span>
-      <div className='h-1.5 overflow-hidden rounded-full bg-secondary'>
+      <div className='h-1.5 overflow-hidden bg-foreground/11'>
         <div
           className={cn(
-            'h-full rounded-full transition-[width,background-color]',
+            'h-full cut-end [--cut:3px] transition-[width,background-color]',
             tone === 'transfer' ? 'bg-transfer' : tone === 'repack' ? 'bg-repack' : 'bg-primary',
           )}
           style={{ width: `${value}%` }}
@@ -129,17 +128,16 @@ export function QueueHeader({ filters, showCompleted, onShowCompleted, completed
   children?: ReactNode;
 }) {
   return (
-    <div className='flex flex-wrap items-center justify-between gap-3'>
+    <div className='flex flex-wrap items-center justify-between gap-2'>
       {filters}
-      <div className='flex items-center gap-3'>
+      <div className='flex items-center gap-2'>
         {children}
-        <label className='flex items-center gap-2 whitespace-nowrap text-sm text-foreground'>
+        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap text-[13px] text-foreground-soft'>
           <Switch checked={showCompleted} onCheckedChange={onShowCompleted} aria-label={`Show completed ${completedLabel}`} />
-          Show completed
+          Done too
         </label>
-        <Button variant='secondary' onClick={onRefresh} disabled={loading}>
-          <RefreshCw data-icon='inline-start' className={loading ? 'animate-spin' : ''} />
-          Refresh
+        <Button size='icon-sm' variant='ghost' onClick={onRefresh} disabled={loading} aria-label='Refresh' title='Refresh'>
+          <RefreshCw className={loading ? 'animate-spin' : ''} />
         </Button>
       </div>
     </div>
@@ -178,8 +176,8 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   return (
-    <div className='flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full'>
-      <InputGroup className='min-w-64 flex-1 sm:max-w-sm'>
+    <div className='flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:basis-full'>
+      <InputGroup className='w-56 max-sm:w-full'>
         <InputGroupAddon>
           <Search aria-hidden='true' />
         </InputGroupAddon>
@@ -193,7 +191,7 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
               onQuery('');
             }
           }}
-          placeholder='Filter by title…'
+          placeholder='Title'
           aria-label={`Filter ${what} by title`}
         />
         {query && (
@@ -216,7 +214,7 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
         {chips.map((chip) => (
           <ToggleGroupItem key={chip.value} value={chip.value} aria-label={chip.label}>
             <span>{chip.label}</span>
-            <span className='font-mono text-[0.65rem] tabular-nums opacity-70'>{chip.count}</span>
+            <span className='font-mono text-[11.5px] text-muted-foreground'>{chip.count}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -225,14 +223,11 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
 }
 
 /** The spinner while nothing is there yet, the empty state, or the table. */
-export function QueueBody({ loading, empty, what, filtered, showCompleted, emptyHint, onClearFilters, children }: {
+export function QueueBody({ loading, empty, what, filtered, onClearFilters, children }: {
   loading: boolean;
   empty: boolean;
   what: string;
   filtered: boolean;
-  showCompleted: boolean;
-  /** Under "<what> queue is empty": where its jobs come from. */
-  emptyHint: string;
   onClearFilters: () => void;
   children: ReactNode;
 }) {
@@ -242,10 +237,8 @@ export function QueueBody({ loading, empty, what, filtered, showCompleted, empty
   if (empty) {
     return (
       <Empty>
-        <EmptyTitle>{filtered ? `No matching ${what} downloads` : showCompleted ? `${what} queue is empty` : `No unfinished ${what} downloads`}</EmptyTitle>
-        <EmptyDescription>
-          {filtered ? 'No job matches this title and status combination.' : showCompleted ? emptyHint : 'Completed downloads are hidden by default.'}
-        </EmptyDescription>
+        <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>空</span>
+        <EmptyTitle>{filtered ? 'Nothing matches' : 'Nothing queued'}</EmptyTitle>
         {filtered && (
           <EmptyActions>
             <Button variant='secondary' onClick={onClearFilters}>Clear filters</Button>
@@ -274,9 +267,9 @@ export function QueueSelectionBar({ count, noun = 'job', onDelete, onClear, retr
 }) {
   if (count === 0) return null;
   return (
-    <div className='sticky bottom-6 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-control surface-container px-3 py-2 shadow-overlay transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
-      <span className='text-xs text-muted-foreground'>
-        <span className='font-mono tabular-nums text-foreground'>{count}</span> {noun}{count === 1 ? '' : 's'} selected
+    <div className='sticky bottom-6 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-[4px] bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.55)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
+      <span className='mr-2 text-[13px] text-foreground-soft'>
+        <span className='wide mr-1 text-[17px] font-[680] text-brand'>{count}</span> {noun}{count === 1 ? '' : 's'}
       </span>
       {children}
       {onRetry && retryable > 0 && (

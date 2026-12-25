@@ -1,8 +1,43 @@
 # Frontend (React SPA)
 
-How the SPA is built and the rules its pages follow.
+How the SPA is built and the rules its pages follow. Redesigned from the ground up in Dec 2026; the UI before it is
+the git tag `ui-before-redesign`, with its build and a screenshot of every page in `/home/malik/bankai-ui-before-redesign/`
+(`restore.sh` there puts it back).
 
-_Moved verbatim from AGENTS.md (Dec 2026); section numbers are the old ones._
+## 0. The design
+
+Built for one person, who knows what everything is. Dense, readable, quick with the keyboard.
+
+**Places** (`src/shell/places.ts`). Six, each a question, with its pages in the row under it: 今 Now (what is going on),
+審 Decide (every review), 蔵 Library, 探 Find, 列 Queue, 機 Machine (upkeep and settings). Addresses never change. Keys:
+`1`-`6` a place, `[` `]` the page beside, `/` or Ctrl+K the palette (`shell/palette.tsx`: any page, any library title, the
+same words handed to a search by `?q=`). The machine's vitals stand in the second row on every page (`shell/vitals.tsx`).
+On a phone the places are a bar at the bottom.
+
+**Look** (`src/index.css`, `src/type.css`).
+- Ground: blackened plum in steps, `bg-background` < `bg-card` < `bg-raised` < `bg-lifted` (hover, chosen). Depth is these
+  steps and hairlines (`border-border`); no shadow but under what floats, no gradient but over artwork.
+- Crimson `brand` means *you*: where you are, what is ticked or focused, what waits for you. Never an error
+  (`destructive` is red-orange), never a plain button. A page has at most one filled button (`Button`, bone); the rest are
+  `ghost` or `secondary`.
+- The cut: one slant. `cut` (both ends) is the place you are in, `cut-end` the edge of anything that fills up. Nowhere else.
+- Archivo in three widths: `.wide` / `h1`-`h4` for names and big numbers, the plain cut for text, `font-mono` (the narrow
+  cut, tabular) for numbers, file names, facts, times. A real monospace only in logs (`.ansi-log`).
+- Sizes: 13px is the working size, 12-12.5px for facts beside it, 11px for column heads only. Big numbers 30-34px `.wide`.
+- Square: 2-4px radii. No pills, no card inside a card, no box around a page's main content: it runs to the window's edges
+  (`bleed`, or `Table variant='plain'`).
+
+**Words.** No page titles, no descriptions, no hints saying what a thing does, no "Point at…". A label names; a `title`
+attribute may say the rest. Lines join facts with commas or gaps, not "·" chains. Sentence case. Times are short (`ago`,
+`lasting`, `timeUntil` in `lib/time.ts`). Empty: one short line, with the kanji 無 / 空 where the page is empty.
+
+**Parts.** `components/section.tsx` (`Section`: a name, a note, its actions; `Gauge`: one quantity in a line),
+`components/title-head.tsx` (`TitleHead`: an open title's backdrop, logo, facts, plot, actions; pictures by
+`useTitleArt()` in `lib/title-art.ts` from `/api/title-art`, `web/title_art.py`), `StatusTag` (a tinted word),
+`library-page.tsx`, `queue-page.tsx`, `SelectionBar`, `EpisodeBar`, `AnimePoster`. A page's controls are one line at its
+top: what it filters first, actions at the right, icon buttons with `aria-label` and `title` for refresh and rescan.
+
+**Motion.** Only what tells something: a fill growing, a poster under the pointer. Nothing opened from the keyboard moves.
 
 ## 6. Frontend tech stack
 
@@ -13,9 +48,9 @@ _Moved verbatim from AGENTS.md (Dec 2026); section numbers are the old ones._
 | CSS               | **Tailwind v4** (`@import 'tailwindcss'`) — no `tailwind.config.js`                  |
 | PostCSS           | `@tailwindcss/postcss` (replaces v3's `tailwindcss: {}`)                             |
 | Component library | zon/ui (`@zonsh/ui` from npm, on Base UI); `render` prop, no `asChild`               |
-| Theme             | zon tokens + material utilities (`@zonsh/ui`, trimmed in `src/zon.css`); status colours kept in `index.css`; the mark (`components/bankai-mark.tsx`, `public/favicon.svg`) is crimson, `--brand` / `text-brand` (#e0283f; #b3122e on a light tab) |
+| Theme             | §0; zon/ui's behaviour (`@zonsh/ui`, trimmed in `src/zon.css`), every one of its tokens set in `index.css` |
 | Dark mode         | Always on (`<html class="dark">`)                                                    |
-| Fonts             | Licht (zon.sh/licht) from the npm package `licht` (a dependency of `@zonsh/ui` too), bundled by Vite: Licht Serif (headings), Licht Sans (body/UI), Licht Mono (mono) |
+| Fonts             | Archivo (`@fontsource-variable/archivo`, faces in `src/type.css`), eight glyphs of Kaisei Tokumin for the places, Licht Mono in logs |
 | State             | React hooks only (no Redux/Zustand)                                                  |
 | API               | `src/lib/api.ts` — typed `fetch` wrappers, all endpoints relative to window origin   |
 
@@ -40,11 +75,8 @@ zon `Badge`, toasts come from `@/lib/toast` (`inBackground`: a dialog's work aft
 turning into the outcome). Run the dev server against live data with
 `BANKAI_API=http://seireitei:7003 npm run dev`.
 
-**No page headings, and tabs for related pages** (Dec 2026, the user's choice: the page is theirs alone). A page starts
-with its controls; no `h1`, no line saying what the page is. Pages that belong together share one sidebar entry
-(`tabs` in `App.tsx`'s nav lists: Settings, Upkeep, a Review and its Blacklist) and keep their addresses; `SectionTabs`
-draws the tabs over them. In the review tables (MasReview, AnimeGerman) the action column is sticky at the right edge,
-Peers and Indexer come at 1800 px, and on a phone the row's facts go under its title (`ReleaseLine`).
+In the review tables (MasReview, AnimeGerman) the action column is sticky at the right edge, and on a phone the row's
+facts go under its title (`ReleaseLine`).
 
 **One library, three times** (Nov 2026): what the anime, Movies & Shows and manga libraries share lives in
 `components/library/library-page.tsx` -- `useLibraryView(scope)` (grid / table / split, kept in the browser as
@@ -64,10 +96,6 @@ search, status chips with counts in the order work flows, `useQueueChips`), `Que
 is the model; Movies & Shows took it over (one tick per job row -- library rows are files, deleted by their own
 button; done and deleted hidden until Show completed).
 
-**Edge to edge** (Nov 2026, the system Library page and the Dashboard): panels are zon `Card variant='region'`
-with `border-x-0`, the page's gutter given back (`-mx-(--page-gutter)`), headings and panel contents padded by
-`px-(--page-gutter)`. Dense, part of the page rather than cards on it.
-
 **Library titles open as pages, not drawers** (Oct 30 2026). The anime, Movies & Shows and manga
 libraries read the open title from the address -- `/a/library?show=<key>`, `/mas/library?movie=<key>` /
 `?show=<key>`, `/m/library?series=<id>` -- and show it as its own page ("← Library"; opened from the list,
@@ -85,7 +113,7 @@ into the title cell (`inline`, by `priority`) before any goes. Episode columns a
 by encode (anime) or language (shows).
 
 **Speed** (Oct 30 2026, measured tab by tab in the browser; most of the lag was the browser, not the
-server). Pages are kept once visited (`App.tsx` `KeptPages`: React `<Activity>`, each page reading the
+server). Pages are kept once visited (`shell/kept-pages.tsx` `KeptPages`: React `<Activity>`, each page reading the
 address it was last shown at, memoised so a hidden page never renders again on someone else's click, its
 scroll position kept): coming back is instant, effects (fetching, polling) rest while hidden and run again
 when shown. A GET whose answer text is unchanged returns the same object (`lib/api.ts` `request`), so a
@@ -97,12 +125,8 @@ every visit), and show a spinner only while there is nothing to show yet. Poster
 `offscreen-skip` cards skip rendering out of view (`content-visibility`; not on fit-table rows: a
 contained row cannot be a subgrid). Slow tab endpoints are snapshots (`/api/genres`, `/api/tracks`,
 `/api/encode` too now).
-Scrolling areas paint zon's page ground themselves (`page-ground` in `index.css`: the app's `SidebarInset`, the
-libraries' grids and table bodies, both split panes): the grain is baked once into a tile by `lib/ground.ts`, the
-light from above drawn over it, `background-attachment: local`. See-through, they let body's ground show, but on a
-screen at 100% scaling Chrome then painted the whole page again every scroll frame and blended both grain layers anew
-(20-30 fps on the manga review); opaque, they scroll on the compositor (60). Flat `bg-background` hid the ground and
-the page looked black -- give a new page-level scroller `page-ground`. A long list of heavy cards is virtualized (`@tanstack/react-virtual`; the manga review: 178 cards,
+Scrolling areas are opaque (`page-ground`): see-through, Chrome painted the whole page again every scroll frame (20-30 fps on the
+manga review), opaque they scroll on the compositor (60) -- give a new page-level scroller `page-ground`. A long list of heavy cards is virtualized (`@tanstack/react-virtual`; the manga review: 178 cards,
 30,000 elements, a tick or a letter typed redrew them all in a third of a second), and search fields filter
 through `useDeferredValue` (Nov 2026).
 

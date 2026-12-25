@@ -6,7 +6,6 @@ import { AnimePoster } from '@/components/AnimePoster';
 import { useRememberedOpen } from '@/lib/prefs';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
-import { Card } from '@zonsh/ui';
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
@@ -165,7 +164,7 @@ export function LibraryHeader({
   return (
     <div className='flex flex-wrap items-center justify-between gap-2'>
       <div className='flex flex-wrap items-center gap-2 max-sm:w-full'>
-        <InputGroup className='w-60 max-sm:w-full'>
+        <InputGroup className='w-56 max-sm:w-full'>
           <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
           <InputGroupInput aria-label={search.label} placeholder={search.placeholder} value={search.value} onChange={(event) => search.onChange(event.target.value)} />
         </InputGroup>
@@ -174,8 +173,8 @@ export function LibraryHeader({
       <div className='flex flex-wrap items-center gap-2'>
         <ViewSwitch view={view} onView={onView} wide={wide} />
         {onRescan && (
-          <Button variant='secondary' onClick={onRescan} disabled={rescanning}>
-            <RefreshCw data-icon='inline-start' className={rescanning ? 'animate-spin' : ''} /> Rescan
+          <Button size='icon-sm' variant='ghost' onClick={onRescan} disabled={rescanning} aria-label='Rescan' title='Rescan the folders'>
+            <RefreshCw className={rescanning ? 'animate-spin' : ''} />
           </Button>
         )}
       </div>
@@ -189,7 +188,7 @@ export function ViewSwitch({ view, onView, wide }: { view: LibraryView; onView: 
   return (
     <ToggleGroup aria-label='Library view' value={[view]} onValueChange={(values) => { if (values[0]) onView(values[0] as LibraryView); }}>
       {items.map(([value, Icon, label]) => (
-        <ToggleGroupItem key={value} value={value} icon={<Icon />}>{label}</ToggleGroupItem>
+        <ToggleGroupItem key={value} value={value} icon={<Icon />} aria-label={label} title={label} />
       ))}
     </ToggleGroup>
   );
@@ -255,17 +254,17 @@ export function LibraryBody({
 export function PosterGrid({ children }: { children: ReactNode }) {
   return (
     <div className='page-ground min-h-0 flex-1 overflow-y-auto'>
-      <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7'>{children}</div>
+      <div className='grid grid-cols-[repeat(auto-fill,minmax(max(8.25rem,28%),1fr))] gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'>{children}</div>
     </div>
   );
 }
 
 /** A tag in a poster's corner: readable over any cover. */
-export const CORNER_TAG = 'bg-background/85 backdrop-blur-sm';
+export const CORNER_TAG = 'bg-background/90';
 
 /**
- * A title as a poster card: its cover with the title (and year) over it, tags in its corners, an
- * optional coloured rule under the cover (how complete it is), and a line of what it holds.
+ * A title as a poster card: its cover, tags in its corners, the title and year under it, an
+ * optional coloured rule along the cover's foot (how complete it is), and a line of what it holds.
  */
 export function PosterCard({
   cover,
@@ -302,36 +301,32 @@ export function PosterCard({
       onPointerLeave={onLeave}
       onFocus={onIntent}
       aria-label={'View ' + title}
-      className='block w-full cursor-pointer rounded-card text-left focus-ring'
+      className='poster-card group block w-full cursor-pointer text-left focus-ring'
     >
-      <Card className='poster-card h-full gap-0 overflow-hidden [--card-padding:0]'>
-        <div className='relative block w-full'>
-          <AnimePoster url={cover} title={title} />
-          {topLeft && <span className='absolute left-2 top-2'>{topLeft}</span>}
-          {topRight && <span className='absolute right-2 top-2'>{topRight}</span>}
-          <span className='absolute inset-x-0 bottom-0 bg-linear-to-t from-black via-black/75 to-transparent px-3 pb-2.5 pt-10 text-left text-sm font-medium leading-tight text-white'>
-            {bottomLeft && <span className='mb-1.5 block'>{bottomLeft}</span>}
-            {title}
-            {year ? <span className='ml-1.5 font-mono text-[0.68rem] font-normal tabular-nums text-white/70'>{year}</span> : null}
-          </span>
-        </div>
-        {rule && <span className={cn('block h-0.5 w-full', rule.className)} title={rule.label} aria-hidden='true' />}
-        {children && <div className='flex flex-col gap-2 p-3'>{children}</div>}
-      </Card>
+      <span className='relative block w-full overflow-hidden rounded-[2px]'>
+        <AnimePoster url={cover} title={title} className='rounded-none' />
+        {topLeft && <span className='absolute left-1.5 top-1.5'>{topLeft}</span>}
+        {topRight && <span className='absolute right-1.5 top-1.5'>{topRight}</span>}
+        {bottomLeft && <span className='absolute bottom-1.5 left-1.5'>{bottomLeft}</span>}
+        {rule && <span className={cn('absolute inset-x-0 bottom-0 h-[3px]', rule.className)} title={rule.label} aria-hidden='true' />}
+      </span>
+      <span className='mt-1.5 flex items-baseline gap-1.5 leading-tight'>
+        <span className='min-w-0 flex-1 truncate text-[13px] font-[600] group-hover:text-brand' title={title}>{title}</span>
+        {year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{year}</span> : null}
+      </span>
+      {children && <span className='mt-1 flex flex-col gap-1 font-mono text-[12px]'>{children}</span>}
     </button>
   );
 }
 
-/** A title opened outside the split view: a page of its own, "← Library" above it. */
+/** A title opened outside the split view: a page of its own, "← Library" over its head (components/title-head.tsx). */
 export function TitlePage({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   // In a modal the dialog's own close button is the way out.
   const embedded = useContext(LibraryAddressContext) !== null;
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-6'>
+    <div className='relative -mt-3.5 flex min-h-0 flex-1 flex-col gap-4'>
       {!embedded && (
-        <div>
-          <Button variant='ghost' size='sm' onClick={onBack}><ArrowLeft data-icon='inline-start' /> Library</Button>
-        </div>
+        <Button variant='ghost' size='sm' onClick={onBack} className='absolute left-0 top-3 z-10 -ml-2 bg-background/60'><ArrowLeft data-icon='inline-start' /> Library</Button>
       )}
       {children}
     </div>
@@ -341,7 +336,7 @@ export function TitlePage({ onBack, children }: { onBack: () => void; children: 
 /** The counts under a library: "245 series · 5,484 episodes · 3.67 TiB stored". */
 export function LibraryFooter({ children }: { children: ReactNode }) {
   return (
-    <footer className='flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 border-t border-border pt-2.5 text-xs text-muted-foreground'>
+    <footer className='flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 border-t border-border pt-2 font-mono text-[12.5px] text-muted-foreground'>
       {children}
     </footer>
   );
@@ -351,7 +346,7 @@ export function LibraryFooter({ children }: { children: ReactNode }) {
 export function FooterStat({ value, children, dot }: { value: ReactNode; children: ReactNode; dot?: string }) {
   return (
     <span className='flex items-center gap-1.5'>
-      {dot && <span className={cn('size-1.5 rounded-full', dot)} />}
+      {dot && <span className={cn('size-1.5', dot)} />}
       <span className='font-mono tabular-nums text-foreground'>{value}</span> {children}
     </span>
   );

@@ -5,8 +5,8 @@ export type StripTier = { label: string; className: string };
 export type Strip = Array<{ label: string; states: string }>;
 
 // Letters every strip shares; a show's own `tiers` name the rest.
-const MISSING: StripTier = { label: 'missing', className: 'bg-control-surface' };
-const NOT_AIRED: StripTier = { label: 'not aired yet', className: 'bg-control-surface opacity-40' };
+const MISSING: StripTier = { label: 'missing', className: 'bg-foreground/12' };
+const NOT_AIRED: StripTier = { label: 'not aired yet', className: 'bg-foreground/12 opacity-40' };
 const STAGED: StripTier = { label: 'in staging', className: 'bg-info/45' };
 // Season breaks only while there are few enough of them to leave the bar readable.
 const MAX_BREAKS = 8;
@@ -62,14 +62,14 @@ export function EpisodeBar({ strip: whole, tiers, className, label }: { strip: S
       role='img'
       aria-label={label}
       className={cn(
-        'flex h-[13px] w-[110px] shrink-0 items-center overflow-hidden rounded-[3px] border border-field-edge bg-field-surface px-[2px] shadow-field',
+        'flex h-[6px] w-[110px] shrink-0 items-center overflow-hidden',
         breaks && 'gap-[2px]',
         className,
       )}
     >
       {strip.map((season, index) => (
         // Square ends: a season break is a plain cut, not a row of rounded pills.
-        <div key={index} className='flex h-[7px] min-w-px' style={{ flexGrow: Math.max(1, season.states.length), flexBasis: 0 }}>
+        <div key={index} className='flex h-full min-w-px' style={{ flexGrow: Math.max(1, season.states.length), flexBasis: 0 }}>
           {runs(season.states).map((run) => {
             const tier = tierOf(run.letter, tiers);
             const episodes = run.length === 1 ? `E${run.from}` : `E${run.from}–${run.from + run.length - 1}`;

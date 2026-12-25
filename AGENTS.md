@@ -82,9 +82,11 @@ src/bankai/
     media.py                 ffprobe probe + repack helpers
     review.py                Per-file review state (stage / delay_ms / fps / drift)
     server.py                Static-file / SPA serving
+    title_art.py             Backdrop, logo, poster and facts of every library title, from library.db, for the UI
     frontend/                Vite + React + Tailwind v4 SPA
       src/
-        App.tsx              App shell: zon Sidebar (icon rail when collapsed, Ctrl+B; a sheet on mobile); `tabs` of an entry: pages sharing it
+        App.tsx              App shell: the six places, their pages, the keys (docs/agents/frontend.md §0)
+        shell/               places.ts (where everything is), palette, vitals, kept-pages (every page by its address)
         pages/
           Library.tsx        Movies & Shows queue table (its studio: components/review/waveform-review.tsx)
           Discover.tsx       TMDB popular grid
@@ -94,7 +96,6 @@ src/bankai/
         components/          bankai's own parts (StatusTag, SortHeader, CollectionGraph, …)
         lib/api.ts           Typed fetch wrappers for every API endpoint
       index.html             <html class="dark"> — dark mode always on
-      tailwind.config.js     DELETED — v4 uses CSS-only config
       postcss.config.js      @tailwindcss/postcss (v4)
 tests/                       pytest — the whole suite passes (~1,760 tests, ~4 min)
 ```
@@ -264,7 +265,7 @@ down hung the next test waiting on it.
 | `movies-and-shows.md` | Torrents page and `direct-download`, a match renames, the German review, whether seeds are really there, artwork and its rules, uploaders followed, followed shows |
 | `manga.md` | Manga and light novels: identity, names, library, releases, chapters, auto review, plan, collections |
 | `genres-and-library.md` | Curated genres, FSK age ratings, the Library page and moves between roots, the library index for ZonTV |
-| `frontend.md` | The SPA: zon/ui, fonts, shared library and queue components, split view, speed rules |
+| `frontend.md` | The SPA: its design (places, look, words, parts), zon/ui, shared library and queue components, speed rules |
 | `dub-pipeline.md` | The original dub pipeline: extraction, torrent, sync, remux, drift, review state, `_is_german`, torrent guards |
 | `legacy-windows.md` | keller's disabled Windows service, the dark mediaserver, PowerShell pitfalls, old one-liners |
 

@@ -100,6 +100,7 @@ export const pagePaths = {
   masLibrary: '/api/mas/library?include_episodes=true&rescan=false',
   mangaReview: '/api/manga/review',
   mangaLibrary: '/api/manga/library',
+  titleArt: '/api/title-art',
 } as const;
 
 export function animeQueuePath(page = 0, pageSize = 100, includeDone = false, filters: AnimeQueueFilters = {}): string {
@@ -253,6 +254,34 @@ export interface StorageUsage {
 }
 
 // ---- Dashboard ----------------------------------------------------------
+
+/** A library title's pictures and ids (web/title_art.py), from the library index. */
+export interface TitleArt {
+  id: string;
+  kind: 'movie' | 'show';
+  library: string;
+  name: string;
+  year: number | null;
+  tmdb_id: number | null;
+  anilist_ids: number[];
+  backdrop: string | null;
+  logo: string | null;
+  poster: string | null;
+}
+
+/** Its facts, for the head of its page. */
+export interface TitleFacts {
+  id: string;
+  text: Partial<Record<'en' | 'de', { title: string | null; plot: string | null; tagline: string | null }>>;
+  people: Array<{ role: string; name: string; character: string | null }>;
+  rating: number | null;
+  runtime: number | null;
+  age_rating: string | null;
+  genres: string[];
+  original_title: string | null;
+  trailer_youtube: string | null;
+  imdb_id: string | null;
+}
 
 export interface DashboardTask {
   title: string;
@@ -3230,6 +3259,8 @@ export const api = {
     runAction<{ ok: boolean; queued: string; held_replaced: number; files_to_replace: number; german_dubs_kept: number[] }>(
       '/api/anime/review/replace', { key, info_hash: infoHash, label, lose_german: loseGerman, ...(anilistId ? { anilist_id: anilistId } : {}) },
     ),
+  titleArt: () => remembering<{ titles: TitleArt[] }>(pagePaths.titleArt),
+  titleFacts: (id: string) => request<TitleFacts>(`/api/title-art/${encodeURIComponent(id)}`),
   sidebarCounts: () => remembering<{ counts: Record<string, number | null> }>(pagePaths.sidebarCounts),
   /** `rescan` checks the library against the disk first instead of the held tree. */
   animeLibrary: async (rescan = false) => {
