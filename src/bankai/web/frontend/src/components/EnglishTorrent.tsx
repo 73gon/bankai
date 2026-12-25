@@ -2,7 +2,7 @@ import { usePolled } from '@/lib/polling';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Download, ExternalLink, HardDrive, Magnet, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Check, Download, ExternalLink, HardDrive, Magnet, RefreshCw, Search, Trash2 } from '@/icons';
 import { toast } from '@/lib/toast';
 import {
   api,
@@ -192,7 +192,7 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
               <TableCell numeric className='py-1 text-muted-foreground'>{row.aired < row.episodes ? `${row.aired}/${row.episodes}` : row.episodes}</TableCell>
               <TableCell numeric className='py-1'>{row.german || '–'}</TableCell>
               <TableCell numeric className='py-1'>{row.english || '–'}</TableCell>
-              <TableCell numeric className={cn('py-1', row.missing > 0 && 'font-[640] text-brand')}>{row.missing || '–'}</TableCell>
+              <TableCell numeric className={cn('py-1', row.missing > 0 && 'font-semibold text-brand')}>{row.missing || '–'}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -221,7 +221,7 @@ function Figure({ value, of, note, title, strong = false }: { value: number; of:
   return (
     <div className='flex flex-col' title={title}>
       <span className='flex items-baseline gap-2'>
-        <span className={cn('wide text-[30px] font-[660] leading-none tracking-[-0.04em] tabular-nums', strong && value > 0 && 'text-brand')}>{value.toLocaleString('en')}</span>
+        <span className={cn('font-display text-[30px] leading-none tabular-nums', strong && value > 0 && 'text-brand')}>{value.toLocaleString('en')}</span>
         <span className='text-[13px]'>{of}</span>
       </span>
       <span className='mt-1 font-mono text-[12.5px] text-muted-foreground'>{note}</span>

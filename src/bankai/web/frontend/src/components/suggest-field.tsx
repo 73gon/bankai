@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { Search } from 'lucide-react';
+import { Search } from '@/icons';
 import { InputGroup, InputGroupAddon, InputGroupInput, cn } from '@zonsh/ui';
 
 export interface Suggestion {
@@ -90,7 +90,7 @@ export function useSuggestions({ value, onValueChange, load, label }: {
           id={id}
           role='listbox'
           aria-label={label + ': suggestions'}
-          className='absolute left-0 top-full w-full max-w-xl z-30 mt-1 max-h-80 overflow-auto rounded-[4px] border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.55)]'
+          className='absolute left-0 top-full w-full max-w-xl z-30 mt-1 max-h-80 overflow-auto rounded-lg border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.3)]'
         >
           {items.map((item, index) => (
             <li

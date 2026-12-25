@@ -68,7 +68,7 @@ function GraphCard({ data }: NodeProps<Node<CardData, 'card'>>) {
   return (
     <div
       className={cn(
-        'relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-[2px] p-2.5 pt-3.5 transition-colors hover:bg-lifted',
+        'relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-[4px] p-2.5 pt-3.5 transition-colors hover:bg-lifted',
         have ? 'bg-raised' : 'bg-card outline-1 -outline-offset-1 outline-dashed outline-field-edge',
         node.blacklisted && 'outline-1 outline-destructive',
         root && 'ring-2 ring-foreground ring-offset-2 ring-offset-background',
@@ -88,11 +88,11 @@ function GraphCard({ data }: NodeProps<Node<CardData, 'card'>>) {
       <Handle id='top-out' type='source' position={Position.Top} isConnectable={false} className='opacity-0' />
       <Handle id='bottom-out' type='source' position={Position.Bottom} isConnectable={false} className='opacity-0' />
       <div className='relative'>
-        <AnimePoster url={node.cover} title={node.title} className={cn('w-full rounded-[2px]', !have && 'opacity-45 grayscale')} />
-        {node.blacklisted && <span className='absolute left-1.5 top-1.5 bg-destructive px-1.5 py-0.5 font-mono text-[12px] font-[600] text-background'>Blacklisted</span>}
+        <AnimePoster url={node.cover} title={node.title} className={cn('w-full rounded-[4px]', !have && 'opacity-45 grayscale')} />
+        {node.blacklisted && <span className='absolute left-1.5 top-1.5 bg-destructive px-1.5 py-0.5 font-mono text-[12px] font-semibold text-background'>Blacklisted</span>}
       </div>
       <div className='flex min-h-0 flex-1 flex-col gap-1'>
-        <span className={cn('line-clamp-2 text-[14px] font-[640] leading-tight', have ? 'text-foreground' : 'text-muted-foreground')}>{node.title}</span>
+        <span className={cn('line-clamp-2 text-[14px] font-semibold leading-tight', have ? 'text-foreground' : 'text-muted-foreground')}>{node.title}</span>
         <span className='truncate font-mono text-[12px] text-muted-foreground'>
           {[node.type === 'ANIME' ? 'Anime ' + (formatLabel(node.format) ?? '') : formatLabel(node.format), node.year].filter(Boolean).join(', ')}
         </span>
@@ -115,7 +115,7 @@ function GraphBand({ data }: NodeProps<Node<BandData, 'band'>>) {
       <Handle id='top-in' type='target' position={Position.Top} isConnectable={false} className='opacity-0' />
       <Handle id='bottom-in' type='target' position={Position.Bottom} isConnectable={false} className='opacity-0' />
       <div className='flex items-baseline gap-2 px-4 pt-2.5'>
-        <span className='text-[14px] font-[640]' style={{ color: data.tone }}>{data.label}</span>
+        <span className='text-[14px] font-semibold' style={{ color: data.tone }}>{data.label}</span>
         <span className='font-mono text-[12px] text-muted-foreground'>{data.count}</span>
       </div>
     </div>

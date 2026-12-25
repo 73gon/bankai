@@ -18,8 +18,8 @@ export function PassLine({ name, title, on, onChange, figure, failed, actions, c
     <div className='mb-px bg-card px-(--page-gutter) py-2'>
       <div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
         <Switch checked={on} aria-label={name} onCheckedChange={onChange} />
-        <span className={cn('text-[14px] font-[640] max-sm:min-w-0 max-sm:flex-1', !on && 'text-muted-foreground')} title={title}>{name}</span>
-        <span className='wide text-[17px] font-[680]'>{figure}</span>
+        <span className={cn('text-[14px] font-semibold max-sm:min-w-0 max-sm:flex-1', !on && 'text-muted-foreground')} title={title}>{name}</span>
+        <span className='text-[17px] font-semibold'>{figure}</span>
         <span className='flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-0.5 max-sm:order-last max-sm:basis-full'>
           {children}
           {failed.length > 0 && <button type='button' aria-expanded={open} onClick={() => setOpen((is) => !is)} className='cursor-pointer text-[13px] text-warning hover:underline focus-ring'>{failed.length} failed</button>}

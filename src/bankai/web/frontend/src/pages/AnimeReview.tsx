@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Ban, Check, Download, ExternalLink, LayoutGrid, Link2, RefreshCw, RotateCcw, Rows3, Search, ShieldCheck, Subtitles, Trash2 } from 'lucide-react';
+import { Ban, Check, Download, ExternalLink, LayoutGrid, Link2, RefreshCw, RotateCcw, Rows3, Search, ShieldCheck, Subtitles, Trash2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeReviewItem, type HeldRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -308,7 +308,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
             <>
             <div className='px-4 pb-4 [--page-gutter:1rem] empty:hidden'><UnsortedFiles onCount={setUnsorted} /></div>
             <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-              <TableHeader className='bg-background max-md:hidden xl:sticky xl:top-12 xl:z-10'>
+              <TableHeader className='bg-card max-md:hidden xl:sticky xl:top-12 xl:z-10'>
                 <TableRow>
                   <TableHead className='w-10 pr-0'><span className='sr-only'>Cover</span></TableHead>
                   <TableHead>Show</TableHead>
@@ -346,7 +346,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
         />
       ) : view === 'table' ? (
         <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-          <TableHeader className='bg-background xl:sticky xl:top-12 xl:z-10'>
+          <TableHeader className='bg-card xl:sticky xl:top-12 xl:z-10'>
             <TableRow>
               <TableHead>Show</TableHead>
               <TableHead className='max-md:hidden'>On Erai-raws</TableHead>
@@ -359,8 +359,8 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
               <TableRow key={item.key} className='[&>td]:py-1'>
                 <TableCell className='max-w-0 w-2/5'>
                   <span className='flex min-w-0 items-center gap-2.5'>
-                    <AnimePoster url={item.poster_url} title={item.title} className='w-6 shrink-0 rounded-[1px]' />
-                    <span className='truncate font-[600]' title={item.title}>{item.title}</span>
+                    <AnimePoster url={item.poster_url} title={item.title} className='w-6 shrink-0 rounded-[4px]' />
+                    <span className='truncate font-semibold' title={item.title}>{item.title}</span>
                     {item.year ? <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span> : null}
                   </span>
                 </TableCell>
@@ -388,7 +388,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
               poster={<AnimePoster url={item.poster_url} title={item.title} className='rounded-none' />}
               title={item.title}
               note={item.year}
-              mark={!item.linked && <StatusTag variant='warning' className='bg-background/90' title='Not linked to AniList'>?</StatusTag>}
+              mark={!item.linked && <StatusTag variant='warning' className='bg-card/90' title='Not linked to AniList'>?</StatusTag>}
               actions={(
                 <>
                   <Button size='icon-sm' variant='secondary' onClick={() => setLinkTarget(item)} disabled={busyFor(item.key)}
@@ -498,10 +498,10 @@ const HeldRow = memo(function HeldRow({ item, focused, busy, on }: { item: Anime
   const { reasons, batch } = traitsOf(item);
   return (
     <TableRow id={rowId(item.key)} className={rowClass} data-focused={focused ? '' : undefined} onClick={(event) => on.click(item.key, event)}>
-      <TableCell className='w-10 pr-0'><AnimePoster url={item.poster_url} title={item.title} className='w-6 rounded-[1px] max-md:w-9' /></TableCell>
+      <TableCell className='w-10 pr-0'><AnimePoster url={item.poster_url} title={item.title} className='w-6 rounded-[4px] max-md:w-9' /></TableCell>
       <TableCell className='w-[45%] max-w-0 max-md:w-full'>
         <span className='flex min-w-0 items-center gap-2'>
-          <span className='truncate text-[13.5px] font-[600]' title={item.title}>{item.title}</span>
+          <span className='truncate text-[13.5px] font-semibold' title={item.title}>{item.title}</span>
           {item.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span>}
           {seasonsOf(item) && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{seasonsOf(item)}</span>}
         </span>

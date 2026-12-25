@@ -85,8 +85,9 @@ src/bankai/
     title_art.py             Backdrop, logo, poster and facts of every library title, from library.db, for the UI
     frontend/                Vite + React + Tailwind v4 SPA
       src/
-        App.tsx              App shell: the six places, their pages, the keys (docs/agents/frontend.md §0)
-        shell/               places.ts (where everything is), palette, vitals, kept-pages (every page by its address)
+        App.tsx              App shell: the sidebar, a page's tabs, the keys (docs/agents/frontend.md §0)
+        shell/               places.ts (every page and where it is), search, vitals, theme, kept-pages
+        icons/               Licht Icons, the only icon set (zon.ts: zon/ui's own)
         pages/
           Library.tsx        Movies & Shows queue table (its studio: components/review/waveform-review.tsx)
           Discover.tsx       TMDB popular grid

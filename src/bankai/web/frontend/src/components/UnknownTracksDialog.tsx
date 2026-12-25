@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Trash2 } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type TrackScopeName, type UnknownTrackFile, type UnknownTrackTitle } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
@@ -94,7 +94,7 @@ function TrackGroup({ group, kind, current, onDone, onBackground }: {
       <div className='flex flex-wrap items-center gap-2'>
         <button type='button' className='flex min-w-0 items-center gap-1.5 text-left focus-ring' onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? <ChevronDown className='size-4 shrink-0' /> : <ChevronRight className='size-4 shrink-0' />}
-          <span className='text-[13.5px] font-[620]'>{kind === 'audio' ? 'Audio' : 'Subtitle'} track {group.position}</span>
+          <span className='text-[13.5px] font-semibold'>{kind === 'audio' ? 'Audio' : 'Subtitle'} track {group.position}</span>
           <span className='truncate font-mono text-[12.5px] text-muted-foreground' title={group.name ?? undefined}>
             {group.name ? `“${group.name}”` : 'no name'}
           </span>

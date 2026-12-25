@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Pencil, Replace } from 'lucide-react';
+import { Download, Pencil, Replace } from '@/icons';
 import { toast } from '@/lib/toast';
 import { Button } from '@zonsh/ui';
 import { Checkbox, Spinner } from '@zonsh/ui';
@@ -145,7 +145,7 @@ export function ReplaceDialog({
           <dl className='grid grid-cols-[6.5rem_1fr] text-[13px] [&>*]:border-t [&>*]:border-border [&>*]:py-1.5 [&>dt]:text-muted-foreground'>
             <dt>Anime</dt>
             <dd>
-              <span className='font-[620]'>{plan.anilist_title}</span>
+              <span className='font-semibold'>{plan.anilist_title}</span>
               {plan.anilist_year ? <span className='ml-1.5 font-mono text-muted-foreground'>{plan.anilist_year}</span> : null}
               {plan.chosen && <span className='ml-1.5 text-muted-foreground'>picked by hand</span>}
               {change}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Plus, Search } from 'lucide-react';
+import { ExternalLink, Plus, Search } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { GermanRelease } from '@/components/GermanRelease';
@@ -309,7 +309,7 @@ export default function Recent() {
               facts={<>{item.year ?? (item.kind === 'movie' ? 'Film' : 'Episode')}{item.runtime_minutes ? <span className='ml-2'>{item.runtime_minutes} min</span> : null}</>}
               onClick={() => { setViewed(item); void openDetails(item); }}
               actions={(
-                <button type='button' onClick={() => void findTitle(item)} aria-label={`Add ${item.title}`} title='Add' className='press absolute right-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-[2px] bg-background/90 outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'>
+                <button type='button' onClick={() => void findTitle(item)} aria-label={`Add ${item.title}`} title='Add' className='press absolute right-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-[4px] bg-card/90 outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'>
                   <Plus className='size-4' />
                 </button>
               )}
@@ -333,7 +333,7 @@ export default function Recent() {
           ) : (
             <DialogBody className='grid min-h-0 flex-1 content-start gap-x-6 gap-y-4 overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)]'>
               <div className='flex flex-col gap-3 max-lg:order-last'>
-                <AnimePoster url={viewed?.poster_url ?? details.poster_url} title={details.title} className='w-full rounded-[2px] max-lg:hidden' />
+                <AnimePoster url={viewed?.poster_url ?? details.poster_url} title={details.title} className='w-full rounded-[4px] max-lg:hidden' />
                 <p className='flex gap-3 font-mono text-[13px] text-foreground-soft'>
                   <span>{details.kind === 'movie' ? 'Film' : 'Show'}</span>
                   {details.year && <span>{details.year}</span>}
@@ -399,7 +399,7 @@ export default function Recent() {
           </DialogHeader>
           {selected && (
             <div className='flex min-w-0 flex-col'>
-              <span className='font-[600]'>{selected.title}</span>
+              <span className='font-semibold'>{selected.title}</span>
               <GermanRelease value={selected.release_name} />
             </div>
           )}
@@ -416,9 +416,9 @@ export default function Recent() {
                 return (
                   <button key={one.tmdb_id} type='button' role='radio' aria-checked={on} onClick={() => setMatch(one)} className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', on ? 'bg-raised' : 'hover:bg-raised/60')}>
                     <span aria-hidden='true' className={cn('size-3 shrink-0 border', on ? 'border-brand bg-brand' : 'border-foreground/30')} />
-                    <AnimePoster url={one.poster_url} title={one.name} className='w-8 shrink-0 rounded-[1px]' />
+                    <AnimePoster url={one.poster_url} title={one.name} className='w-8 shrink-0 rounded-[4px]' />
                     <span className='min-w-0 flex-1'>
-                      <span className='flex items-baseline gap-2'><span className='truncate font-[600]'>{one.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{one.year}</span></span>
+                      <span className='flex items-baseline gap-2'><span className='truncate font-semibold'>{one.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{one.year}</span></span>
                       {one.overview && <span className='block truncate text-[12.5px] text-muted-foreground'>{one.overview}</span>}
                     </span>
                   </button>

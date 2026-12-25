@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Download, ExternalLink, Magnet, Search } from 'lucide-react';
+import { Check, Download, ExternalLink, Magnet, Search } from '@/icons';
 import {
   Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, NativeSelect, NativeSelectOption, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
@@ -167,7 +167,7 @@ function DownloadDialog({ release, kind, targets, onClose }: {
     <Dialog open={release !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size='lg' className='max-w-5xl'>
         <DialogHeader>
-          <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-[600] leading-snug'>{release?.title}</span></DialogTitle>
+          <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-semibold leading-snug'>{release?.title}</span></DialogTitle>
         </DialogHeader>
         <DialogBody className='grid min-h-0 flex-1 content-start gap-x-8 gap-y-4 overflow-y-auto md:grid-cols-[minmax(0,1fr)_19rem]'>
           <div className='flex min-w-0 flex-col'>
@@ -212,9 +212,9 @@ function DownloadDialog({ release, kind, targets, onClose }: {
                       onClick={() => setTmdb(item)}
                       className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', chosen ? 'bg-raised' : 'hover:bg-raised/60')}
                     >
-                      <AnimePoster url={item.poster_url} title={item.name} className='w-8 shrink-0 rounded-[1px]' />
+                      <AnimePoster url={item.poster_url} title={item.name} className='w-8 shrink-0 rounded-[4px]' />
                       <span className='min-w-0 flex-1'>
-                        <span className='flex items-baseline gap-2'><span className='truncate font-[600]'>{item.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{item.year ?? ''}</span></span>
+                        <span className='flex items-baseline gap-2'><span className='truncate font-semibold'>{item.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{item.year ?? ''}</span></span>
                         {item.overview && <span className='block truncate text-[12.5px] text-muted-foreground'>{item.overview}</span>}
                       </span>
                       {chosen && <Check className='size-4 shrink-0 text-brand' aria-hidden='true' />}
@@ -234,7 +234,7 @@ function DownloadDialog({ release, kind, targets, onClose }: {
                 const chosen = row.root === root;
                 return (
                   <button key={row.root} type='button' role='radio' aria-checked={chosen} disabled={!row.exists} onClick={() => setRoot(row.root)} className={cn('flex w-full flex-col border-b border-border px-2 py-1.5 text-left focus-ring enabled:cursor-pointer disabled:opacity-45', chosen ? 'bg-raised' : 'enabled:hover:bg-raised/60')}>
-                    <span className='flex items-center justify-between gap-2 font-[600]'>{row.label.replace(' · ', ', ')}{chosen && <Check className='size-4 text-brand' aria-hidden='true' />}</span>
+                    <span className='flex items-center justify-between gap-2 font-semibold'>{row.label.replace(' · ', ', ')}{chosen && <Check className='size-4 text-brand' aria-hidden='true' />}</span>
                     <span className='truncate font-mono text-[12px] text-muted-foreground'>{row.root}</span>
                   </button>
                 );
@@ -449,7 +449,7 @@ export default function Torrents() {
                   </TableCell>
                   <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>{picture || '–'}</TableCell>
                   <TableCell className='whitespace-nowrap py-1.5 text-[12.5px] max-md:hidden'>
-                    {row.languages.length === 0 ? '–' : row.languages.map((language) => <span key={language} className={cn('mr-1.5', language === 'German' ? 'font-[600] text-success' : 'text-muted-foreground')}>{language}</span>)}
+                    {row.languages.length === 0 ? '–' : row.languages.map((language) => <span key={language} className={cn('mr-1.5', language === 'German' ? 'font-semibold text-success' : 'text-muted-foreground')}>{language}</span>)}
                   </TableCell>
                   <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
                   <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>

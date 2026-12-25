@@ -14,7 +14,7 @@ export function Section({ title, note, actions, children, className, id }: {
   return (
     <section id={id} className={cn('flex min-w-0 flex-col', className)}>
       <div className='flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 pb-1.5'>
-        <h2 className='text-[15px]'>{title}</h2>
+        <h2 className='font-display text-[19px]'>{title}</h2>
         {note != null && <span className='font-mono text-[12px] text-muted-foreground'>{note}</span>}
         {actions && <div className='ml-auto flex items-center gap-1.5'>{actions}</div>}
       </div>
@@ -37,8 +37,8 @@ export function Gauge({ label, value, max = 100, text, warn, title, className }:
   return (
     <div className={cn('grid grid-cols-[4.5rem_minmax(2rem,1fr)_auto] items-center gap-3 py-[3px]', className)} title={title}>
       <span className='truncate text-[13px] text-muted-foreground'>{label}</span>
-      <span className='h-1.5 bg-foreground/11' aria-hidden='true'>
-        <span className={cn('block h-full [--cut:3px] cut-end', (warn ?? share >= 0.9) ? 'bg-warning' : 'bg-foreground/75')} style={{ width: `${share * 100}%` }} />
+      <span className='h-1.5 overflow-hidden rounded-full bg-track' aria-hidden='true'>
+        <span className={cn('block h-full rounded-full', (warn ?? share >= 0.9) ? 'bg-warning' : 'bg-foreground/75')} style={{ width: `${share * 100}%` }} />
       </span>
       <span className={cn('min-w-24 text-right font-mono text-[12.5px]', (warn ?? share >= 0.9) && 'text-warning')}>{text}</span>
     </div>

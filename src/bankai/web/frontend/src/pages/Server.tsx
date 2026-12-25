@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { ChevronRight, FolderCog, GripVertical, MoveRight, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronRight, FolderCog, GripVertical, MoveRight, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert } from '@/icons';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, Input, InputGroup, InputGroupAddon, InputGroupInput, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Skeleton, Spinner, ToggleGroup, ToggleGroupItem, cn,
@@ -243,7 +243,7 @@ function Column({ title, items, filter, expandable, renamable, directories, mana
   const loose = filtered.filter((item) => !directories.some((directory) => same(item, directory)));
   if (loose.length > 0) groups.push({ directory: 'Elsewhere', target: false, items: loose });
   return (
-    <div className={cn('flex min-h-0 min-w-0 flex-col bg-background', className)}>
+    <div className={cn('flex min-h-0 min-w-0 flex-col bg-card', className)}>
       <div className='flex h-10 shrink-0 items-center gap-2 bg-card pl-3 pr-1.5'>
         <h2 className='text-[15px]'>{title}</h2>
         <span className='font-mono text-[12.5px] text-muted-foreground'>{needle ? `${filtered.length} of ${items.length}` : items.length}</span>

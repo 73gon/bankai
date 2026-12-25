@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Columns2, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from 'lucide-react';
+import { ArrowLeft, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from '@/icons';
 import { LibrarySplit } from '@/components/library-split';
 import { AnimePoster } from '@/components/AnimePoster';
-import { useRememberedOpen } from '@/lib/prefs';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
@@ -19,7 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
  * Shows' view switch was three icon buttons, the others a segmented control) (Nov 2026).
  */
 
-export type LibraryView = 'grid' | 'table' | 'split';
+export type LibraryView = 'grid' | 'table';
 export type LibraryScope = 'anime' | 'mas' | 'manga';
 
 /** "3.67 TiB", "1.24 GiB", or MiB under one. */
@@ -52,7 +51,7 @@ export function useWide(): boolean {
 function storedView(scope: LibraryScope): LibraryView {
   try {
     const saved = localStorage.getItem(`bankai.${scope}.library.view`);
-    return saved === 'table' || saved === 'split' ? saved : 'grid';
+    return saved === 'table' ? saved : 'grid';
   } catch {
     return 'grid';
   }
@@ -83,17 +82,16 @@ export function useLibraryView(scope: LibraryScope) {
       /* a remembered view is a convenience, not state worth failing over */
     }
   }, [scope, view]);
-  return { view, setView, wide, split: view === 'split' && wide };
+  return { view, setView, wide, split: wide };
 }
 
 /**
  * The title open in the library, in the address (``?show=<key>``, ``?movie=``, ``?series=``): Back
  * closes it, a title can be linked to. Opened from the list it is pushed, and closing it goes back
  * there; clicking through titles in the split view replaces it instead (no trail to walk back).
- * Opened by a link, closing replaces it with the list. The one open in the split view is opened
- * again on coming back to the page (``useRememberedOpen``).
+ * Opened by a link, closing replaces it with the list.
  */
-export function useLibraryAddress(scope: LibraryScope, params: string[], { split, ready = true }: { split: boolean; ready?: boolean }) {
+export function useLibraryAddress(params: string[], { split }: { split: boolean }) {
   const [routedSearch, setRoutedSearch] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -128,17 +126,6 @@ export function useLibraryAddress(scope: LibraryScope, params: string[], { split
     setSearch(next, { replace: true });
   }
 
-  // One parameter: the key alone is kept (what was kept before); several: "param:key".
-  const remembered = current ? (params.length > 1 ? `${current.param}:${current.key}` : current.key) : null;
-  useRememberedOpen(scope, remembered, split && ready && !override, (value) => {
-    const at = params.length > 1 ? value.indexOf(':') : -1;
-    const param = at > 0 ? value.slice(0, at) : params[0];
-    if (!params.includes(param)) return;
-    const next = new URLSearchParams(search);
-    next.set(param, at > 0 ? value.slice(at + 1) : value);
-    setSearch(next, { replace: true });
-  });
-
   return { current, open, close, search, setSearch, location };
 }
 
@@ -148,7 +135,6 @@ export function LibraryHeader({
   search,
   view,
   onView,
-  wide,
   actions,
   onRescan,
   rescanning = false,
@@ -158,7 +144,6 @@ export function LibraryHeader({
   search: { value: string; onChange: (value: string) => void; placeholder: string; label: string };
   view: LibraryView;
   onView: (view: LibraryView) => void;
-  wide: boolean;
   /** Buttons of the library's own, before the view switch. */
   actions?: ReactNode;
   onRescan?: () => void;
@@ -175,7 +160,7 @@ export function LibraryHeader({
         {actions}
       </div>
       <div className='flex flex-wrap items-center gap-2'>
-        <ViewSwitch view={view} onView={onView} wide={wide} />
+        <ViewSwitch view={view} onView={onView} />
         {onRescan && (
           <Button size='icon-sm' variant='ghost' onClick={onRescan} disabled={rescanning} aria-label='Rescan' title='Rescan the folders'>
             <RefreshCw className={rescanning ? 'animate-spin' : ''} />
@@ -186,9 +171,9 @@ export function LibraryHeader({
   );
 }
 
-/** Grid, Table and (where there is room) Split. */
-export function ViewSwitch({ view, onView, wide }: { view: LibraryView; onView: (view: LibraryView) => void; wide: boolean }) {
-  const items = [['grid', LayoutGrid, 'Grid'], ['table', Rows3, 'Table'], ...(wide ? [['split', Columns2, 'Split']] as const : [])] as const;
+/** Posters or a list; what is open stands beside either. */
+export function ViewSwitch({ view, onView }: { view: LibraryView; onView: (view: LibraryView) => void }) {
+  const items = [['grid', LayoutGrid, 'Posters'], ['table', Rows3, 'List']] as const;
   return (
     <ToggleGroup aria-label='Library view' value={[view]} onValueChange={(values) => { if (values[0]) onView(values[0] as LibraryView); }}>
       {items.map(([value, Icon, label]) => (
@@ -212,10 +197,8 @@ export function LibraryBody({
   grid,
   table,
   detail,
-  splitId,
   open,
   onClose,
-  splitEmpty,
 }: {
   loading: boolean;
   /** Rows shown: none gives the empty state. */
@@ -226,10 +209,8 @@ export function LibraryBody({
   grid: () => ReactNode;
   table: () => ReactNode;
   detail: ReactNode;
-  splitId: LibraryScope;
   open: boolean;
   onClose: () => void;
-  splitEmpty: { title: string; description: string; icon?: ReactNode };
 }) {
   if (loading) return <div className='flex min-h-40 items-center justify-center'><Spinner /></div>;
   if (count === 0) {
@@ -241,30 +222,23 @@ export function LibraryBody({
       </Empty>
     );
   }
-  if (view === 'grid') return <PosterGrid>{grid()}</PosterGrid>;
-  if (split) {
-    // The page's whole width, the open title beside the table; the divider is dragged, and where it
-    // sits is kept for every device.
-    return (
-      <LibrarySplit id={splitId} list={table()} open={open} onClose={onClose} empty={splitEmpty}>
-        {detail}
-      </LibrarySplit>
-    );
-  }
-  return <>{table()}</>;
+  const list = view === 'grid' ? <PosterGrid>{grid()}</PosterGrid> : table();
+  // Beside the open title, never instead of it: the list keeps its place while one title after another is opened.
+  if (split) return <LibrarySplit list={list} open={open} onClose={onClose}>{detail}</LibrarySplit>;
+  return <>{list}</>;
 }
 
 /** The posters, as many to a row as there is room for. Paints the ground: opaque, it scrolls on the compositor (App.tsx). */
 export function PosterGrid({ children }: { children: ReactNode }) {
   return (
-    <div className='page-ground min-h-0 flex-1 overflow-y-auto'>
+    <div className='page-ground h-full min-h-0 flex-1 overflow-y-auto px-(--row-pad,0px) pb-4'>
       <div className='grid grid-cols-[repeat(auto-fill,minmax(max(8.25rem,28%),1fr))] gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'>{children}</div>
     </div>
   );
 }
 
 /** A tag in a poster's corner: readable over any cover. */
-export const CORNER_TAG = 'bg-background/90';
+export const CORNER_TAG = 'bg-card/90';
 
 /**
  * A title as a poster card: its cover, tags in its corners, the title and year under it, an
@@ -307,7 +281,7 @@ export function PosterCard({
       aria-label={'View ' + title}
       className='poster-card group block w-full cursor-pointer text-left focus-ring'
     >
-      <span className='relative block w-full overflow-hidden rounded-[2px]'>
+      <span className='relative block w-full overflow-hidden rounded-[4px]'>
         <AnimePoster url={cover} title={title} className='rounded-none' />
         {topLeft && <span className='absolute left-1.5 top-1.5'>{topLeft}</span>}
         {topRight && <span className='absolute right-1.5 top-1.5'>{topRight}</span>}
@@ -315,7 +289,7 @@ export function PosterCard({
         {rule && <span className={cn('absolute inset-x-0 bottom-0 h-[3px]', rule.className)} title={rule.label} aria-hidden='true' />}
       </span>
       <span className='mt-1.5 flex items-baseline gap-1.5 leading-tight'>
-        <span className='min-w-0 flex-1 truncate text-[13px] font-[600] group-hover:text-brand' title={title}>{title}</span>
+        <span className='min-w-0 flex-1 truncate text-[13px] font-semibold group-hover:text-brand' title={title}>{title}</span>
         {year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{year}</span> : null}
       </span>
       {children && <span className='mt-1 flex flex-col gap-1 font-mono text-[12px]'>{children}</span>}
@@ -330,7 +304,7 @@ export function TitlePage({ onBack, children }: { onBack: () => void; children: 
   return (
     <div className='relative -mt-3.5 flex min-h-0 flex-1 flex-col gap-4'>
       {!embedded && (
-        <Button variant='ghost' size='sm' onClick={onBack} className='absolute left-0 top-3 z-10 -ml-2 bg-background/60'><ArrowLeft data-icon='inline-start' /> Library</Button>
+        <Button variant='ghost' size='sm' onClick={onBack} className='absolute left-0 top-3 z-10 -ml-2 bg-card/60'><ArrowLeft data-icon='inline-start' /> Library</Button>
       )}
       {children}
     </div>
@@ -350,7 +324,7 @@ export function LibraryFooter({ children }: { children: ReactNode }) {
 export function FooterStat({ value, children, dot }: { value: ReactNode; children: ReactNode; dot?: string }) {
   return (
     <span className='flex items-center gap-1.5'>
-      {dot && <span className={cn('size-1.5', dot)} />}
+      {dot && <span className={cn('size-1.5 rounded-full', dot)} />}
       <span className='font-mono tabular-nums text-foreground'>{value}</span> {children}
     </span>
   );

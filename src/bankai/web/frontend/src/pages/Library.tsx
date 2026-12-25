@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpToLine, ChevronDown, ChevronUp, CirclePause, CirclePlay, Download, Link2, Play, RefreshCw, ScrollText, Trash2, UploadCloud, X } from 'lucide-react';
+import { ArrowUpToLine, ChevronDown, ChevronUp, CirclePause, CirclePlay, Download, Link2, Play, RefreshCw, ScrollText, Trash2, UploadCloud, X } from '@/icons';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, cn } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type QBittorrentItem, type TitleRow, type TorrentCandidate } from '@/lib/api';

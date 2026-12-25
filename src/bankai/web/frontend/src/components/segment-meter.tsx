@@ -37,7 +37,7 @@ export function SegmentMeter({ parts, total, className, title }: { parts: MeterP
       aria-label={title}
     >
       {Array.from({ length: SEGMENTS }, (_, index) => (
-        <span key={index} className={cn('h-full min-w-px flex-1', filled[index] ?? 'bg-foreground/12')} />
+        <span key={index} className={cn('h-full min-w-px flex-1', filled[index] ?? 'bg-track')} />
       ))}
     </div>
   );

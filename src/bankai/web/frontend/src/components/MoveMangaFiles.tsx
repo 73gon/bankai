@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, FolderInput, ListOrdered } from 'lucide-react';
+import { ArrowRight, FolderInput, ListOrdered } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type MangaBookKind, type MangaMovePlan } from '@/lib/api';
 import { anilistName } from '@/lib/anilist';

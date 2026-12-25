@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from '@/icons';
 import { cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import type { SortState } from '@/components/sort-header';
@@ -113,10 +113,10 @@ export function LibraryRows<T, K extends string>({ rows, columns, titleKey, titl
               )}
             >
               <div role='cell' className='flex min-w-0 items-center gap-3'>
-                <AnimePoster url={poster(row)} title={title(row)} className='w-6 shrink-0 rounded-[1px]' />
+                <AnimePoster url={poster(row)} title={title(row)} className='w-6 shrink-0 rounded-[4px]' />
                 <div className='min-w-0 flex-1'>
                   <div className='flex items-baseline gap-2'>
-                    <span className='truncate font-[600]' title={title(row)}>{title(row)}</span>
+                    <span className='truncate font-semibold' title={title(row)}>{title(row)}</span>
                     {year?.(row) ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{year(row)}</span> : null}
                   </div>
                   {under.length > 0 && <div className='flex h-[18px] items-center gap-x-2.5 overflow-hidden whitespace-nowrap font-mono text-[12px] text-muted-foreground'>{under.map((column) => <span key={column.key} className='shrink-0'>{column.cell(row)}</span>)}</div>}

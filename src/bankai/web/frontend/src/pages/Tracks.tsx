@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { BrowserAudio } from '@/components/browser-audio-card';
 import { PassLine, PassNote } from '@/components/pass-line';
@@ -62,7 +62,7 @@ function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
                   <button
                     type='button'
                     onClick={() => onOpen(row)}
-                    className={cn('cursor-pointer text-[13.5px] font-[580] hover:text-brand focus-ring', !keep && 'text-muted-foreground line-through', row.code === 'und' && 'text-warning')}
+                    className={cn('cursor-pointer text-[13.5px] font-medium hover:text-brand focus-ring', !keep && 'text-muted-foreground line-through', row.code === 'und' && 'text-warning')}
                   >
                     {row.name}
                   </button>
@@ -249,7 +249,7 @@ export default function Tracks() {
       <ToggleGroup aria-label='Library' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
         {SCOPES.map((one) => (
           <ToggleGroupItem key={one.key} value={one.key}>
-            {one.label} {scopes[one.key].rules.enabled && <span className='size-1.5 bg-success' role='img' aria-label='on' />}
+            {one.label} {scopes[one.key].rules.enabled && <span className='size-1.5 rounded-full bg-success' role='img' aria-label='on' />}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

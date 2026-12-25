@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/icons';
 import { api, type IndexerHealth as Indexer, type ProwlarrHealth } from '@/lib/api';
 import { Section } from '@/components/section';
 import { Button, Skeleton } from '@zonsh/ui';
@@ -65,8 +65,8 @@ export function IndexerHealth() {
             return (
               <li key={row.id} className='flex min-w-0 flex-col border-b border-border py-1.5' title={row.advice}>
                 <span className='flex items-baseline gap-2 text-[13px]'>
-                  <span className={'size-1.5 shrink-0 self-center ' + DOT[state.variant]} aria-hidden='true' />
-                  <span className='truncate font-[600]'>{row.name}</span>
+                  <span className={'size-1.5 rounded-full shrink-0 self-center ' + DOT[state.variant]} aria-hidden='true' />
+                  <span className='truncate font-semibold'>{row.name}</span>
                   <span className={'shrink-0 text-[12.5px] ' + (row.state === 'ok' ? 'sr-only' : 'text-muted-foreground')}>{state.label}</span>
                   <span className='ml-auto shrink-0 font-mono text-[12.5px] text-muted-foreground'>
                     {row.queries} asked, <span className={share === 0 ? 'text-destructive' : 'text-foreground'}>{share == null ? '–' : share + '%'}</span> found

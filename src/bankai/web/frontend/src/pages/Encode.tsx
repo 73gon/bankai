@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpToLine, ChevronRight, Shrink, X } from 'lucide-react';
+import { ArrowUpToLine, ChevronRight, Shrink, X } from '@/icons';
 import { Button, Checkbox, Skeleton, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { SelectionBar } from '@/components/selection-bar';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
@@ -131,16 +131,16 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
     <div className='-mx-(--page-gutter) -mt-3.5 flex flex-col gap-px'>
       {current && (
         <div className='relative isolate flex h-[4.25rem] items-center gap-4 overflow-hidden bg-card px-(--page-gutter)'>
-          <span aria-hidden='true' className='absolute inset-0 -z-10 bg-brand-deep/70 transition-[clip-path] duration-700 ease-out' style={{ clipPath: `polygon(0 0, ${percent ?? 0}% 0, calc(${percent ?? 0}% - 18px) 100%, 0 100%)` }} />
+          <span aria-hidden='true' className='absolute inset-0 -z-10 bg-brand-deep/70 transition-[clip-path] duration-700 ease-out' style={{ clipPath: `inset(0 ${100 - (percent ?? 0)}% 0 0)` }} />
           <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-            <span className='truncate text-[16px] font-[660]' title={current.path}>{fileName(current.path)}</span>
+            <span className='truncate text-[16px] font-semibold' title={current.path}>{fileName(current.path)}</span>
             <span className='font-mono text-[12.5px] text-muted-foreground'>{formatBytes(current.size)} to {codecName(current.codec)}</span>
           </span>
           <span className='flex shrink-0 flex-col items-end font-mono text-[12.5px] leading-tight max-sm:hidden'>
             <span>{STEPS[current.step] ?? 'Encoding'}</span>
             <span className='text-muted-foreground'>{current.eta != null ? lasting(current.eta) + ' left' : lasting(Date.now() / 1000 - current.started)}</span>
           </span>
-          <span className='wide w-[4.6rem] shrink-0 text-right text-[30px] font-[640] leading-none tracking-[-0.045em] tabular-nums'>
+          <span className='font-display w-[4.6rem] shrink-0 text-right text-[30px] leading-none tabular-nums'>
             {percent == null ? <Spinner className='ml-auto size-5' /> : <>{percent}<span className='ml-0.5 text-[14px] text-muted-foreground'>%</span></>}
           </span>
         </div>
@@ -169,7 +169,7 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
         {waiting.length > shown.length || all ? <button type='button' className='cursor-pointer hover:text-brand focus-ring' onClick={() => setAll((on) => !on)}>{all ? 'Fewer' : `${waiting.length - shown.length} more waiting`}</button> : null}
         {data.done.files > 0 && (
           <span title={data.last ? `Last: ${fileName(data.last.path)}, ${formatBytes(data.last.before)} to ${formatBytes(data.last.after)}, SSIM ${data.last.ssim.toFixed(3)}` : undefined}>
-            <span className='wide text-[15px] font-[680]'>{formatBytes(data.done.bytes)}</span> <span className='text-muted-foreground'>freed from {data.done.files.toLocaleString('en-US')} files</span>
+            <span className='text-[15px] font-semibold'>{formatBytes(data.done.bytes)}</span> <span className='text-muted-foreground'>freed from {data.done.files.toLocaleString('en-US')} files</span>
           </span>
         )}
         {data.last && <span className='min-w-0 truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden'>last {fileName(data.last.path)}, {formatBytes(data.last.before)} to {formatBytes(data.last.after)}</span>}
@@ -271,7 +271,7 @@ function Candidates({ library, scope, current, onQueued }: {
         <TableCell className='max-w-0'>
           <p className={cn('truncate font-mono text-[13px]', nested && 'pl-5')} title={item.path}>{fileName(item.path)}</p>
         </TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] font-[640]'>{formatBytes(item.estimate)}</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] font-semibold'>{formatBytes(item.estimate)}</TableCell>
         <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(item.size)}</TableCell>
         <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{item.mbps} Mbps</TableCell>
         <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{codecName(item.source)}</TableCell>
@@ -340,11 +340,11 @@ function Candidates({ library, scope, current, onQueued }: {
                         })}
                       >
                         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-[rotate]', expanded && 'rotate-90')} aria-hidden='true' />
-                        <span className='truncate text-[13.5px] font-[600]'>{group || 'Other'}</span>
+                        <span className='truncate text-[13.5px] font-semibold'>{group || 'Other'}</span>
                         <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{items.length}</span>
                       </button>
                     </TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[14px] font-[680]'>{formatBytes(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-[14px] font-semibold'>{formatBytes(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
                     <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(items.reduce((sum, item) => sum + item.size, 0))}</TableCell>
                     <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden' title='On average'>{Math.round(items.reduce((sum, item) => sum + item.mbps, 0) / items.length)} Mbps</TableCell>
                     <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{[...new Set(items.map((item) => codecName(item.source)))].join(', ')}</TableCell>
@@ -386,7 +386,7 @@ export default function Encode() {
           </ToggleGroup>
           {scope.totals.files > 0 && (
             <p className='ml-auto flex items-baseline gap-2 text-[13px] text-muted-foreground'>
-              <span className='wide text-[26px] font-[660] leading-none tracking-[-0.03em] text-foreground'>{formatBytes(scope.totals.saving)}</span> to free of {formatBytes(scope.totals.bytes)}
+              <span className='font-display text-[26px] leading-none text-foreground'>{formatBytes(scope.totals.saving)}</span> to free of {formatBytes(scope.totals.bytes)}
             </p>
           )}
         </div>

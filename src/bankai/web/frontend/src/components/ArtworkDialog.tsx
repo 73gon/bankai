@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ImageOff, MoreHorizontal, RefreshCw, RotateCcw } from 'lucide-react';
+import { Check, ImageOff, MoreHorizontal, RefreshCw, RotateCcw } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type ArtworkCandidate, type ArtworkSlot } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
@@ -24,7 +24,7 @@ function Picture({ url, slot, alt, className }: { url: string | null; slot: stri
   useEffect(() => setFailed(false), [url]);
   const { box, fit } = shape(slot);
   return (
-    <div className={cn(box, 'w-full overflow-hidden rounded-[2px]', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
+    <div className={cn(box, 'w-full overflow-hidden rounded-[4px]', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
       {url && !failed ? (
         <img src={api.posterUrl(url)} alt={alt} loading='lazy' className={cn('h-full w-full', fit)} onError={() => setFailed(true)} />
       ) : (
@@ -159,7 +159,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                       </div>
                       <div className='flex min-w-0 flex-1 flex-col gap-3'>
                         <div className='flex flex-wrap items-center gap-2'>
-                          <span className='wide text-[14px] font-[660]'>Now</span>
+                          <span className='text-[14px] font-semibold'>Now</span>
                           {slot.url
                             ? <StatusTag variant={slot.chosen ? 'info' : 'success'}>{slot.chosen ? 'Chosen by hand' : 'Automatic'}</StatusTag>
                             : <StatusTag variant={mas ? 'muted' : 'warning'} title={mas && !slot.jellyfin_url ? 'Jellyfin could not be asked which picture it shows' : undefined}>{mas ? 'Jellyfin\'s own' : 'None'}</StatusTag>}
@@ -204,7 +204,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                               <span className='relative block'>
                                 <Picture url={item.preview} slot={slot.slot} alt={caption(item)} className={cn('ring-2 ring-transparent transition-shadow', current ? 'ring-brand' : 'group-hover:ring-lifted')} />
                                 {current && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
-                                {saving === item.url && <span className='absolute inset-0 flex items-center justify-center bg-background/60'><Spinner /></span>}
+                                {saving === item.url && <span className='absolute inset-0 flex items-center justify-center bg-card/60'><Spinner /></span>}
                               </span>
                               <span className='truncate font-mono text-[12px] text-muted-foreground'>{caption(item)}</span>
                             </button>

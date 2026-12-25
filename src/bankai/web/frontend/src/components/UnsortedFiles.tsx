@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clapperboard, ExternalLink, Link2, Search, Trash2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Link2, Search, Trash2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type AniListAnime, type UnsortedFile, type UnsortedGroup, type UnsortedSuggestion } from '@/lib/api';
 import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
@@ -211,7 +211,7 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
           <div key={group.key} className='border-t border-border pb-4'>
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5'>
               <div className='min-w-0'>
-                <p className='break-words font-mono text-[13px] font-[600]'>{group.release_title}</p>
+                <p className='break-words font-mono text-[13px] font-semibold'>{group.release_title}</p>
                 <p className='font-mono text-[12.5px] text-muted-foreground'>
                   {group.files.length} file{group.files.length === 1 ? '' : 's'}, {formatBytes(group.size)}{group.anilist_title ? `, downloaded as ${group.anilist_title}` : ''}
                   {group.film && <span className='ml-2 text-warning' title='Match it into its show’s specials, or send it to Films & Shows'>a film</span>}
@@ -315,7 +315,7 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                               on ? 'bg-brand text-brand-ink [&_*]:text-brand-ink' : 'bg-card hover:bg-lifted',
                             )}
                           >
-                            <AnimePoster url={item.cover} title={item.title} className='w-8 shrink-0 rounded-[1px]' />
+                            <AnimePoster url={item.cover} title={item.title} className='w-8 shrink-0 rounded-[4px]' />
                             <span className='min-w-0 flex-1'>
                               <span className='block break-words'>{item.title}</span>
                               <span className='block font-mono text-[12px] text-muted-foreground'>

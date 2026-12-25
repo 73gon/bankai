@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { EmptyMark } from '@/components/empty-mark';
+import { ExternalLink, X } from '@/icons';
 import { Button, cn } from '@zonsh/ui';
 import { api } from '@/lib/api';
 import { sized } from '@/lib/title-art';
@@ -13,7 +14,7 @@ import { posterSources } from '@/lib/posters';
 /** The control line: what it filters first, actions at the right (`ml-auto`). */
 export function DecideBar({ children }: { children: ReactNode }) {
   return (
-    <div className='bleed -mt-3.5 flex shrink-0 flex-wrap items-center gap-2 bg-background py-2 xl:sticky xl:top-0 xl:z-20 xl:h-12 xl:flex-nowrap xl:py-0'>
+    <div className='bleed -mt-3.5 flex shrink-0 flex-wrap items-center gap-2 bg-card py-2 xl:sticky xl:top-0 xl:z-20 xl:h-12 xl:flex-nowrap xl:py-0'>
       {children}
     </div>
   );
@@ -29,15 +30,15 @@ export function DecideSplit({ list, panel, open, onClose }: {
   return (
     <div data-decide='' className='-mx-(--page-gutter) grid xl:grid-cols-[minmax(0,1fr)_25rem] min-[104rem]:grid-cols-[minmax(0,1fr)_28rem]'>
       <div className='min-w-0 [--page-gutter:0px]'>{list}</div>
-      {open && <button type='button' aria-label='Close' onClick={onClose} className='fixed inset-0 z-40 bg-background/70 xl:hidden' />}
+      {open && <button type='button' aria-label='Close' onClick={onClose} className='fixed inset-0 z-40 bg-card/70 xl:hidden' />}
       <aside
         className={cn(
-          'flex-col overflow-hidden bg-card xl:sticky xl:top-12 xl:flex xl:h-[calc(100svh-5rem-var(--spacing)*12)]',
-          'max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-50 max-xl:max-h-[82svh] max-xl:border-t max-xl:border-field-edge max-xl:shadow-[0_-20px_60px_rgb(0_0_0/0.6)]',
+          'flex-col overflow-hidden bg-card xl:sticky xl:top-12 xl:flex xl:-mb-3.5 xl:h-[calc(var(--sheet-h)-3rem)] xl:border-l xl:border-border',
+          'max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-50 max-xl:max-h-[82svh] max-xl:border-t max-xl:border-field-edge max-xl:shadow-[0_-20px_60px_rgb(0_0_0/0.35)]',
           open ? 'flex' : 'max-xl:hidden',
         )}
       >
-        <Button variant='ghost' size='icon-sm' aria-label='Close' onClick={onClose} className='absolute right-2 top-2 z-10 bg-background/70 xl:hidden'><X /></Button>
+        <Button variant='ghost' size='icon-sm' aria-label='Close' onClick={onClose} className='absolute right-2 top-2 z-10 bg-card/70 xl:hidden'><X /></Button>
         {panel}
       </aside>
     </div>
@@ -71,7 +72,7 @@ export function DecidePanel({ backdrop, poster, title, href, facts, sub, childre
               <span aria-hidden='true' className='absolute inset-0 -z-10 bg-linear-to-t from-card via-card/70 to-transparent' />
             </>
           )}
-          <h2 className={cn('line-clamp-3 font-[720] leading-[1.1] text-balance', title.length > 38 ? 'text-[17px]' : 'text-[22px]')} title={title}>
+          <h2 className={cn('font-display line-clamp-3 leading-[1.08] text-balance', title.length > 38 ? 'text-[21px]' : 'text-[28px]')} title={title}>
             {href ? <a href={href} target='_blank' rel='noreferrer' className='hover:text-brand focus-ring'>{title}</a> : title}
           </h2>
           {facts && <div className='flex flex-wrap items-center gap-x-3 font-mono text-[13px] text-foreground-soft'>{facts}</div>}
@@ -100,9 +101,9 @@ export function Versus({ rows, verdict }: { rows: Array<[label: string, has: Rea
     <table className='w-full table-fixed text-[13px]'>
       <thead>
         <tr className='eyebrow text-left'>
-          <th className='w-20 pb-1 font-[560]' />
-          <th className='pb-1 font-[560]'>Library</th>
-          <th className='pb-1 font-[560]'><span className='flex items-center gap-2'>This one {verdict}</span></th>
+          <th className='w-20 pb-1 font-medium' />
+          <th className='pb-1 font-medium'>Library</th>
+          <th className='pb-1 font-medium'><span className='flex items-center gap-2'>This one {verdict}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -110,7 +111,7 @@ export function Versus({ rows, verdict }: { rows: Array<[label: string, has: Rea
           <tr key={label} className='border-t border-border'>
             <th className='py-1 text-left font-normal text-muted-foreground'>{label}</th>
             <td className='truncate py-1 font-mono text-foreground-soft'>{has ?? '–'}</td>
-            <td className='truncate py-1 font-mono font-[600]'>{brings ?? '–'}</td>
+            <td className='truncate py-1 font-mono font-semibold'>{brings ?? '–'}</td>
           </tr>
         ))}
       </tbody>
@@ -161,7 +162,7 @@ export function ReleaseList({ children, count }: { children: ReactNode; count: n
 export function DecideEmpty({ children }: { children: ReactNode }) {
   return (
     <div className='flex min-h-[50svh] flex-col items-center justify-center gap-4'>
-      <span className='font-kanji text-[72px] text-lifted' aria-hidden='true'>無</span>
+      <EmptyMark />
       <p className='text-muted-foreground'>{children}</p>
     </div>
   );
@@ -183,14 +184,14 @@ export function RowButton({ label, className, ...props }: ComponentProps<'button
 export function BannedCard({ poster, title, note, actions, mark }: { poster: ReactNode; title: string; note?: ReactNode; actions: ReactNode; mark?: ReactNode }) {
   return (
     <div className='poster-card group/card relative min-w-0 [contain-intrinsic-size:auto_200px]'>
-      <div className='relative overflow-hidden rounded-[2px]'>
+      <div className='relative overflow-hidden rounded-[4px]'>
         {poster}
-        <div className='absolute inset-0 flex items-end justify-center gap-1 bg-background/0 pb-2 opacity-0 transition-[opacity,background-color] duration-150 group-hover/card:bg-background/60 group-hover/card:opacity-100 focus-within:bg-background/60 focus-within:opacity-100 [@media(hover:none)]:opacity-100'>
+        <div className='absolute inset-0 flex items-end justify-center gap-1 bg-card/0 pb-2 opacity-0 transition-[opacity,background-color] duration-150 group-hover/card:bg-card/60 group-hover/card:opacity-100 focus-within:bg-card/60 focus-within:opacity-100 [@media(hover:none)]:opacity-100'>
           {actions}
         </div>
         {mark && <span className='absolute left-1 top-1'>{mark}</span>}
       </div>
-      <p className='mt-1 truncate text-[12.5px] font-[560] leading-tight' title={title}>{title}</p>
+      <p className='mt-1 truncate text-[12.5px] font-medium leading-tight' title={title}>{title}</p>
       {note && <p className='truncate font-mono text-[12px] text-muted-foreground'>{note}</p>}
     </div>
   );

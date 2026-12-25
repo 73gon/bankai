@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, Download, ExternalLink, HardDriveDownload, Lock, Radar, Save, Search, Upload } from 'lucide-react';
+import { EmptyMark } from '@/components/empty-mark';
+import { ChevronRight, Download, ExternalLink, HardDriveDownload, Lock, Radar, Save, Search, Upload } from '@/icons';
 import { api, type ArchiveEntry, type ArchiveKind, type ArchiveTitle, type ArchiveView } from '@/lib/api';
 import { usePolled } from '@/lib/polling';
 import { useProgressive } from '@/lib/progressive';
@@ -146,7 +147,7 @@ export default function Archive() {
         <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
       ) : rows.length === 0 ? (
         <Empty>
-          <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>
+          <EmptyMark />
           <EmptyTitle>{query ? 'Nothing matches' : 'Nothing kept yet'}</EmptyTitle>
         </Empty>
       ) : (
@@ -210,7 +211,7 @@ function Seeds({ entry }: { entry: ArchiveEntry }) {
   if (!entry.seeds_state) return <span className='text-muted-foreground' title='Asked about once a month, a few an hour'>not checked</span>;
   return (
     <span className='inline-flex items-center gap-1.5 tabular-nums' title={entry.checked_at ? `Checked ${timeAgo(entry.checked_at)}` : undefined}>
-      <span aria-hidden='true' className={cn('size-1.5', tone)} />
+      <span aria-hidden='true' className={cn('size-1.5 rounded-full', tone)} />
       {entry.seeds_state === 'dead' ? 'dead' : entry.seeds_state === 'unsure' ? 'no answer' : `${entry.seeds} seed${entry.seeds === 1 ? '' : 's'}`}
     </span>
   );
@@ -243,8 +244,8 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
         <TableCell className='w-[34%] max-w-0 py-1 max-md:w-full'>
           <button type='button' aria-expanded={open} className='flex max-w-full items-center gap-2 text-left focus-ring' onClick={(event) => { event.stopPropagation(); onOpen(); }}>
             <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-            <AnimePoster url={title.cover} title={title.name} className='w-6 shrink-0 rounded-[1px]' />
-            <span className='truncate font-[600] text-foreground' title={title.name}>{title.name}</span>
+            <AnimePoster url={title.cover} title={title.name} className='w-6 shrink-0 rounded-[4px]' />
+            <span className='truncate font-semibold text-foreground' title={title.name}>{title.name}</span>
             <span className='shrink-0 font-mono text-[12px] text-muted-foreground md:hidden'>{title.year ?? ''}</span>
             {!title.in_library && title.kind !== 'manga' && <StatusTag variant='warning'>Not in library</StatusTag>}
           </button>

@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUp, Check, Columns3, ListRestart, MoreHorizontal, Pause, Play, Radar, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { EmptyMark } from '@/components/empty-mark';
+import { ArrowDown, ArrowUp, Check, Columns3, ListRestart, MoreHorizontal, Pause, Play, Radar, RefreshCw, RotateCcw, Search, Trash2 } from '@/icons';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, InputGroup, InputGroupAddon,
   InputGroupInput, Popover, PopoverContent, PopoverTrigger, Separator, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup,
@@ -367,7 +368,7 @@ export default function QBittorrent() {
         <div className='flex min-h-72 items-center justify-center'><Spinner label='Loading qBittorrent' /></div>
       ) : visible.length === 0 ? (
         <div className='flex min-h-72 flex-col items-center justify-center gap-2 text-muted-foreground'>
-          <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>{error ? '無' : '空'}</span>
+          <EmptyMark />
           {error && items.length === 0 ? <span className='text-destructive'>qBittorrent does not answer: {error}</span> : items.length ? 'Nothing matches' : 'No torrents'}
         </div>
       ) : (
@@ -377,7 +378,7 @@ export default function QBittorrent() {
             {COLUMNS.filter((column) => shown(column.key)).map((column) => <col key={column.key} style={{ width: column.width }} />)}
             <col style={{ width: 76 }} />
           </colgroup>
-          <TableHeader className='sticky top-0 z-10 bg-background'>
+          <TableHeader className='sticky top-0 z-10 bg-card'>
             <TableRow>
               <SortHeader label='Name' column='name' sort={sort} onSort={toggleSort} />
               {COLUMNS.filter((column) => shown(column.key)).map((column) => (
@@ -400,9 +401,9 @@ export default function QBittorrent() {
                   onKeyDown={(event) => showKeyboardMenu(event, item)}
                   className='group/row data-row font-mono focus-visible:bg-lifted focus-visible:outline-none'
                   // The row fills as it downloads, behind its text, ending in the cut.
-                  style={done ? undefined : { backgroundImage: `linear-gradient(105deg, color-mix(in oklab, var(--brand-deep) 70%, transparent) ${percent}%, transparent calc(${percent}% + 1px))` }}
+                  style={done ? undefined : { backgroundImage: `linear-gradient(90deg, var(--fill) ${percent}%, transparent calc(${percent}% + 1px))` }}
                 >
-                  <TableCell className='truncate font-[560] text-foreground' title={item.name}>
+                  <TableCell className='truncate font-medium text-foreground' title={item.name}>
                     {item.name}
                     {phone && (
                       <span className='flex gap-2.5 text-[12px] font-normal text-muted-foreground'>
@@ -417,7 +418,7 @@ export default function QBittorrent() {
                   </TableCell>
                   {shown('status') && <TableCell className={status.tone}>{status.label}</TableCell>}
                   {shown('size') && <TableCell numeric>{formatBytes(item.size_bytes)}</TableCell>}
-                  {shown('progress') && <TableCell numeric className={done ? 'text-muted-foreground' : 'font-[640] text-foreground'}>{done ? '100%' : `${percent.toFixed(percent < 10 ? 1 : 0)}%`}</TableCell>}
+                  {shown('progress') && <TableCell numeric className={done ? 'text-muted-foreground' : 'font-semibold text-foreground'}>{done ? '100%' : `${percent.toFixed(percent < 10 ? 1 : 0)}%`}</TableCell>}
                   {shown('seeds') && <TableCell numeric>{item.swarm && item.swarm.state !== 'unchecked' ? <SwarmDot swarm={item.swarm} /> : null}{item.seeds}<span className='text-muted-foreground'> / {item.seeds_total}</span></TableCell>}
                   {shown('peers') && <TableCell numeric>{item.peers}<span className='text-muted-foreground'> / {item.peers_total}</span></TableCell>}
                   {shown('dlspeed') && <TableCell numeric className={item.dlspeed > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatSpeed(item.dlspeed)}</TableCell>}

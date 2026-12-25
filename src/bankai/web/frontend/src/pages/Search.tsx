@@ -275,7 +275,7 @@ export default function Search() {
           {typed && !loading && total != null && <span className='ml-auto font-mono text-[12.5px] text-muted-foreground'>{total.toLocaleString('en')} found</span>}
         </FindBar>
         {suggesting && (
-          <div id='person-suggestions' role='listbox' aria-label='People' className='absolute left-0 top-12 mt-px w-80 rounded-[4px] border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.55)]'>
+          <div id='person-suggestions' role='listbox' aria-label='People' className='absolute left-0 top-12 mt-px w-80 rounded-lg border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.3)]'>
             {personSuggesting && personSuggestions.length === 0 && <span className='flex px-3 py-1.5'><Spinner className='size-4' /></span>}
             {personSuggestions.map((suggestion, index) => (
               <button

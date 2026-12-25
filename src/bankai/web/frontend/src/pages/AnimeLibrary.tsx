@@ -1,5 +1,6 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowRight, Ban, ChevronDown, CircleArrowUp, Download, ExternalLink, FileVideo, Images, Link2, Magnet, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from 'lucide-react';
+import { EmptyMark } from '@/components/empty-mark';
+import { ArrowRight, Ban, ChevronDown, CircleArrowUp, Download, ExternalLink, FileVideo, Images, Link2, Magnet, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeLibraryEntry, type AnimeLibraryShow, type AnimeLibraryEpisode, type AnimeEntry, type AnimeBulkKind, type AnimeBulkShow, type HevcUpgradePlan, type MissingRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -153,7 +154,7 @@ function StateTags({ show, open = false }: { show: AnimeLibraryShow; open?: bool
   const tone = COMPLETION[show.completion_state] ?? COMPLETION.unknown;
   return (
     <span className='flex flex-wrap items-center gap-1.5'>
-      <span className={cn('size-1.5', tone.className)} />
+      <span className={cn('size-1.5 rounded-full', tone.className)} />
       <span className='font-mono text-[12.5px] text-foreground-soft'>{tone.label}</span>
       {!open && <UpgradeTag show={show} />}
       {!open && (show.missing_available_count ?? 0) > 0 && <StatusTag variant='info' title='Missing episodes with a German-subtitled release found'>{show.missing_available_count} to download</StatusTag>}
@@ -399,7 +400,7 @@ export default function AnimeLibrary() {
   const [onlyTextless, setOnlyTextless] = useState(false);
   // Only the shows with one video filed as two episodes.
   const [onlyTwice, setOnlyTwice] = useState(false);
-  const { view, setView, wide, split } = useLibraryView('anime');
+  const { view, setView, split } = useLibraryView('anime');
   const [sort, setSort] = useState<SortState<LibrarySortKey> | null>(() => storedFilters().sort);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedShow, setSelectedShow] = useState<AnimeLibraryShow | null>(null);
@@ -1073,7 +1074,7 @@ export default function AnimeLibrary() {
   }
 
   // The open show lives in the address (?show=<key>): see useLibraryAddress.
-  const address = useLibraryAddress('anime', ['show'], { split });
+  const address = useLibraryAddress(['show'], { split });
   const showKey = address.current?.key ?? null;
   const closeShow = address.close;
 
@@ -1308,7 +1309,7 @@ export default function AnimeLibrary() {
             <Fragment key={entry.path || String(entry.season_number) + ':' + entry.episode}>
               {starts && (
                 <li className='flex items-baseline gap-3 border-b border-border bg-card px-2 pb-1.5 pt-3'>
-                  <span className='truncate text-[13px] font-[640]'>{parts.find((item) => item.anilist_id === entry.anilist_id)?.title ?? 'AniList ' + entry.anilist_id}</span>
+                  <span className='truncate text-[13px] font-semibold'>{parts.find((item) => item.anilist_id === entry.anilist_id)?.title ?? 'AniList ' + entry.anilist_id}</span>
                   <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{own.filter((row) => !row.missing).length}/{own.length}</span>
                 </li>
               )}
@@ -1323,7 +1324,7 @@ export default function AnimeLibrary() {
                       onCheckedChange={(next) => toggleChecked(show, [key], next)}
                     />
                   ) : <span />}
-                  <span className={cn('text-right font-mono text-[14px] font-[600]', !entry.missing && 'text-foreground')}>{entry.episode ?? '–'}</span>
+                  <span className={cn('text-right font-mono text-[14px] font-semibold', !entry.missing && 'text-foreground')}>{entry.episode ?? '–'}</span>
                   <span className='flex min-w-0 items-baseline gap-3 py-1'>
                     <span className='truncate text-[13.5px]' title={entry.missing ? undefined : entry.name}>
                       {entry.episode_title || (entry.missing ? (entry.tba ? 'Not aired' : 'Missing') : entry.name)}
@@ -1671,7 +1672,7 @@ export default function AnimeLibrary() {
                   return (
                     <section key={row.key} className='flex flex-col gap-2'>
                       <div className='flex items-center gap-2.5'>
-                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
+                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[4px]' />
                         <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
                       </div>
                       {plans === undefined || plans === null ? (
@@ -1726,7 +1727,7 @@ export default function AnimeLibrary() {
                       </TableCell>
                       <TableCell className='max-w-0'>
                         <div className='flex items-center gap-2.5'>
-                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[1px]' />
+                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[4px]' />
                           <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
                         </div>
                       </TableCell>
@@ -1975,7 +1976,6 @@ export default function AnimeLibrary() {
         search={{ value: query, onChange: setQuery, placeholder: 'Title', label: 'Search Anime library' }}
         view={view}
         onView={setView}
-        wide={wide}
         onRescan={() => void load(true)}
         rescanning={loading}
         actions={
@@ -2003,7 +2003,7 @@ export default function AnimeLibrary() {
         count={visible.length}
         empty={{
           title: shows.length ? 'Nothing matches' : 'No anime yet',
-          icon: <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>,
+          icon: <EmptyMark />,
         }}
         view={view}
         split={split}
@@ -2036,10 +2036,8 @@ export default function AnimeLibrary() {
         ))}
         table={() => showTable}
         detail={showDetail}
-        splitId='anime'
         open={Boolean(selected)}
         onClose={closeShow}
-        splitEmpty={{ title: 'No show open', description: '', icon: <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span> }}
       />
 
       {!loading && visible.length > 0 && (

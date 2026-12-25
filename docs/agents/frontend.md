@@ -1,45 +1,52 @@
 # Frontend (React SPA)
 
-How the SPA is built and the rules its pages follow. Redesigned from the ground up in Dec 2026; the UI before it is
-the git tag `ui-before-redesign`, with its build and a screenshot of every page in `/home/malik/bankai-ui-before-redesign/`
-(`restore.sh` there puts it back).
+How the SPA is built and the rules its pages follow. Designed anew twice on Dec 25 2026. Earlier looks, each a git tag and
+a finished build with a `restore.sh`: `ui-before-redesign` (`/home/malik/bankai-ui-before-redesign/`, with a screenshot of
+every page) and `ui-kanji` (`/home/malik/bankai-ui-kanji/`).
 
 ## 0. The design
 
-Built for one person, who knows what everything is. Dense, readable, quick with the keyboard.
+Built for one person, who knows what everything is. What counts, in this order: everything is easy to find, everything
+takes few steps, then the look. Licht and Licht Icons are given (the user's own typeface and icon set): no other font, no
+other icon set, ever.
 
-**Places** (`src/shell/places.ts`). Six, each a question, with its pages in the row under it: 今 Now (what is going on),
-審 Decide (every review), 蔵 Library, 探 Find, 列 Queue, 機 Machine (upkeep and settings). Addresses never change. Keys:
-`1`-`6` a place, `[` `]` the page beside, `/` or Ctrl+K the palette (`shell/palette.tsx`: any page, any library title, the
-same words handed to a search by `?q=`). The machine's vitals stand in the second row on every page (`shell/vitals.tsx`).
-On a phone the places are a bar at the bottom.
+**Where things are** (`src/shell/places.ts`, `NAV`). The sidebar names every page, always, under what one wants of it:
+Inbox (decide), Library (have), Add (get), Downloads, Upkeep, Settings -- with its count. The user turned down a bar of six
+places that hid the pages behind them (`ui-kanji`): never put a page where it is not named. Pages that belong to one entry
+are tabs over the page (an inbox and its blacklist, the settings). Addresses never change; Films and Shows are
+`/mas/library?kind=movies|shows`. On a phone the sidebar is a sheet, and a bar at the bottom has the four main ones.
 
-**Look** (`src/index.css`, `src/type.css`).
-- Ground: blackened plum in steps, `bg-background` < `bg-card` < `bg-raised` < `bg-lifted` (hover, chosen). Depth is these
-  steps and hairlines (`border-border`); no shadow but under what floats, no gradient but over artwork.
-- Crimson `brand` means *you*: where you are, what is ticked or focused, what waits for you. Never an error
-  (`destructive` is red-orange), never a plain button. A page has at most one filled button (`Button`, bone); the rest are
-  `ghost` or `secondary`.
-- The cut: one slant. `cut` (both ends) is the place you are in, `cut-end` the edge of anything that fills up. Nowhere else.
-- Archivo in three widths: `.wide` / `h1`-`h4` for names and big numbers, the plain cut for text, `font-mono` (the narrow
-  cut, tabular) for numbers, file names, facts, times. A real monospace only in logs (`.ansi-log`).
-- Sizes: 13px is the working size, 12-12.5px for facts beside it, 11px for column heads only. Big numbers 30-34px `.wide`.
-- Square: 2-4px radii. No pills, no card inside a card, no box around a page's main content: it runs to the window's edges
-  (`bleed`, or `Table variant='plain'`).
+**One search** (`src/shell/search.tsx`; `/` or Ctrl+K anywhere): the library, what could be added (TMDB and AniList, asked
+as typing rests; a film or show opens `TitleDialog` where one is), every page (its `also` words), and the same words handed
+to the release searches by `?q=`.
 
-**Words.** No page titles, no descriptions, no hints saying what a thing does, no "Point at…". A label names; a `title`
-attribute may say the rest. Lines join facts with commas or gaps, not "·" chains. Sentence case. Times are short (`ago`,
-`lasting`, `timeUntil` in `lib/time.ts`). Empty: one short line, with the kanji 無 / 空 where the page is empty.
+**Beside, not instead** (`components/library-split.tsx`). From 64rem an open title stands beside its list, posters or rows;
+the list is the same element open or closed, so it keeps its place. Esc closes, the edge is dragged (`panel.width`, kept for
+every device). The inboxes work the same: list, panel (`components/decide.tsx`), keys (`lib/row-keys.ts`).
 
-**Parts.** `components/section.tsx` (`Section`: a name, a note, its actions; `Gauge`: one quantity in a line),
-`components/title-head.tsx` (`TitleHead`: an open title's backdrop, logo, facts, plot, actions; pictures by
-`useTitleArt()` in `lib/title-art.ts` from `/api/title-art`, `web/title_art.py`), `StatusTag` (a tinted word),
-`library-page.tsx`, `library-rows.tsx`, `queue-page.tsx` (`QueueList`/`QueueRow`: running, waiting, failed, done), `decide.tsx`
-(the reviews: list, panel, keys by `lib/row-keys.ts`), `settings-form.tsx`, `find/find-bar.tsx`, `SelectionBar`, `EpisodeBar`,
-`AnimePoster`. A page that throws shows that in its own place, the shell stays (`PageBoundary`). A page's controls are one line at its
-top: what it filters first, actions at the right, icon buttons with `aria-label` and `title` for refresh and rescan.
+**Look** (`src/index.css`). A ground (`bg-background`) with one sheet on it, the page (`bg-card`: also a page's own ground,
+`page-ground`); on it `bg-raised` (tiles, rows with a state) and `bg-lifted` (hover, chosen). Dark, or light by the switch at
+the sidebar's foot (`shell/theme.ts`): use the tokens, never a fixed colour, and look at both.
+- Colour only means something: the four kinds (`text-film`, `text-show`, `text-anime`, `text-manga`, each with its icon in
+  `KIND`) and the states (`success`, `warning`, `info`, `destructive`). `bg-fill` is progress. What is chosen is the ink
+  itself (`brand`). The crimson is the mark's alone (`text-mark`).
+- Type: `font-display` is Licht, light, for names and figures from 19px up (section names, titles, counts, percentages);
+  Licht Sans for everything else, its figures tabular; 13-14px, 12-12.5px for facts. `font-mono` is Licht Sans too (it marks
+  figures and file names); Licht Mono only in logs (`.ansi-log`).
+- Icons from `@/icons` (`src/icons/index.ts`, by what they mean); `lucide-react`, which zon/ui asks for, is aliased to
+  `src/icons/zon.ts`. An icon the set lacks takes the nearest it has.
+- Corners: sheet 14px, tiles 12px, rows and buttons 8px, posters 4-6px. No borders around things that have a ground.
 
-**Motion.** Only what tells something: a fill growing, a poster under the pointer. Nothing opened from the keyboard moves.
+**Words.** No page titles, no descriptions, no hints saying what a thing does. A label names; a `title` may say the rest.
+Facts stand apart by space, not "·" chains. Sentence case. Times are short (`lib/time.ts`). Empty: `EmptyMark` and one line.
+
+**Parts.** `components/section.tsx` (`Section`, `Gauge`), `components/title-head.tsx` (`TitleHead`; pictures by
+`useTitleArt()` from `/api/title-art`, `web/title_art.py`), `StatusTag`, `library-page.tsx`, `library-rows.tsx`,
+`queue-page.tsx` (`QueueList`/`QueueRow`), `decide.tsx`, `settings-form.tsx`, `find/find-bar.tsx`, `SelectionBar`,
+`EpisodeBar`, `AnimePoster`. A page's controls are one line at its top: what it filters first, actions at the right. A page
+that throws says so in its own place, the shell stays (`PageBoundary`).
+
+**Motion.** Only a fill growing. Nothing opened from the keyboard moves.
 
 ## 6. Frontend tech stack
 
@@ -52,7 +59,7 @@ top: what it filters first, actions at the right, icon buttons with `aria-label`
 | Component library | zon/ui (`@zonsh/ui` from npm, on Base UI); `render` prop, no `asChild`               |
 | Theme             | §0; zon/ui's behaviour (`@zonsh/ui`, trimmed in `src/zon.css`), every one of its tokens set in `index.css` |
 | Dark mode         | Always on (`<html class="dark">`)                                                    |
-| Fonts             | Archivo (`@fontsource-variable/archivo`, faces in `src/type.css`), eight glyphs of Kaisei Tokumin for the places, Licht Mono in logs |
+| Fonts             | Licht, Licht Sans, Licht Mono (npm `licht`, imported by `main.tsx`); icons `licht-icons` (§0) |
 | State             | React hooks only (no Redux/Zustand)                                                  |
 | API               | `src/lib/api.ts` — typed `fetch` wrappers, all endpoints relative to window origin   |
 
@@ -81,13 +88,12 @@ In the review tables (MasReview, AnimeGerman) the action column is sticky at the
 facts go under its title (`ReleaseLine`).
 
 **One library, three times** (Nov 2026): what the anime, Movies & Shows and manga libraries share lives in
-`components/library/library-page.tsx` -- `useLibraryView(scope)` (grid / table / split, kept in the browser as
-`bankai.<scope>.library.view`; split only from 64rem, `useWide`), `useLibraryAddress(scope, params, {split})` (the
-open title in the address, open/close/Back and the split view's remembered title -- `useRememberedOpen` -- for
+`components/library/library-page.tsx` -- `useLibraryView(scope)` (posters or list, kept in the browser as
+`bankai.<scope>.library.view`; `split`: room for the open title beside it, `useWide`), `useLibraryAddress(scope, params, {split})` (the
+open title in the address, open/close/Back, for
 one or several parameters: Movies & Shows' `movie` and `show`), `LibraryHeader` (search, the page's own
 buttons, `ViewSwitch`, Rescan), `LibraryBody` (spinner, empty state, `PosterGrid` of `PosterCard`s, the table,
-or the table beside the open title in `LibrarySplit`), `TitlePage` ("← Library" over a title opened outside the
-split view), `LibraryFooter` / `FooterStat`, `formatSize`. Each page brings its rows, columns, card contents and
+or the table beside the open title in `LibrarySplit`), `TitlePage` ("← Library" over a title opened where there is no room beside the list), `LibraryFooter` / `FooterStat`, `formatSize`. Each page brings its rows, columns, card contents and
 title page. Written three times they had drifted: Movies & Shows' view switch was three icon buttons, manga's
 cards another design. A new library uses these.
 
@@ -98,17 +104,10 @@ search, status chips with counts in the order work flows, `useQueueChips`), `Que
 is the model; Movies & Shows took it over (one tick per job row -- library rows are files, deleted by their own
 button; done and deleted hidden until Show completed).
 
-**Library titles open as pages, not drawers** (Oct 30 2026). The anime, Movies & Shows and manga
-libraries read the open title from the address -- `/a/library?show=<key>`, `/mas/library?movie=<key>` /
-`?show=<key>`, `/m/library?series=<id>` -- and show it as its own page ("← Library"; opened from the list,
-Back closes it). The view toggle's **Split** (64rem and wider, an experiment) is `components/library-split.tsx`
-(zon `Resizable`, `react-resizable-panels`): where its divider sits is a UI setting kept for every device
-(`split.<id>`; `lib/prefs.ts` keeps it in the browser at once and PUTs it to `/api/ui/prefs/<key>` a moment
-later, `web/ui_prefs.py` -> `ui_prefs.json`; `/api/ui/` writes invalidate no snapshot), and the title open in
-it is opened again on coming back from another tab (`useRememberedOpen`). The split takes the height the
-scrolling area shows below its top (`useFillHeight`, less what follows it, measured by its size, not where it sits: `spaceBelow` -- a footer pinned to the page's bottom, Movies & Shows' counts, moved with nothing and kept the split at its first height, half the screen (Nov 2026); the area's scrollHeight is never under its height, so on a page shorter than a tall screen it gave back the split's own height and the split stayed at its 400 px floor), so each pane scrolls on its own: the group sets
-`width`/`height: 100%` inline, which beat any class on it, and the page scrolled both panes (Nov 2026). Where AGENTS.md still says
-"drawer" it means that view. The anime and Movies & Shows lists are `components/library/library-rows.tsx`
+**Library titles open by their address** (Oct 30 2026). The anime, Movies & Shows and manga libraries read the open title from
+the address -- `/a/library?show=<key>`, `/mas/library?movie=<key>` / `?show=<key>`, `/m/library?series=<id>` -- and show it
+beside the list, or under 64rem as a page of its own ("← Library"; opened from the list, Back closes it). The height of list
+and title is what the scrolling area shows below their top (`useFillHeight`, `spaceBelow`), so each scrolls on its own. The anime and Movies & Shows lists are `components/library/library-rows.tsx`
 (`LibraryRows`: only the rows in view exist, a column that does not fit stands under the title); zon's fitting table laid
 out all 430 films at once, 20-30 s of a blocked page on a busy machine (Dec 2026). Never give such a list a parent without
 a height, not even before it is measured (`library-split.tsx`): it draws every row. Episode columns are one `EpisodeBar`

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, ImageOff, RotateCcw, ScanText, Search, SlidersHorizontal, X } from 'lucide-react';
+import { EmptyMark } from '@/components/empty-mark';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, ImageOff, RotateCcw, ScanText, Search, SlidersHorizontal, X } from '@/icons';
 import {
   api,
   type ArtworkBoardSlot,
@@ -116,7 +117,7 @@ export default function Artwork() {
       <div className='flex flex-wrap items-center gap-2'>
         {changed ? (
           <p className='flex min-h-8 items-center gap-2 text-[13px]'>
-            <span className='wide text-[17px] font-[680] text-brand'>{willChange.length}</span> would change {trying && <Spinner className='size-3.5' />}
+            <span className='text-[17px] font-semibold text-brand'>{willChange.length}</span> would change {trying && <Spinner className='size-3.5' />}
           </p>
         ) : (
           <ToggleGroup aria-label='Titles' className='flex-wrap' value={[filter]} onValueChange={(value) => value[0] && setFilter(value[0] as Filter)}>
@@ -148,7 +149,7 @@ export default function Artwork() {
           <div className={GRID}>{Array.from({ length: 12 }, (_, n) => <Skeleton key={n} className='h-32' />)}</div>
         ) : cards.length === 0 ? (
           <div className='flex flex-col items-center gap-3 py-20'>
-            <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>無</span>
+            <EmptyMark />
             <p className='text-muted-foreground'>{query ? 'No such title' : changed ? 'Nothing changes' : 'Nothing here'}</p>
           </div>
         ) : (
@@ -184,7 +185,7 @@ function Art({ url, slot, className }: { url: string | null | undefined; slot: s
   useEffect(() => setFailed(false), [url]);
   const upright = slot === 'poster' || slot.startsWith('season:');
   return (
-    <span className={cn('block w-full overflow-hidden rounded-[2px]', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
+    <span className={cn('block w-full overflow-hidden rounded-[4px]', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
       {url && !failed ? (
         <img src={url} alt='' loading='lazy' onError={() => setFailed(true)} className={cn('size-full', slot === 'logo' ? 'object-contain p-[8%]' : 'object-cover')} />
       ) : (
@@ -205,10 +206,10 @@ function SlotButton({ title, slot, onOpen }: { title: ArtworkBoardTitle; slot: A
       aria-label={`${SLOT_NAME[slot]} of ${title.name}${words ? `: ${words}` : ''}`}>
       <Art url={art.preview} slot={slot} className='transition-opacity group-hover:opacity-80' />
       {flags.length > 0 && (
-        <span className='absolute inset-x-0 bottom-0 truncate bg-background/90 px-1.5 py-0.5 text-left font-mono text-[12px] leading-tight text-warning' title={words}>{words}</span>
+        <span className='absolute inset-x-0 bottom-0 truncate bg-card/90 px-1.5 py-0.5 text-left font-mono text-[12px] leading-tight text-warning' title={words}>{words}</span>
       )}
       {art.by_hand && (
-        <span className='absolute right-1 top-1 rounded-item bg-background/90 p-1 text-brand' title='Chosen by hand'><Hand className='size-3' aria-hidden='true' /></span>
+        <span className='absolute right-1 top-1 rounded-item bg-card/90 p-1 text-brand' title='Chosen by hand'><Hand className='size-3' aria-hidden='true' /></span>
       )}
     </button>
   );
@@ -243,7 +244,7 @@ function ChangeCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot
 function Name({ title }: { title: ArtworkBoardTitle }) {
   return (
     <div className='flex min-w-0 items-baseline gap-2 text-[13.5px]'>
-      <span className='truncate font-[620]' title={title.name}>{title.name}</span>
+      <span className='truncate font-semibold' title={title.name}>{title.name}</span>
       <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{title.year}{title.kind === 'show' ? ' show' : ''}</span>
     </div>
   );
@@ -359,7 +360,7 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
               <div className='flex flex-col gap-3 md:sticky md:top-0'>
                 <div className={cn(upright && 'max-md:w-40')}><Art url={sized(now, upright)} slot={current.slot} /></div>
                 <div className='flex flex-col gap-0.5 text-[13px]'>
-                  <span className={cn('font-[620]', current.by_hand && 'text-brand')}>{current.by_hand ? 'By hand' : now ? 'Automatic' : 'No picture'}</span>
+                  <span className={cn('font-semibold', current.by_hand && 'text-brand')}>{current.by_hand ? 'By hand' : now ? 'Automatic' : 'No picture'}</span>
                   {!current.by_hand && <span className='text-muted-foreground'>{why(current, chosen, report)}</span>}
                 </div>
                 {current.by_hand && (
@@ -409,7 +410,7 @@ function why(slot: ArtworkLabSlot, chosen: ArtworkLabCandidate | null, report: A
   if (slot.slot === 'fanart') return 'Best voted without text';
   if (slot.slot === 'logo') {
     if (chosen.tone !== null && chosen.tone < report.tuning.dark) return `Only dark ones, best voted ${language}`;
-    return `Best voted light ${language}${report.tuning.wide ? ', wide first' : ''}`;
+    return `Best voted light ${language}${report.tuning.wide ? ', first' : ''}`;
   }
   const passed = slot.candidates.filter((row) => row.looked && !row.chosen).length;
   const after = passed ? `, ${passed} passed over` : '';
@@ -440,7 +441,7 @@ function Candidate({ row, slot, dark, inUse, saving, disabled, onPick }: {
       <span className='relative block w-full'>
         <Art url={row.preview} slot={slot} className={cn('outline-2 outline-transparent', inUse ? 'outline-brand' : 'group-hover:outline-field-edge')} />
         {inUse && <span className='absolute right-0 top-0 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
-        {saving && <span className='absolute inset-0 flex items-center justify-center bg-background/60'><Spinner /></span>}
+        {saving && <span className='absolute inset-0 flex items-center justify-center bg-card/60'><Spinner /></span>}
       </span>
       <span className='flex w-full items-baseline justify-between gap-2 text-[12.5px]'>
         <span className='truncate'>{languageName(row.lang)}</span>
@@ -486,10 +487,10 @@ function RulesPanel({ draft, standard, changed, trying, count, onChange, onUndo,
           <SelectContent><SelectGroup>{LANGUAGES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
       </Rule>
-      <Toggle label='Wide logos first' help='Within a language, a wide logo goes before a tall one with more votes.'
+      <Toggle label='Wide logos first' help='Within a language, a logo goes before a tall one with more votes.'
         checked={draft.wide > 0} onChange={(on) => onChange({ wide: on ? 1.6 : 0 })} />
       {draft.wide > 0 && (
-        <Rule label='Wide means' help='How many times as wide as tall.' value={`${draft.wide.toFixed(1)} : 1`}>
+        <Rule label='Wide means' help='How many times as as tall.' value={`${draft.wide.toFixed(1)} : 1`}>
           <Slider value={draft.wide} min={1.2} max={4} step={0.1} thumbLabels={['Wide means']} onValueChange={(next) => onChange({ wide: Math.round(Number(next) * 10) / 10 })} />
         </Rule>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Plus, RefreshCw, Save, Search, Trash2, Undo2, X } from 'lucide-react';
+import { GripVertical, Plus, RefreshCw, Save, Search, Trash2, Undo2, X } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type GenreLanguage, type GenrePlan, type GenreRules, type GenreTitle, type GenreWord } from '@/lib/api';
 import { AgeRatingsPanel } from '@/components/age-ratings-panel';
@@ -124,13 +124,13 @@ function SourceChips({ rules, id, caught, onChange }: {
 function GenreRow({ row, index, count, bare, open, onOpen }: { row: GenreWord; index: number; count: number | undefined; bare: boolean; open: boolean; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id });
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn('group flex h-8 items-center border-b border-border text-[13.5px]', open ? 'bg-lifted' : 'hover:bg-card', isDragging && 'relative z-10 bg-lifted shadow-[0_10px_40px_rgb(0_0_0/0.55)]')}>
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn('group flex h-8 items-center border-b border-border text-[13.5px]', open ? 'bg-lifted' : 'hover:bg-card', isDragging && 'relative z-10 bg-lifted shadow-[0_10px_40px_rgb(0_0_0/0.3)]')}>
       <button type='button' ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move ${row.en}`} className='flex h-full w-6 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 hover:text-foreground focus-ring active:cursor-grabbing'>
         <GripVertical className='size-3.5' />
       </button>
       <button type='button' aria-pressed={open} onClick={onOpen} className='flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 pr-3 text-left focus-ring'>
         <span className={cn('w-5 shrink-0 text-right font-mono text-[12.5px]', open ? 'text-brand' : 'text-muted-foreground')}>{index + 1}</span>
-        <span className='min-w-0 truncate font-[580]'>{row.en}</span>
+        <span className='min-w-0 truncate font-medium'>{row.en}</span>
         <span className='min-w-0 truncate text-muted-foreground'>{row.de !== row.en && row.de}</span>
         <span className={cn('ml-auto shrink-0 font-mono text-[13px]', bare ? 'text-warning' : 'text-muted-foreground')} title={bare ? 'Nothing gives it' : undefined}>{count ?? 0}</span>
       </button>
@@ -503,7 +503,7 @@ export default function Genres() {
                 <TableRow key={row.key + (row.item_id ?? '')}>
                   <TableCell className='max-w-80 max-sm:max-w-36' title={`${row.library}, ${row.key}\nfrom ${row.raw_source}: ${row.raw.join(', ') || 'none'}`}>
                     <span className='flex items-baseline gap-2'>
-                      <span className='truncate text-[13.5px] font-[580]'>{row.name}</span>
+                      <span className='truncate text-[13.5px] font-medium'>{row.name}</span>
                       <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{row.year}</span>
                     </span>
                   </TableCell>
@@ -539,7 +539,7 @@ export default function Genres() {
       )}
 
       {dirty && (
-        <div className='sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-[4px] bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.55)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
+        <div className='sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.3)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
           <span className='mr-2 text-[13px] text-foreground-soft'>Genres edited</span>
           <Button size='sm' variant='ghost' onClick={() => setDraft(structuredClone(plan.rules))} disabled={saving}><Undo2 data-icon='inline-start' /> Discard</Button>
           <Button size='sm' onClick={() => void save()} disabled={saving}>{saving ? <Spinner /> : <Save data-icon='inline-start' />} Save</Button>
@@ -566,7 +566,7 @@ function RawTable({ rows, pick }: { rows: Array<{ raw: string; count: number; na
     <ul className='border-t border-border'>
       {rows.map((row) => (
         <li key={row.raw} className='grid min-h-9 grid-cols-[12rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border text-[13px] max-md:grid-cols-[minmax(0,1fr)_2rem_auto]'>
-          <span className='truncate font-[580]' title={row.raw}>{row.raw}</span>
+          <span className='truncate font-medium' title={row.raw}>{row.raw}</span>
           <span className='text-right font-mono'>{row.count}</span>
           <span className='truncate text-muted-foreground max-md:hidden' title={row.names.join(', ')}>{row.names.join(', ')}</span>
           {pick(row.raw)}

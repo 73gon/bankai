@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, Spinner } from '@zonsh/ui';
 import { LibraryAddressContext } from '@/components/library/library-page';
 // Loaded when a modal first opens: imported directly, the three library pages rode in the main bundle.

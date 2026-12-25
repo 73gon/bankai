@@ -1,7 +1,8 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { EmptyMark } from '@/components/empty-mark';
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePolled } from '@/lib/polling';
-import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react';
+import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Search, Trash2, Undo2 } from '@/icons';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AnimeLibraryEpisode, type DiscoverItem, type FollowOverview, type MasMovie, type MasShow } from '@/lib/api';
@@ -221,8 +222,8 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
                         current && 'outline-2 outline-offset-2 outline-brand',
                       )}
                     >
-                      <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[2px]' />
-                      <span className='mt-1.5 text-[13px] font-[600] leading-tight group-hover:text-brand'>{item.name}</span>
+                      <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[4px]' />
+                      <span className='mt-1.5 text-[13px] font-semibold leading-tight group-hover:text-brand'>{item.name}</span>
                       <span className='font-mono text-[12px] text-muted-foreground'>{item.year ?? '–'}{current && <span className='ml-2 text-brand'>now</span>}</span>
                     </button>
                   </li>
@@ -360,7 +361,7 @@ export default function MasLibrary() {
   // This visit's own answer is in (the held one may be older than a title opened from it).
   const [fresh, setFresh] = useState(false);
   const [query, setQuery] = useState('');
-  const { view, setView, wide, split } = useLibraryView('mas');
+  const { view, setView, split } = useLibraryView('mas');
   const [follows, setFollows] = useState<FollowOverview[]>([]);
   // Until the follow list is in, a followed show would flash Match and Follow buttons it does not have.
   const [followsLoaded, setFollowsLoaded] = useState(false);
@@ -380,14 +381,14 @@ export default function MasLibrary() {
   // Titles the review has a better release of (web/mas_owned.py).
   const [better] = usePolled(() => api.masUpgrades(), 300_000);
   const betterOf = (row: Row) => (row.tmdb_id ? better?.[`${isShow(row) ? 'show' : 'movie'}:${row.tmdb_id}`] : undefined);
-  const [tab, setTab] = useState<'movies' | 'shows'>(() => (Number(new URLSearchParams(window.location.search).get('follow')) ? 'shows' : 'movies'));
+  const [tab, setTab] = useState<'movies' | 'shows'>(() => (/[?&](follow|show)=|kind=shows/.test(window.location.search) ? 'shows' : 'movies'));
   const [movieSort, setMovieSort] = useState<SortState<MovieSort> | null>(null);
   const [showSort, setShowSort] = useState<SortState<ShowSort> | null>(null);
   // The open title lives in the address (?movie=<key> or ?show=<key>): see useLibraryAddress.
   // ?follow=<tmdb id>: the Torrent tab's "Open in library" lands on that show.
   const [followParams] = useSearchParams();
   const opening = Number(followParams.get('follow')) || null;
-  const address = useLibraryAddress('mas', ['movie', 'show'], { split, ready: !opening });
+  const address = useLibraryAddress(['movie', 'show'], { split });
   const { search: params, setSearch: setParams, location } = address;
   const movieKey = address.current?.param === 'movie' ? address.current.key : null;
   const showKey = address.current?.param === 'show' ? address.current.key : null;
@@ -447,11 +448,13 @@ export default function MasLibrary() {
     ? movies.find((row) => row.key === movieKey) ?? null
     : showKey ? allShows.find((row) => row.key === showKey) ?? null : null;
 
-  // The list beside an open title is of its kind.
+  // The list beside an open title is of its kind; with none open, the one the address names (the sidebar's Films and Shows).
+  const asked = address.search.get('kind') === 'shows' ? 'shows' : address.search.get('kind') === 'movies' ? 'movies' : null;
   useEffect(() => {
     if (movieKey) setTab('movies');
     else if (showKey) setTab('shows');
-  }, [movieKey, showKey]);
+    else if (asked) { setTab(asked); setOnly(null); }
+  }, [movieKey, showKey, asked]);
 
   useEffect(() => {
     if (!opening) return;
@@ -494,16 +497,14 @@ export default function MasLibrary() {
       <LibraryBody
         loading={loading}
         count={rows.length}
-        empty={{ title: empty, icon: <span className='font-kanji text-[56px] text-lifted'>空</span> }}
+        empty={{ title: empty, icon: <EmptyMark /> }}
         view={view}
         split={split}
         grid={() => rows.map((row) => <TitleCard key={row.key} row={row} following={isShow(row) && !!row.tmdb_id && followed.has(row.tmdb_id)} onOpen={() => goRow(row)} />)}
         table={() => table}
         detail={showDetail}
-        splitId='mas'
         open={Boolean(active)}
         onClose={closeRow}
-        splitEmpty={{ title: 'No title open', description: '', icon: <span className='font-kanji text-[56px] text-lifted'>蔵</span> }}
       />
     );
   }
@@ -598,7 +599,7 @@ export default function MasLibrary() {
             const isFollowed = !!row.tmdb_id && followed.has(row.tmdb_id);
             return (
               <span className='inline-flex items-center gap-1.5'>
-                <span className={cn('size-1.5', tone.className)} />
+                <span className={cn('size-1.5 rounded-full', tone.className)} />
                 <span className='text-muted-foreground'>{tone.label}</span>
                 {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
                 {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
@@ -699,7 +700,7 @@ export default function MasLibrary() {
           <Button variant='secondary' size='sm' onClick={() => setArtwork({ kind: film ? 'movie' : 'show', key: row.key, title: row.title })}><Image data-icon='inline-start' /> Artwork</Button>
         )}
         <Menu>
-          <MenuTrigger render={<Button variant='ghost' size='icon-sm' aria-label='More' title='More' className='bg-background/40' />}><MoreHorizontal /></MenuTrigger>
+          <MenuTrigger render={<Button variant='ghost' size='icon-sm' aria-label='More' title='More' className='bg-card/40' />}><MoreHorizontal /></MenuTrigger>
           <MenuContent align='start'>
             {row.tmdb_id && <MenuItem onClick={() => window.open(`https://www.themoviedb.org/${film ? 'movie' : 'tv'}/${row.tmdb_id}`, '_blank', 'noreferrer')}><ExternalLink /> TMDB</MenuItem>}
             {canMatch && row.tmdb_id && <MenuItem onClick={() => setMatching(row)}><Link2 /> Change match</MenuItem>}
@@ -927,7 +928,7 @@ export default function MasLibrary() {
           <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
         ) : (
           <Empty>
-            <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>
+            <EmptyMark />
             <EmptyTitle>Not in the library</EmptyTitle>
           </Empty>
         )}
@@ -937,7 +938,7 @@ export default function MasLibrary() {
   }
 
   const lead = (
-    <ToggleGroup aria-label='Films or shows' value={[tab]} onValueChange={(values) => { if (values[0]) { setTab(values[0] as 'movies' | 'shows'); setOnly(null); } }}>
+    <ToggleGroup aria-label='Films or shows' value={[tab]} onValueChange={(values) => { if (values[0]) address.setSearch(new URLSearchParams({ kind: values[0] })); }} className='lg:hidden'>
       <ToggleGroupItem value='movies'>Films</ToggleGroupItem>
       <ToggleGroupItem value='shows'>Shows</ToggleGroupItem>
     </ToggleGroup>
@@ -962,7 +963,6 @@ export default function MasLibrary() {
         search={{ value: query, onChange: setQuery, placeholder: 'Title', label: 'Search the library' }}
         view={view}
         onView={setView}
-        wide={wide}
         actions={attention}
         onRescan={() => void load(true)}
         rescanning={loading}

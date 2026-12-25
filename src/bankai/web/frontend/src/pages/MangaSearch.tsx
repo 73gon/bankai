@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, ExternalLink, Star } from 'lucide-react';
+import { Download, ExternalLink, Star } from '@/icons';
 import { FindBar, Quiet, Seeds, useAskedQuery } from '@/components/find/find-bar';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type MangaEntry, type MangaSearchRow } from '@/lib/api';

@@ -1,0 +1,1 @@
+import{aN as r}from"./icons-CFTFh8vr.js";function i(t,o=16,n=24){const[e,u]=r.useState(o);return r.useEffect(()=>{if(e>=t.length)return;const s=window.setTimeout(()=>r.startTransition(()=>u(a=>a+n)),16);return()=>window.clearTimeout(s)},[e,t.length,n]),e>=t.length?t:t.slice(0,e)}export{i as u};

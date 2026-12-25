@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Magnet } from 'lucide-react';
+import { Magnet } from '@/icons';
 import { StatusTag } from '@/components/status-tag';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type MagnetPreview, type MagnetTarget, type MatchEpisodes } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
@@ -220,7 +220,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
   const erai = data.known?.erai;
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-2 text-[13px]'>
-      <p className='text-[15px] font-[640] [overflow-wrap:anywhere]'>{data.name}</p>
+      <p className='text-[15px] font-semibold [overflow-wrap:anywhere]'>{data.name}</p>
       <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[12.5px] text-muted-foreground'>
         <span>{formatBytes(data.size ?? 0)}</span>
         <span>{files.length} file{files.length === 1 ? '' : 's'}</span>

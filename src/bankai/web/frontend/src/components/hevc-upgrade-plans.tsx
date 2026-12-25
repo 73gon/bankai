@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '@/icons';
 import type { HevcUpgradePlan } from '@/lib/api';
 import { Checkbox } from '@zonsh/ui';
 
@@ -48,7 +48,7 @@ export function HevcUpgradePlans({
               }}
             />
             <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-              <span className='text-[13.5px] font-[600] break-words'>
+              <span className='text-[13.5px] font-semibold break-words'>
                 {plan.title}
                 {plan.detail_url && (
                   <a href={plan.detail_url} target='_blank' rel='noreferrer' className='ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground' aria-label='Open on Nyaa'>

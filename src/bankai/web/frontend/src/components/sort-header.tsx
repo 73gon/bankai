@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from '@/icons';
 import { cn } from '@zonsh/ui';
 import { TableHead, type TableHeadProps } from '@zonsh/ui';
 

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { api } from '@/lib/api';
 
 /**
@@ -51,34 +50,4 @@ export function saveSharedPref(key: string, value: unknown, delay = 800): void {
 /** Adopt the server's copy of a setting this browser had differently (another device changed it). */
 export function adoptServerPref(key: string, value: unknown): void {
   keepLocally(key, value);
-}
-
-/**
- * The title open in a library's split view, kept while the page is left for
- * another tab and opened again on coming back. `value` is what is open now
- * (null when nothing); `restore` opens a remembered one. Closing a title --
- * its close button, Back -- forgets it; leaving the page does not.
- */
-export function useRememberedOpen(scope: string, value: string | null, enabled: boolean, restore: (value: string) => void): void {
-  const key = 'bankai:open:' + scope;
-  // Tried once the view is a split view: the view itself may come a moment after the page (a
-  // setting read from the server), and the manga library never opened its series again.
-  const tried = useRef(false);
-  const previous = useRef<string | null>(null);
-  useEffect(() => {
-    try {
-      if (!tried.current && (enabled || value != null)) {
-        tried.current = true;
-        const stored = localStorage.getItem(key);
-        if (value == null && enabled && stored) restore(stored);
-      } else if (value == null && previous.current != null) {
-        localStorage.removeItem(key);
-      }
-      if (value != null && enabled) localStorage.setItem(key, value);
-    } catch {
-      /* storage blocked: nothing is remembered */
-    }
-    previous.current = value;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, enabled]);
 }

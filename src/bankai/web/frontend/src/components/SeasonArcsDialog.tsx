@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Plus, Save, Sparkles, Trash2, Undo2 } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type AnimeArc, type AnimeArcSeason } from '@/lib/api';
 import { Button } from '@zonsh/ui';

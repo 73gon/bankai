@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Play, Star } from 'lucide-react';
+import { Play, Star } from '@/icons';
 import { cn } from '@zonsh/ui';
 import { api, type TitleArt, type TitleFacts } from '@/lib/api';
 import { sized } from '@/lib/title-art';
@@ -43,8 +43,8 @@ export function TitleHead({ art, title, sub, poster, cover = false, plot, facts,
       {art?.backdrop && (
         <div className='absolute inset-y-0 right-0 -z-10 w-full lg:w-[78%]' aria-hidden='true'>
           <img key={art.backdrop} src={sized(art.backdrop, 'w1280')} alt='' decoding='async' className='h-full w-full object-cover object-[50%_28%] transition-opacity duration-300 starting:opacity-0' />
-          <div className='absolute inset-0 bg-linear-to-r from-background via-background/55 to-background/5' />
-          <div className='absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-background via-background/70 to-transparent' />
+          <div className='absolute inset-0 bg-linear-to-r from-card via-card/55 to-card/5' />
+          <div className='absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-card via-card/70 to-transparent' />
         </div>
       )}
       <div className='flex items-end gap-5'>
@@ -52,9 +52,9 @@ export function TitleHead({ art, title, sub, poster, cover = false, plot, facts,
         <div className='flex min-w-0 flex-1 flex-col gap-2.5'>
           {logo ? (
             <h1 className='m-0'>
-              <img src={logo} alt={title} onError={() => setLogoGone(art!.logo)} className='max-h-28 max-w-[min(24rem,80%)] object-contain object-left-bottom drop-shadow-[0_2px_14px_rgb(0_0_0/0.55)]' />
+              <img src={logo} alt={title} onError={() => setLogoGone(art!.logo)} className='max-h-28 max-w-[min(24rem,80%)] object-contain object-left-bottom drop-shadow-[0_2px_14px_rgb(0_0_0/0.3)]' />
             </h1>
-          ) : <h1 className={cn('leading-[1.02] font-[760]', title.length > 34 ? 'max-w-[34ch] text-[clamp(1.3rem,2.2vw,1.9rem)]' : 'max-w-[24ch] text-[clamp(1.6rem,3.2vw,2.75rem)]')}>{title}</h1>}
+          ) : <h1 className={cn('font-display leading-[1.04]', title.length > 34 ? 'max-w-[34ch] text-[clamp(1.5rem,2.4vw,2.1rem)]' : 'max-w-[24ch] text-[clamp(1.9rem,3.4vw,3rem)]')}>{title}</h1>}
           <div className='flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[13px] text-foreground-soft'>
             {logo && <span className='font-semibold text-foreground'>{title}</span>}
             {sub}

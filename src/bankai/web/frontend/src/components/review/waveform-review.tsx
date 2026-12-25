@@ -3,7 +3,7 @@
  * ear and eye, then approved. Opened from the Movies & Shows queue (pages/Library.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Download, Minus, Pause, Play, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Check, Download, Minus, Pause, Play, Plus, RotateCcw, SlidersHorizontal } from '@/icons';
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Popover, PopoverContent, PopoverTrigger, Skeleton, Slider, Spinner, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { toast } from '@/lib/toast';
 import { api, type AudioCacheStatus, type AudioTrack, type MediaInfo, type TitleRow, type TorrentCandidate } from '@/lib/api';
@@ -1664,7 +1664,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   );
 
   return (
-    <div className='fixed inset-0 z-50 flex flex-col bg-background'>
+    <div className='fixed inset-0 z-50 flex flex-col bg-card'>
       <header className='flex h-12 shrink-0 items-center gap-3 bg-card pl-2 pr-(--page-gutter)'>
         <Button size='icon' variant='ghost' onClick={onClose} title='Back to the queue' aria-label='Back to the queue'><ArrowLeft /></Button>
         <h2 className='truncate text-[16px]'>{entry.title}</h2>
@@ -1679,9 +1679,9 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
         <div className='relative isolate flex h-8 shrink-0 items-center gap-3 overflow-hidden px-(--page-gutter) font-mono text-[12.5px]'>
           {audioPrep.error ? <span className='text-warning'>The audio could not be read: {audioPrep.error}</span> : (
             <>
-              <span aria-hidden='true' className='cut-end absolute inset-y-0 left-0 -z-10 bg-brand-deep/70 transition-[width] duration-700' style={{ width: `${audioPrep.percent ?? 0}%` }} />
+              <span aria-hidden='true' className='absolute inset-y-0 left-0 -z-10 bg-brand-deep/70 transition-[width] duration-700' style={{ width: `${audioPrep.percent ?? 0}%` }} />
               <span>Reading the audio once, {formatBytes(info?.size ?? 0)}</span>
-              <span className='font-[640]'>{(audioPrep.percent ?? 0).toFixed(0)}%</span>
+              <span className='font-semibold'>{(audioPrep.percent ?? 0).toFixed(0)}%</span>
               {audioPrep.eta != null && <span className='text-muted-foreground'>{Math.max(1, Math.round(audioPrep.eta / 60))} min left</span>}
             </>
           )}
@@ -1826,7 +1826,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
 
             <BarGroup label='Delay'>
               {[-100, -10, -1].map(nudge)}
-              <span className={cn('wide min-w-24 text-center text-[17px] font-[660] tabular-nums', drift !== 0 && 'text-warning')}>{signed(delayMs)}<span className='ml-1 text-[12px] text-muted-foreground'>ms</span></span>
+              <span className={cn('min-w-24 text-center text-[17px] font-semibold tabular-nums', drift !== 0 && 'text-warning')}>{signed(delayMs)}<span className='ml-1 text-[12px] text-muted-foreground'>ms</span></span>
               {[1, 10, 100].map(nudge)}
               {drift !== 0 && <Button size='icon-sm' variant='ghost' onClick={() => setDelayMs(savedDelay)} aria-label='Back to the saved delay' title={`Back to ${signed(savedDelay)} ms`}><RotateCcw /></Button>}
             </BarGroup>

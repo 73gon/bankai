@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { EmptyMark } from '@/components/empty-mark';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRightToLine, Ban, Download, ExternalLink, FolderInput, FolderTree, Link2, ListOrdered, Merge, MoreHorizontal, Network, PanelRightOpen, Pencil, Plus, RotateCcw, Scissors, Star, StarOff, Trash2 } from 'lucide-react';
+import { ArrowRightToLine, Ban, Download, ExternalLink, FolderInput, FolderTree, Link2, ListOrdered, Merge, MoreHorizontal, Network, PanelRightOpen, Pencil, Plus, RotateCcw, Scissors, Star, StarOff, Trash2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import {
   api, pagePaths, recall,
@@ -177,9 +178,9 @@ function Shelf({ breakdown, sizes, picked, onPick }: {
           ].filter(Boolean).join('\n');
           const inside = (
             <>
-              <span className={cn('wide truncate text-[15px] font-[660] leading-none tracking-[-0.03em]', big.startsWith('ch') && 'text-[13px]')}>{big}</span>
+              <span className={cn('truncate text-[15px] font-semibold leading-none tracking-[-0.03em]', big.startsWith('ch') && 'text-[13px]')}>{big}</span>
               <span className='truncate font-mono text-[12px] leading-tight opacity-75'>{small || (size ? formatBytes(size) : '')}{run.guessed && ' ~'}</span>
-              {run.note && <span aria-hidden='true' className='absolute right-1.5 top-1.5 size-1.5 bg-warning' />}
+              {run.note && <span aria-hidden='true' className='absolute right-1.5 top-1.5 size-1.5 rounded-full bg-warning' />}
             </>
           );
           return (
@@ -471,7 +472,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
               plot={plainText(detail.description)}
               facts={(
                 <>
-                  {collection && name !== collection.name && <span className='font-[640] text-foreground'>{name}</span>}
+                  {collection && name !== collection.name && <span className='font-semibold text-foreground'>{name}</span>}
                   {!detail.banner && detail.year && <span>{detail.year}</span>}
                   <span>{formatLabel(detail.format)}</span>
                   {detail.status && <span className='first-letter:uppercase inline-block'>{detail.status.toLowerCase().replace(/_/g, ' ')}</span>}
@@ -498,7 +499,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                   )}
                   <Button size='sm' variant='secondary' onClick={() => setGraphOpen(true)}><Network data-icon='inline-start' /> Relations</Button>
                   <Menu>
-                    <MenuTrigger render={<Button size='icon-sm' variant='ghost' aria-label='More' title='More' className='bg-background/40' />}><MoreHorizontal /></MenuTrigger>
+                    <MenuTrigger render={<Button size='icon-sm' variant='ghost' aria-label='More' title='More' className='bg-card/40' />}><MoreHorizontal /></MenuTrigger>
                     <MenuContent align='start'>
                       <MenuItem onClick={() => window.open(anilistMangaUrl(detail.anilist_id), '_blank', 'noreferrer')}><ExternalLink /> AniList</MenuItem>
                       {collection && <MenuItem onClick={() => setRenaming(collection.custom ?? collection.name)}><Pencil /> Rename the collection</MenuItem>}
@@ -613,7 +614,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                   )}
                   {/* What can be done with the picked entries, over the graph, as the anime library's. */}
                   {pickedNodes.length > 0 && (
-                    <div className='absolute right-3 top-3 z-20 flex max-h-[calc(100%-24px)] w-72 flex-col gap-3 overflow-y-auto rounded-[4px] bg-popover p-3 text-[13px] shadow-[0_10px_40px_rgb(0_0_0/0.55)]'>
+                    <div className='absolute right-3 top-3 z-20 flex max-h-[calc(100%-24px)] w-72 flex-col gap-3 overflow-y-auto rounded-lg bg-popover p-3 text-[13px] shadow-[0_10px_40px_rgb(0_0_0/0.3)]'>
                       <ul className='flex flex-col gap-1.5'>
                         {pickedNodes.map((node) => (
                           <li key={node.anilist_id} className='min-w-0'>
@@ -822,8 +823,8 @@ function SeriesTable({ items, sort, onSort, onOpen, split = false, current = nul
             >
               <TableCell className='max-w-0'>
                 <div className='flex items-center gap-2.5'>
-                  <AnimePoster url={series.cover} title={name} className='w-7 shrink-0 rounded-[1px]' />
-                  <span className='truncate font-[600] text-foreground' title={name}>{name}</span>
+                  <AnimePoster url={series.cover} title={name} className='w-7 shrink-0 rounded-[4px]' />
+                  <span className='truncate font-semibold text-foreground' title={name}>{name}</span>
                   <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{series.collection ? `${series.collection.members.length} entries, ${yearSpan(series.collection.members)}` : series.year}</span>
                 </div>
               </TableCell>
@@ -854,11 +855,11 @@ function SeriesTable({ items, sort, onSort, onOpen, split = false, current = nul
 export default function MangaLibrary() {
   const [data, setData] = useState<Library | null>(() => recall<Library>(pagePaths.mangaLibrary) ?? null);
   const [tab, setTab] = useState<Tab>('library');
-  const { view, setView, wide, split } = useLibraryView('manga');
+  const { view, setView, split } = useLibraryView('manga');
   // The split view holds the Library and Followed lists; from another tab a series opens as its page.
   const splitHere = split && (tab === 'library' || tab === 'followed');
   // The open series lives in the address (?series=<id>): see useLibraryAddress.
-  const address = useLibraryAddress('manga', ['series'], { split: splitHere });
+  const address = useLibraryAddress(['series'], { split: splitHere });
   const [sort, setSort] = useState<SortState<SortKey> | null>(null);
   const [query, setQuery] = useState('');
   const [matchFolder, setMatchFolder] = useState<MangaFolder | null>(null);
@@ -940,22 +941,17 @@ export default function MangaLibrary() {
   }), [data]);
 
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key, FIRST_DIRECTION));
-  const listing = (items: Row[]) => view === 'grid'
-    ? <SeriesGrid items={items} onOpen={open} />
-    : !split
-      ? <SeriesTable items={items} sort={sort} onSort={onSort} onOpen={open} />
-      : (
-        // The page's whole width, the open series beside the table; the divider is dragged.
-        <LibrarySplit
-          id='manga'
-          list={<SeriesTable items={items} sort={sort} onSort={onSort} onOpen={open} split current={selected} />}
-          open={selected !== null}
-          onClose={close}
-          empty={{ title: 'No series open', description: '', icon: <span className='font-kanji text-[56px] text-lifted'>蔵</span> }}
-        >
-          {selected !== null && <SeriesView id={selected} onOpen={open} onChanged={() => void refresh()} />}
-        </LibrarySplit>
-      );
+  const listing = (items: Row[]) => {
+    const list = view === 'grid'
+      ? <SeriesGrid items={items} onOpen={open} />
+      : <SeriesTable items={items} sort={sort} onSort={onSort} onOpen={open} split={split} current={selected} />;
+    if (!split) return list;
+    return (
+      <LibrarySplit list={list} open={selected !== null} onClose={close}>
+        {selected !== null && <SeriesView id={selected} onOpen={open} onChanged={() => void refresh()} />}
+      </LibrarySplit>
+    );
+  };
 
   // Every dialog, whichever way the page is laid out.
   const dialogs = (
@@ -968,7 +964,7 @@ export default function MangaLibrary() {
         <DialogBody className='flex flex-col gap-4 text-[13px]'>
           {layout && layout.folders.length > 0 && (
             <div className='flex flex-col gap-1'>
-              <p className='font-[640] text-foreground'>{layout.folders.length} folder{layout.folders.length === 1 ? '' : 's'} move</p>
+              <p className='font-semibold text-foreground'>{layout.folders.length} folder{layout.folders.length === 1 ? '' : 's'} move</p>
               {layout.folders.map((move) => (
                 <p key={move.anilist_id} className='font-mono text-[12.5px] text-muted-foreground'>{move.from} <span className='text-foreground'>→</span> {move.to}</p>
               ))}
@@ -976,7 +972,7 @@ export default function MangaLibrary() {
           )}
           {layout && layout.files.length > 0 && (
             <div className='flex flex-col gap-1'>
-              <p className='font-[640] text-foreground'>{layout.files.length} book{layout.files.length === 1 ? '' : 's'} renamed</p>
+              <p className='font-semibold text-foreground'>{layout.files.length} book{layout.files.length === 1 ? '' : 's'} renamed</p>
               {layout.files.map((rename) => (
                 <p key={rename.folder + '/' + rename.from} className='font-mono text-[12.5px] text-muted-foreground'>{rename.folder}: {rename.from} <span className='text-foreground'>→</span> {rename.to}</p>
               ))}
@@ -984,7 +980,7 @@ export default function MangaLibrary() {
           )}
           {layout && layout.skipped.length > 0 && (
             <div className='flex flex-col gap-1'>
-              <p className='font-[640] text-foreground'>{layout.skipped.length} left as they are</p>
+              <p className='font-semibold text-foreground'>{layout.skipped.length} left as they are</p>
               {layout.skipped.map((skip) => (
                 <p key={skip.from + skip.to} className='font-mono text-[12.5px] text-muted-foreground'>{skip.from} → {skip.to}: {skip.why}</p>
               ))}
@@ -1036,7 +1032,7 @@ export default function MangaLibrary() {
   ];
   const nothing = (text: string) => (
     <Empty>
-      <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>
+      <EmptyMark />
       <EmptyTitle>{text}</EmptyTitle>
     </Empty>
   );
@@ -1053,7 +1049,6 @@ export default function MangaLibrary() {
         search={{ value: query, onChange: setQuery, placeholder: 'Series', label: 'Filter series' }}
         view={view}
         onView={setView}
-        wide={wide}
         // Nothing moves on its own: the collections' folders wait for a word.
         actions={pending > 0 && (
           <Button size='sm' variant='ghost' className='text-warning' onClick={() => setLayoutOpen(true)} title={gathering.map((collection) => collection.name).join(', ') || undefined}>
@@ -1089,7 +1084,7 @@ export default function MangaLibrary() {
             <TableBody>
               {data.downloads.map((release) => (
                 <TableRow key={release.info_hash} className='data-row cursor-pointer' onClick={() => release.anilist_id && open(release.anilist_id)}>
-                  <TableCell className='w-[38%] max-w-0'><span className='block truncate font-[600]' title={release.name || release.title}>{release.name || release.title}</span></TableCell>
+                  <TableCell className='w-[38%] max-w-0'><span className='block truncate font-semibold' title={release.name || release.title}>{release.name || release.title}</span></TableCell>
                   <TableCell className='w-[42%] max-w-0 max-md:hidden'><span className='block truncate font-mono text-[12.5px] text-foreground-soft' title={release.title}>{release.title}</span></TableCell>
                   <TableCell>
                     <span className='flex items-center gap-2 whitespace-nowrap'>

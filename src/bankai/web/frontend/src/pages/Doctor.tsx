@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyMark } from '@/components/empty-mark';
 import { Link } from 'react-router-dom';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, RefreshCw } from '@/icons';
 import { api, type DoctorIssue, type DoctorKind, type DoctorReport, type DoctorTitle } from '@/lib/api';
 import { AnimePoster } from '@/components/AnimePoster';
 import { toast } from '@/lib/toast';
@@ -23,7 +24,7 @@ function Issue({ issue }: { issue: DoctorIssue }) {
   const shown = all ? groups : groups.slice(0, FILES);
   return (
     <div className='grid grid-cols-[9.5rem_minmax(0,1fr)] gap-x-3 max-sm:grid-cols-1'>
-      <span className={cn('font-[600]', TONE[issue.severity] ?? 'text-info')}>{issue.label}</span>
+      <span className={cn('font-semibold', TONE[issue.severity] ?? 'text-info')}>{issue.label}</span>
       <span className='flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5'>
         <span className='text-foreground-soft'>{issue.text}</span>
         {shown.map((group, index) => (
@@ -82,16 +83,16 @@ export default function Doctor() {
       </div>
       {rows.length === 0 ? (
         <div className='flex flex-col items-center gap-3 py-20'>
-          <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>無</span>
+          <EmptyMark />
           <p className='text-muted-foreground'>Nothing wrong</p>
         </div>
       ) : (
         <ul className='-mx-(--page-gutter) border-t border-border'>
           {rows.map((row) => (
             <li key={row.scope + ':' + row.key} className='offscreen-skip grid grid-cols-[2rem_minmax(0,17rem)_minmax(0,1fr)] items-start gap-x-3.5 gap-y-1.5 border-b border-border px-(--page-gutter) py-1.5 text-[13px] [contain-intrinsic-size:auto_54px] hover:bg-card max-md:grid-cols-[2rem_minmax(0,1fr)]'>
-              <Link to={row.link} tabIndex={-1} aria-hidden='true'><AnimePoster url={row.poster_url} title={row.title} className='w-7 rounded-[1px]' /></Link>
+              <Link to={row.link} tabIndex={-1} aria-hidden='true'><AnimePoster url={row.poster_url} title={row.title} className='w-7 rounded-[4px]' /></Link>
               <Link to={row.link} className='group flex min-w-0 flex-col focus-ring'>
-                <span className='flex items-center gap-1.5 text-[14px] font-[620] group-hover:text-brand' title={row.title}>
+                <span className='flex items-center gap-1.5 text-[14px] font-semibold group-hover:text-brand' title={row.title}>
                   <span className='truncate'>{row.title}</span>
                   <ArrowRight className='size-3.5 shrink-0 opacity-0 group-hover:opacity-100' aria-hidden='true' />
                 </span>

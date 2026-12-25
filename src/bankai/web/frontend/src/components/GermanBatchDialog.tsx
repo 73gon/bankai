@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Replace } from 'lucide-react';
+import { Download, Replace } from '@/icons';
 import { api, type AnimeGermanRelease, type MagnetAssignment, type MagnetMissingEpisode } from '@/lib/api';
 import { BulkPlace } from '@/components/MagnetReplaceDialog';
 import { loadCatalog } from '@/lib/match-catalog';

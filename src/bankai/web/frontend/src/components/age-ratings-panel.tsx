@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Pencil, RefreshCw, Search, Undo2 } from 'lucide-react';
+import { ExternalLink, Pencil, RefreshCw, Search, Undo2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type AgeRatingPlan, type AgeRatingTitle } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
@@ -42,7 +42,7 @@ function Fsk({ rating }: { rating: string | null }) {
   const age = rating?.match(/^FSK-(\d+)$/)?.[1];
   if (!rating) return <span className='text-muted-foreground'>–</span>;
   return (
-    <span className={cn('inline-flex h-[18px] items-center rounded-item px-1.5 font-mono text-[12px] font-[600] whitespace-nowrap', age != null ? FSK_TINT[Number(age)] : 'text-foreground-soft')}>
+    <span className={cn('inline-flex h-[18px] items-center rounded-item px-1.5 font-mono text-[12px] font-semibold whitespace-nowrap', age != null ? FSK_TINT[Number(age)] : 'text-foreground-soft')}>
       {age != null ? `FSK ${age}` : rating}
     </span>
   );
@@ -243,7 +243,7 @@ export function AgeRatingsPanel() {
                 }} />
               </TableCell>
               <TableCell>
-                <span className='truncate font-[600]'>{row.name}</span>
+                <span className='truncate font-semibold'>{row.name}</span>
                 <span className='ml-2 font-mono text-[12px] text-muted-foreground'>{row.year}{row.kind === 'anime' ? '' : ' show'}</span>
               </TableCell>
               <TableCell className='max-w-72'><TmdbMatch row={row} onSaved={() => void load()} /></TableCell>

@@ -167,7 +167,7 @@ export function BrowserAudio({ scope }: { scope: TrackScopeName }) {
                         />
                       </TableCell>
                       <TableCell className='max-w-0 w-full py-2'>
-                        <p className='truncate text-[13.5px] font-[580]' title={file.path}>{fileName(file.path)} {file.tried && <StatusTag variant='info' className='ml-1'>Queued</StatusTag>}</p>
+                        <p className='truncate text-[13.5px] font-medium' title={file.path}>{fileName(file.path)} {file.tried && <StatusTag variant='info' className='ml-1'>Queued</StatusTag>}</p>
                         <ul className='mt-0.5 flex flex-col gap-0.5'>{file.tracks.map((track, index) => <TrackLine key={index} track={track} />)}</ul>
                       </TableCell>
                       <TableCell numeric className='whitespace-nowrap py-2 align-top font-mono text-[13px] text-muted-foreground'>{gigabytes(file.bytes)}</TableCell>

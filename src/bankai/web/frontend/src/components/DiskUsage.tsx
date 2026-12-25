@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronRight, RefreshCw } from '@/icons';
 import { api, type StorageArea, type StorageUsage, type StorageVolume } from '@/lib/api';
 import { formatBytes, timeAgo } from '@/lib/utils';
 import { cn } from '@zonsh/ui';
@@ -68,7 +68,7 @@ function Volume({ volume, areas }: { volume: StorageVolume; areas: StorageArea[]
     <div className='border-b border-border py-2'>
       <button type='button' aria-expanded={whole} onClick={() => setWhole((on) => !on)} className='group flex w-full cursor-pointer flex-col gap-1.5 text-left focus-ring'>
         <span className='flex items-baseline gap-2'>
-          <span className='wide w-12 shrink-0 truncate text-[15px] font-[680]'>{volumeName(volume)}</span>
+          <span className='w-12 shrink-0 truncate text-[15px] font-semibold'>{volumeName(volume)}</span>
           <span className={cn('font-mono text-[13px]', tight ? 'text-destructive' : 'text-foreground')}>{formatBytes(volume.free)} free</span>
           <span className='ml-auto min-w-0 truncate font-mono text-[12.5px] text-muted-foreground'>
             {shown ? <><span className='text-foreground'>{shown.label}</span> {formatBytes(shown.bytes)}, {percent(shown.bytes, volume.total)}</> : `of ${formatBytes(volume.total)}`}
@@ -76,7 +76,7 @@ function Volume({ volume, areas }: { volume: StorageVolume; areas: StorageArea[]
           <ChevronRight className={cn('size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-hover:text-foreground', whole && 'rotate-90')} />
         </span>
         <span
-          className='flex h-2.5 w-full gap-px overflow-hidden bg-foreground/11'
+          className='flex h-2.5 w-full gap-px overflow-hidden bg-track'
           role='img'
           aria-label={segments.map((segment) => `${segment.label} ${formatBytes(segment.bytes)}`).join(', ') + `, free ${formatBytes(volume.free)}`}
           onMouseLeave={() => setHovered(null)}

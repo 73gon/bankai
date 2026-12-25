@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Play, RefreshCw, Shuffle } from 'lucide-react';
+import { Image, Play, RefreshCw, Shuffle } from '@/icons';
 import { Button, Input, Spinner, Switch, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 import { Fact, Facts, LinesField, NumberField, SecretField, Setting, SettingsForm, TextField, type SettingsPart } from '@/components/settings-form';
 import { api, type AnimeAutomationStatus, type SettingRow } from '@/lib/api';
@@ -314,7 +314,7 @@ export default function AnimeSettings() {
           <div className='flex items-end gap-3 py-2.5 max-sm:flex-col max-sm:items-stretch'>
             {(preview || previewing) && <div className='relative flex aspect-video w-full max-w-80 items-center justify-center overflow-hidden bg-field-surface'>
               {preview && <img src={preview.url} alt={'Frame of ' + preview.episode} className='h-full w-full object-contain' />}
-              {previewing && <span className='absolute inset-0 flex items-center justify-center bg-background/40'><Spinner label='Taking the frame' /></span>}
+              {previewing && <span className='absolute inset-0 flex items-center justify-center bg-card/40'><Spinner label='Taking the frame' /></span>}
             </div>}
             <div className='flex min-w-0 flex-1 flex-col gap-2'>
               {preview && <span className='truncate font-mono text-[12.5px] text-muted-foreground' title={preview.episode}><span className='text-foreground'>{clock(preview.position)}</span> {preview.episode}</span>}

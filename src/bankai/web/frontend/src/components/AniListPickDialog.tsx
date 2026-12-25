@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Search } from 'lucide-react';
+import { ExternalLink, Search } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type AniListAnime } from '@/lib/api';
 import { anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
@@ -158,10 +158,10 @@ export function AniListPicker<T extends Entry>({
                 return (
                   <li key={entry.anilist_id} className='group flex items-center border-b border-border'>
                     <button type='button' disabled={picking !== null} title={action} onClick={() => void pick(entry)} className='flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 text-left focus-ring disabled:opacity-50'>
-                      <AnimePoster url={entry.cover} title={shown} className='w-10 shrink-0 rounded-[1px]' />
+                      <AnimePoster url={entry.cover} title={shown} className='w-10 shrink-0 rounded-[4px]' />
                       <span className='min-w-0 flex-1'>
                         {/* Two lines before they are cut: the whole of a title is often what tells two entries apart. */}
-                        <span className='line-clamp-2 text-[13.5px] font-[600] leading-tight group-hover:text-brand' title={shown}>{shown}</span>
+                        <span className='line-clamp-2 text-[13.5px] font-semibold leading-tight group-hover:text-brand' title={shown}>{shown}</span>
                         {romaji && <span className='line-clamp-1 text-[12.5px] text-muted-foreground' title={romaji}>{romaji}</span>}
                         <span className='block font-mono text-[12.5px] text-muted-foreground'>{facts(entry)}</span>
                       </span>

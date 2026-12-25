@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Film } from 'lucide-react';
+import { Film } from '@/icons';
 import { api } from '@/lib/api';
 import { POSTER_IMG, posterSources } from '@/lib/posters';
 import { cn } from '@/lib/utils';

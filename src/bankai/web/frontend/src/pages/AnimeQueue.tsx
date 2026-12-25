@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CirclePause, CirclePlay, RotateCcw, Trash2 } from 'lucide-react';
+import { CirclePause, CirclePlay, RotateCcw, Trash2 } from '@/icons';
 import { Button } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { animeQueuePath, api, recall, type AnimeQueuePage, type Job } from '@/lib/api';

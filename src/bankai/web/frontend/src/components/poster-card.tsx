@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Film, Tv } from 'lucide-react';
+import { Film, Tv } from '@/icons';
 import { cn } from '@zonsh/ui';
 import type { DiscoverItem } from '@/lib/api';
 import { POSTER_IMG, posterSources } from '@/lib/posters';
@@ -25,7 +25,7 @@ export function FoundPoster({ title, poster, kind, facts, have = false, isNew = 
   return (
     <div className='poster-card group relative'>
       <button type='button' onClick={onClick} aria-label={label} className='block w-full cursor-pointer text-left focus-ring'>
-        <span className='relative block aspect-[2/3] overflow-hidden rounded-[2px] bg-raised'>
+        <span className='relative block aspect-[2/3] overflow-hidden rounded-[4px] bg-raised'>
           {poster && !gone ? (
             <img
               {...posterSources(poster)}
@@ -38,10 +38,10 @@ export function FoundPoster({ title, poster, kind, facts, have = false, isNew = 
               alt=''
             />
           ) : <span className='flex size-full items-center justify-center text-muted-foreground'>{kind === 'movie' ? <Film className='size-6' /> : <Tv className='size-6' />}</span>}
-          {isNew && <span className='absolute left-0 top-1.5 bg-background/90 px-1.5 py-0.5 font-mono text-[11.5px] font-[600]'>New</span>}
-          {have && <span className='absolute inset-x-0 bottom-0 bg-background/90 px-1.5 py-0.5 font-mono text-[11.5px] font-[600] text-foreground-soft'>Have it</span>}
+          {isNew && <span className='absolute left-0 top-1.5 bg-card/90 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold'>New</span>}
+          {have && <span className='absolute inset-x-0 bottom-0 bg-card/90 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-foreground-soft'>Have it</span>}
         </span>
-        <span className='mt-1.5 block truncate text-[13px] font-[600] leading-tight group-hover:text-brand' title={title}>{title}</span>
+        <span className='mt-1.5 block truncate text-[13px] font-semibold leading-tight group-hover:text-brand' title={title}>{title}</span>
         {facts != null && <span className='block truncate font-mono text-[12px] text-muted-foreground'>{facts}</span>}
       </button>
       {actions}

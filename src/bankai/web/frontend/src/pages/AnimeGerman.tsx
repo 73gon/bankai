@@ -1,5 +1,5 @@
 import { memo, useMemo, useState, type MouseEvent } from 'react';
-import { Ban, Download, Link2, Radar, RefreshCw, Replace, Search, X } from 'lucide-react';
+import { Ban, Download, Link2, Radar, RefreshCw, Replace, Search, X } from '@/icons';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
 import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, Versus, rowActions, rowClass } from '@/components/decide';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
@@ -327,7 +327,7 @@ export default function AnimeGerman() {
           onClose={() => setSheet(false)}
           list={(
             <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-              <TableHeader className='bg-background xl:sticky xl:top-12 xl:z-10'>
+              <TableHeader className='bg-card xl:sticky xl:top-12 xl:z-10'>
                 <TableRow>
                   <TableHead className='w-10 pr-1.5'>
                     <QueueTick
@@ -596,13 +596,13 @@ const ReleaseRow = memo(function ReleaseRow({ row, picked, focused, on }: { row:
         <QueueTick label={'Select ' + row.title} checked={picked} onChange={(checked) => on.tick(row.id, checked)} />
       </TableCell>
       <TableCell className='w-8 px-1'>
-        <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-6 rounded-[1px] max-md:w-9' />
+        <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-6 rounded-[4px] max-md:w-9' />
       </TableCell>
       <TableCell className='w-[44%] max-w-0 max-md:w-full'>
         <div className='flex min-w-0 items-center gap-2'>
           {anime ? (
             <>
-              <span className='truncate text-[13.5px] font-[600]' title={row.name}>{row.name}</span>
+              <span className='truncate text-[13.5px] font-semibold' title={row.name}>{row.name}</span>
               {anime.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{anime.year}</span>}
               {anime.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
               <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{libraryState(anime)}</span>
@@ -614,7 +614,7 @@ const ReleaseRow = memo(function ReleaseRow({ row, picked, focused, on }: { row:
       </TableCell>
       <TableCell className={cn(cell, 'w-[56%] max-w-0')}>
         <span className='flex min-w-0 items-center gap-2'>
-          {span(row) && <span className='shrink-0 font-[640] text-foreground-soft'>{span(row)}</span>}
+          {span(row) && <span className='shrink-0 font-semibold text-foreground-soft'>{span(row)}</span>}
           <span className='min-w-0 truncate text-muted-foreground' title={row.title}>{row.title}</span>
           <span className='ml-auto flex shrink-0 gap-1 pl-1 empty:hidden'><EffectTags plain release={row} owned={(anime?.owned ?? 0) > 0} /></span>
         </span>

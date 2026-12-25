@@ -1,8 +1,8 @@
 import { Activity, Component, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
 import { Button, Spinner } from '@zonsh/ui';
-import Now from '@/pages/Now';
-// Every other page is its own chunk, loaded on its first visit; Now, the landing page, is in the main bundle.
+import HomePage from '@/pages/Home';
+// Every other page is its own chunk, loaded on its first visit; Home, the landing page, is in the main bundle.
 const Discover = lazy(() => import('@/pages/Discover'));
 const Search = lazy(() => import('@/pages/Search'));
 const Library = lazy(() => import('@/pages/Library'));
@@ -33,7 +33,7 @@ const MangaSettings = lazy(() => import('@/pages/MangaSettings'));
 // Every page, by its address. Two addresses can show one component (a review and its blacklist): keyed apart,
 // each keeps its own state.
 const PAGES: Record<string, ReactNode> = {
-  '/dashboard': <Now />,
+  '/dashboard': <HomePage />,
   '/mas/discover': <Discover />,
   '/mas/search': <Search />,
   '/mas/filmpalast': <Recent />,

@@ -3,9 +3,10 @@
  * (running, needing the user, waiting, failed, done), the bar at the bottom while rows are ticked, the delete
  * question and the pager. Each page says what its jobs are (`QueueEntry`) and what can be done with them.
  */
+import { EmptyMark } from '@/components/empty-mark';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { inBackground } from '@/lib/toast';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, RefreshCw, RotateCcw, Search, Trash2, X } from '@/icons';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -128,10 +129,10 @@ export function RowAction({ label, icon, busy, danger, ...props }: {
 }
 
 const moment = (value: number | null | undefined) => (value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
-const FILL = { job: 'bg-brand-deep/70', transfer: 'bg-transfer/20', repack: 'bg-repack/20' } as const;
+const FILL = { job: 'bg-fill', transfer: 'bg-transfer/20', repack: 'bg-repack/20' } as const;
 
 /**
- * One job. Running, the row is its own progress: it fills from the left behind the text and ends in the cut.
+ * One job. Running, the row is its own progress: it fills from the left behind the text.
  * `main` is the action the row is there for, always shown; `actions` show on the pointer or focus, always on touch.
  */
 export function QueueRow({ entry, picked, onPick, main, actions }: {
@@ -144,6 +145,7 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
   const { group } = entry;
   const running = group === 'running';
   const percent = Math.max(0, Math.min(100, entry.percent ?? 0));
+  const small = group === 'waiting';
   const quiet = group === 'done' || group === 'waiting';
   // A magnet without a name leaves its hash: nothing to read.
   const release = entry.release && !/^[0-9a-f]{40}$/i.test(entry.release) ? entry.release : null;
@@ -151,25 +153,23 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
     <li
       data-selected={picked ? '' : undefined}
       className={cn(
-        'group/row relative isolate grid grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border bg-card px-(--page-gutter) transition-colors hover:bg-raised data-selected:bg-brand-deep/35',
-        running ? 'min-h-15' : quiet ? 'min-h-11' : 'min-h-13',
+        'group/row relative isolate grid grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 overflow-hidden rounded-lg px-2.5 transition-colors data-selected:bg-fill/60',
+        running ? 'min-h-14 bg-raised' : quiet ? 'min-h-11 hover:bg-raised' : 'min-h-13 bg-raised',
       )}
     >
       {running && (
-        <span aria-hidden='true' className={cn('absolute inset-0 -z-10 transition-[clip-path] duration-700 ease-out', FILL[entry.fill ?? 'job'])} style={{ clipPath: `polygon(0 0, ${percent}% 0, calc(${percent}% - 14px) 100%, 0 100%)` }} />
+        <span aria-hidden='true' className={cn('absolute inset-0 -z-10 transition-[clip-path] duration-700 ease-out', FILL[entry.fill ?? 'job'])} style={{ clipPath: `inset(0 ${100 - (percent)}% 0 0)` }} />
       )}
       <span className='flex'>{entry.tickable && <QueueTick label={'Select ' + entry.name} checked={picked} onChange={onPick} />}</span>
 
-      <span className='flex items-center gap-3 self-stretch'>
-        {group === 'waiting' && <span className='wide w-6 text-right text-[17px] font-[660] tabular-nums text-brand'>{entry.position ?? ''}</span>}
-        <span className={cn('relative self-stretch overflow-hidden bg-raised', running ? 'w-20 [clip-path:polygon(0_0,100%_0,calc(100%-14px)_100%,0_100%)] max-md:w-12' : [group === 'waiting' ? 'w-11' : 'w-20 max-md:w-12', '[clip-path:polygon(0_0,100%_0,calc(100%-10px)_100%,0_100%)]'])}>
-          {entry.poster && <AnimePoster url={entry.poster} title={entry.name} className='absolute inset-0 aspect-auto rounded-none [&_img]:object-[50%_22%]' />}
-        </span>
+      <span className='flex items-center gap-3'>
+        {small && <span className='font-display w-6 text-right text-[20px]'>{entry.position ?? ''}</span>}
+        <AnimePoster url={entry.poster} title={entry.name} className={cn('shrink-0 rounded-[4px]', quiet ? 'w-6' : 'w-[1.85rem]')} />
       </span>
 
       <span className='flex min-w-0 flex-col py-1.5'>
         <span className='flex min-w-0 items-baseline gap-2'>
-          <span className={cn('truncate font-[640]', running ? 'text-[15px]' : 'text-[14px]')} title={entry.name}>{entry.name}</span>
+          <span className={cn('truncate text-[14px] font-medium')} title={entry.name}>{entry.name}</span>
           {entry.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{entry.year}</span>}
           {entry.part && <span className='shrink-0 font-mono text-[12.5px] text-foreground-soft'>{entry.part}</span>}
         </span>
@@ -187,7 +187,7 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
         {/* Beside the facts, over the end of a long release: a row's facts stand in line whatever it can do. */}
         <span className='flex items-center gap-0.5 md:pointer-fine:absolute md:pointer-fine:inset-y-0 md:pointer-fine:right-full md:pointer-fine:bg-raised md:pointer-fine:px-3 md:pointer-fine:opacity-0 md:pointer-fine:group-hover/row:opacity-100 md:pointer-fine:group-focus-within/row:opacity-100'>{actions}</span>
         <span className='max-md:order-first max-md:mr-auto'><Facts entry={entry} /></span>
-        {running && <Percent percent={entry.percent} className='w-16 text-[26px] max-md:hidden' />}
+        {running && <Percent percent={entry.percent} className='w-14 text-[24px] max-md:hidden' />}
         {main}
       </span>
     </li>
@@ -196,8 +196,8 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
 
 function Percent({ percent, className }: { percent?: number | null; className?: string }) {
   return (
-    <span className={cn('wide shrink-0 text-right font-[640] leading-none tracking-[-0.045em] tabular-nums', className)}>
-      {percent == null ? '–' : Math.round(percent)}<span className='ml-0.5 text-[13px] text-muted-foreground'>%</span>
+    <span className={cn('font-display shrink-0 text-right leading-none', className)}>
+      {percent == null ? '–' : Math.round(percent)}%
     </span>
   );
 }
@@ -233,7 +233,7 @@ export function QueueList({ entries, counts, picked, onPicked, row }: {
   row: (entry: QueueEntry) => { main?: ReactNode; actions?: ReactNode };
 }) {
   return (
-    <div className='-mx-(--page-gutter) flex flex-col gap-5'>
+    <div className='flex flex-col gap-6'>
       {QUEUE_GROUPS.map(([key, label]) => {
         const rows = entries.filter((entry) => entry.group === key);
         if (rows.length === 0) return null;
@@ -241,7 +241,7 @@ export function QueueList({ entries, counts, picked, onPicked, row }: {
         const ticked = tickable.filter((entry) => picked.has(entry.id)).length;
         return (
           <section key={key}>
-            <div className='flex h-8 items-center gap-3 px-(--page-gutter)'>
+            <div className='flex h-9 items-center gap-3 px-2.5'>
               <QueueTick
                 label={'Select all: ' + label}
                 checked={ticked > 0 && ticked === tickable.length}
@@ -253,10 +253,10 @@ export function QueueList({ entries, counts, picked, onPicked, row }: {
                   onPicked(next);
                 }}
               />
-              <h2 className='text-[13px]'>{label}</h2>
+              <h2 className='font-display text-[19px]'>{label}</h2>
               <span className='font-mono text-[12.5px] text-muted-foreground'>{counts[key] ?? rows.length}</span>
             </div>
-            <ul className='border-t border-border'>
+            <ul className='flex flex-col gap-1'>
               {rows.map((entry) => (
                 <QueueRow
                   key={entry.id}
@@ -423,7 +423,7 @@ export function QueueBody({ loading, empty, what, filtered, onClearFilters, chil
   if (empty) {
     return (
       <Empty>
-        <span className='font-kanji text-[64px] text-lifted' aria-hidden='true'>空</span>
+        <EmptyMark />
         <EmptyTitle>{filtered ? 'Nothing matches' : 'Nothing queued'}</EmptyTitle>
         {filtered && (
           <EmptyActions>
@@ -453,9 +453,9 @@ export function QueueSelectionBar({ count, noun = 'job', onDelete, onClear, retr
 }) {
   if (count === 0) return null;
   return (
-    <div className='sticky bottom-6 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-[4px] bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.55)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
+    <div className='sticky bottom-6 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.3)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
       <span className='mr-2 text-[13px] text-foreground-soft'>
-        <span className='wide mr-1 text-[17px] font-[680] text-brand'>{count}</span> {noun}{count === 1 ? '' : 's'}
+        <span className='mr-1 text-[17px] font-semibold text-brand'>{count}</span> {noun}{count === 1 ? '' : 's'}
       </span>
       {children}
       {onRetry && retryable > 0 && (

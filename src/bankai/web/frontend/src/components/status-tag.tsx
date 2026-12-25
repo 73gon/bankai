@@ -37,14 +37,14 @@ export function StatusTag({ variant, dot, title, className, children, ...props }
       data-slot='status-tag'
       data-variant={variant ?? 'default'}
       className={cn(
-        'inline-flex min-h-[18px] w-fit shrink-0 items-center gap-1 rounded-item px-1.5 font-mono text-[12px] font-[560] leading-none whitespace-nowrap',
+        'inline-flex min-h-[18px] w-fit shrink-0 items-center gap-1 rounded-item px-1.5 font-mono text-[12px] font-medium leading-none whitespace-nowrap',
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3",
         tints[variant ?? 'default'],
         className,
       )}
       {...props}
     >
-      {dot && <span aria-hidden className='size-1.5 shrink-0 bg-current' />}
+      {dot && <span aria-hidden className='size-1.5 rounded-full shrink-0 bg-current' />}
       {children}
     </span>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, CornerDownLeft, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerDownLeft, Search, X } from '@/icons';
 import { Button, Spinner, cn } from '@zonsh/ui';
 
 /**
@@ -121,7 +121,7 @@ export function FindPager({ page, pages, hasNext, onPage, disabled = false, chil
 export function Seeds({ count, others }: { count: number; others?: number }) {
   return (
     <span className='inline-flex items-center justify-end gap-1.5 whitespace-nowrap font-mono' title={others == null ? `${count} seeds` : `${count} seeds, ${others} still downloading`}>
-      <span aria-hidden='true' className={cn('size-1.5 shrink-0', count >= 10 ? 'bg-success' : count > 0 ? 'bg-warning' : 'bg-muted-foreground/50')} />
+      <span aria-hidden='true' className={cn('size-1.5 rounded-full shrink-0', count >= 10 ? 'bg-success' : count > 0 ? 'bg-warning' : 'bg-muted-foreground/50')} />
       {count}
       {others != null && <span className='w-7 text-right text-muted-foreground'>{others}</span>}
     </span>

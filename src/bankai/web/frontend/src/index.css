@@ -1,76 +1,121 @@
 @import 'tailwindcss';
 /* @zonsh/ui from npm, its stylesheet trimmed for bankai (generated: scripts/zon-styles.mjs): the parts' behaviour. */
 @import './zon.css';
-@import './type.css';
 
 /* ---------------------------------------------------------------------------
-   bankai's look (Dec 2026). docs/agents/frontend.md says what is what.
+   bankai's look (Dec 25 2026). docs/agents/frontend.md §0 says what is what.
 
-   Ground   blackened plum, three steps (--background, --card, --raised)
-   Ink      bone (--foreground), two softer steps
-   Crimson  --brand: where you are, what is ticked, what waits for you. Never an error, never a plain button.
-   Cut      one slant everywhere (--cut): the place you are in, the edge of anything that fills up.
-   Type     Archivo, wide where a page speaks, narrow where it counts (type.css).
+   Sheets   the window is a ground (--background) with two sheets on it, the page (--card) and what is open beside it
+   Type     Licht for names and large figures, Licht Sans for everything else (figures tabular), Licht Mono in logs
+   Icons    Licht Icons only (src/icons)
+   Colour   none but meaning: four kinds (film, show, anime, manga) and four states
 
-   zon/ui supplies behaviour; every one of its material tokens is set here, flat.
+   zon/ui supplies behaviour; every one of its material tokens is set here.
    --------------------------------------------------------------------------- */
 
 :root,
 .dark {
-  --background: oklch(0.158 0.014 350);
-  --card: oklch(0.192 0.017 350);
-  --raised: oklch(0.236 0.02 350);
-  --lifted: oklch(0.282 0.024 350);
-  --foreground: oklch(0.955 0.011 70);
-  --foreground-soft: oklch(0.83 0.014 40);
-  --muted-foreground: oklch(0.68 0.02 10);
+  color-scheme: dark;
+  --background: oklch(0.158 0.004 265);
+  --card: oklch(0.203 0.005 265);
+  --raised: oklch(0.244 0.006 265);
+  --lifted: oklch(0.292 0.007 265);
+  --foreground: oklch(0.955 0.003 90);
+  --foreground-soft: oklch(0.835 0.005 265);
+  --muted-foreground: oklch(0.675 0.008 265);
+  --primary-foreground: oklch(0.18 0.004 265);
+  --border: oklch(1 0 0 / 8.5%);
+  --input: oklch(1 0 0 / 14%);
+  --control-menu: oklch(0.232 0.006 265);
+  --field-surface: oklch(0.178 0.004 265);
+  --field-edge: oklch(1 0 0 / 11%);
+  --primary-fill-hover: oklch(1 0 0);
+  --primary-fill-pressed: oklch(0.86 0.004 90);
+  --track: oklch(1 0 0 / 10%);
+  --fill: oklch(0.345 0.045 255);
+  --shade: 0 0 0 / 45%;
+
+  --film: oklch(0.76 0.115 245);
+  --show: oklch(0.79 0.105 185);
+  --anime: oklch(0.755 0.135 2);
+  --manga: oklch(0.755 0.12 300);
+
+  --destructive: oklch(0.72 0.175 28);
+  --success: oklch(0.785 0.135 155);
+  --warning: oklch(0.82 0.13 80);
+  --info: oklch(0.765 0.105 240);
+}
+
+.light {
+  color-scheme: light;
+  --background: oklch(0.945 0.003 265);
+  --card: oklch(0.995 0.001 265);
+  --raised: oklch(0.962 0.003 265);
+  --lifted: oklch(0.917 0.005 265);
+  --foreground: oklch(0.225 0.008 265);
+  --foreground-soft: oklch(0.37 0.01 265);
+  --muted-foreground: oklch(0.525 0.012 265);
+  --primary-foreground: oklch(0.985 0.002 265);
+  --border: oklch(0.25 0.02 265 / 11%);
+  --input: oklch(0.25 0.02 265 / 18%);
+  --control-menu: oklch(1 0 0);
+  --field-surface: oklch(0.972 0.002 265);
+  --field-edge: oklch(0.25 0.02 265 / 15%);
+  --primary-fill-hover: oklch(0.32 0.01 265);
+  --primary-fill-pressed: oklch(0.18 0.008 265);
+  --track: oklch(0.25 0.02 265 / 11%);
+  --fill: oklch(0.885 0.042 250);
+  --shade: 0.25 0.02 265 / 16%;
+
+  --film: oklch(0.52 0.135 250);
+  --show: oklch(0.52 0.09 190);
+  --anime: oklch(0.555 0.185 5);
+  --manga: oklch(0.53 0.165 300);
+
+  --destructive: oklch(0.545 0.2 28);
+  --success: oklch(0.515 0.125 155);
+  --warning: oklch(0.555 0.12 65);
+  --info: oklch(0.52 0.125 245);
+}
+
+:root,
+.dark,
+.light {
   --card-foreground: var(--foreground);
-  --popover: var(--raised);
+  --popover: var(--control-menu);
   --popover-foreground: var(--foreground);
   --primary: var(--foreground);
-  --primary-foreground: oklch(0.17 0.02 350);
-  --secondary: var(--card);
+  --secondary: var(--raised);
   --secondary-foreground: var(--foreground);
   --muted: var(--raised);
   --accent: var(--raised);
   --accent-foreground: var(--foreground);
-  --border: oklch(0.95 0.03 20 / 10%);
-  --input: oklch(0.95 0.03 20 / 16%);
-  --ring: var(--brand);
+  --ring: var(--foreground);
 
-  --brand: oklch(0.615 0.232 21);
-  --brand-ink: oklch(0.985 0.01 40);
-  --brand-deep: oklch(0.36 0.13 14);
+  /* Where you are and what is ticked: the ink itself. Only the mark is crimson. */
+  --brand: var(--foreground);
+  --brand-ink: var(--primary-foreground);
+  --brand-deep: var(--fill);
+  --mark: #e0283f;
 
-  /* What a colour says. Red-orange for what failed, so it never reads as the crimson above. */
-  --destructive: oklch(0.72 0.17 40);
-  --success: oklch(0.79 0.14 158);
-  --warning: oklch(0.83 0.14 85);
-  --info: oklch(0.77 0.11 235);
-  --transfer: oklch(0.76 0.13 300);
-  --starting: oklch(0.72 0.09 255);
-  --extract: oklch(0.8 0.1 215);
-  --torrent: oklch(0.77 0.15 340);
-  --repack: oklch(0.8 0.1 185);
+  --transfer: var(--manga);
+  --starting: var(--info);
+  --extract: var(--show);
+  --torrent: var(--info);
+  --repack: var(--show);
 
-  /* zon's materials, flat. */
   --control-surface: var(--raised);
   --control-hover: var(--lifted);
-  --control-pressed: var(--card);
+  --control-pressed: var(--raised);
   --control-edge: transparent;
   --control-highlight: transparent;
   --control-inner-edge: transparent;
-  --control-menu: oklch(0.222 0.02 350);
   --control-muted: var(--muted-foreground);
-  --control-focus: var(--brand);
+  --control-focus: var(--muted-foreground);
   --control-thumb: var(--muted-foreground);
-  --control-thumb-on: var(--brand-ink);
-  --field-surface: oklch(0.13 0.012 350);
-  --field-edge: oklch(0.95 0.03 20 / 13%);
+  --control-thumb-on: var(--primary-foreground);
   --field-inset: transparent;
   --primary-fill: var(--foreground);
-  --primary-fill-hover: oklch(1 0 0);
-  --primary-fill-pressed: oklch(0.86 0.014 60);
   --primary-text: var(--primary-foreground);
   --primary-text-shadow: none;
   --primary-shadow: 0 0 0 0 transparent;
@@ -78,37 +123,36 @@
   --page-glow: transparent;
   --page-tone: var(--background);
 
-  --font-body: 'Archivo', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Archivo Wide Cut', 'Archivo', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Archivo Narrow Cut', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Licht Sans', 'Licht Sans Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Licht', 'Licht Fallback', Georgia, serif;
+  --font-mono: 'Licht Sans', 'Licht Sans Fallback', ui-sans-serif, system-ui, sans-serif;
 
-  /* Small and square; only what floats is rounded at all. */
-  --radius-button: 3px;
-  --radius-control: 3px;
-  --radius-item: 2px;
-  --radius-checkbox: 2px;
-  --radius-card: 0px;
-  --control-h-sm: 26px;
+  --radius-button: 8px;
+  --radius-control: 8px;
+  --radius-item: 6px;
+  --radius-checkbox: 5px;
+  --radius-card: 12px;
+  --radius-sheet: 14px;
+  --control-h-sm: 28px;
   --control-h: 32px;
   --control-h-lg: 38px;
-  --icon-button: 30px;
+  --icon-button: 32px;
   --density: 0.86;
   --check-size: 16px;
-  --switch-w: 30px;
-  --switch-h: 17px;
-  --switch-thumb: 13px;
+  --switch-w: 32px;
+  --switch-h: 18px;
+  --switch-thumb: 14px;
   --kbd-h: 18px;
   --hairline-opacity: 100%;
   --card-space: 14px;
   --card-space-sm: 16px;
   --card-space-md: 16px;
-  --duration: 130ms;
+  --duration: 140ms;
 
-  --cut: 9px;
   --page-gutter: 0.875rem;
 }
 @media (width >= 48rem) {
-  :root { --page-gutter: 1.125rem; }
+  :root, .dark, .light { --page-gutter: 1.125rem; }
 }
 
 @theme inline {
@@ -120,11 +164,17 @@
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
   --color-brand-deep: var(--brand-deep);
+  --color-mark: var(--mark);
   --color-raised: var(--raised);
   --color-lifted: var(--lifted);
+  --color-track: var(--track);
+  --color-fill: var(--fill);
   --color-line: var(--border);
-  --font-display: var(--font-heading);
-  --font-kanji: 'Bankai Kanji';
+  --color-film: var(--film);
+  --color-show: var(--show);
+  --color-anime: var(--anime);
+  --color-manga: var(--manga);
+  --radius-sheet: var(--radius-sheet);
 }
 
 @layer base {
@@ -132,14 +182,15 @@
   body {
     font-size: 14px;
     line-height: 1.45;
+    font-variant-numeric: tabular-nums;
     text-rendering: auto;
   }
   h1, h2, h3, h4 {
-    font-weight: 680;
-    letter-spacing: -0.012em;
-    line-height: 1.15;
+    font-family: var(--font-body);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.25;
   }
-  ::selection { background: var(--brand); color: var(--brand-ink); }
 }
 
 @layer components {
@@ -148,94 +199,60 @@
     min-width: min(80vw, 100%);
     min-height: min(80dvh, 100%);
   }
-  [data-slot='dialog-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 680; }
+  [data-slot='dialog-title'] { font-family: var(--font-heading); font-size: 22px; font-weight: 350; }
 
-  /* What fills up ends in the cut: every meter, progress bar and `.fill`. */
-  [data-slot='meter-track'], [data-slot='progress-track'] {
-    border: 0;
-    border-radius: 0;
-    background: oklch(0.95 0.03 20 / 11%);
-    box-shadow: none;
-  }
-  [data-slot='meter-indicator'], [data-slot='progress-indicator'] {
-    border-radius: 0;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
-  }
+  [data-slot='meter-track'], [data-slot='progress-track'] { border: 0; border-radius: 99px; background: var(--track); box-shadow: none; }
 
-  /* Tables: hairlines, a narrow header, tight rows. */
   [data-slot='table'] { font-size: 13px; }
-  [data-slot='table-head'] {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 560;
-    letter-spacing: 0.01em;
-    text-transform: none;
-    color: var(--muted-foreground);
-  }
+  [data-slot='table-head'] { font-family: var(--font-body); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
   [data-slot='table-head'] button { text-transform: none; }
   [data-slot='table-container'] { background: transparent; border-radius: 0; }
   [data-slot='table-container'][data-variant='card'] { border-inline: 0; background: transparent; box-shadow: none; }
 
-  [data-slot='card'] { background: var(--card); border-color: var(--border); box-shadow: none; }
-  [data-slot='card-title'] { font-size: 15px; font-weight: 680; }
-
-  [data-slot='empty-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 640; }
+  [data-slot='card'] { background: var(--raised); border-color: transparent; box-shadow: none; }
+  [data-slot='card-title'] { font-family: var(--font-body); font-size: 14px; font-weight: 600; }
+  [data-slot='empty-title'] { font-family: var(--font-body); font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
 }
 
 @layer utilities {
-  .font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0.002em; }
-  .font-kanji { font-family: 'Bankai Kanji'; font-weight: 400; line-height: 1; }
-  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 560; letter-spacing: 0.01em; text-transform: none; color: var(--muted-foreground); }
-  .wide { font-family: var(--font-heading); }
-
-  /* The cut. `cut` slants both ends (a place you are in), `cut-end` the right one (something filling up). */
-  .cut { clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
-  .cut-end { clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+  /* Names and large figures. A light cut: Licht is drawn for size, not weight. */
+  .font-display { font-family: var(--font-heading); font-weight: 350; letter-spacing: -0.012em; font-variant-numeric: lining-nums proportional-nums; }
+  .eyebrow { font-family: var(--font-body); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
 
   /* Job logs keep the console's own line breaks, and a real monospace. */
   .ansi-log { white-space: pre-wrap; word-break: break-word; font-family: 'Licht Mono', ui-monospace, monospace; }
 
-  /* A plain table on a page runs to the window's edges; its outer cells stay in line with the gutter. */
+  /* A plain table on a page runs to the sheet's edges; its outer cells stay in line with the gutter. */
   main [data-slot='table-container'][data-variant='plain']:not([data-slot='card'] *) {
     margin-inline: calc(var(--page-gutter, 0px) * -1);
     width: calc(100% + 2 * var(--page-gutter, 0px));
     max-width: none;
   }
 
-  /* Out to the window's edges, with the gutter given back inside. */
+  /* Out to the sheet's edges, with the gutter given back inside. */
   .bleed { margin-inline: calc(var(--page-gutter) * -1); padding-inline: var(--page-gutter); }
 
   .data-row { transition: background-color var(--duration) var(--ease); }
   .data-row:active { background-color: var(--control-hover); }
 
-  /* The app's scrolling areas are opaque: they scroll on the compositor. */
-  .page-ground { background-color: var(--background); }
+  /* The app's scrolling areas are opaque: they scroll on the compositor. The page's sheet is their ground. */
+  .page-ground { background-color: var(--card); }
 
   /* A card out of view is not styled, laid out, painted or its poster decoded until it comes near. */
   .poster-card, .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 300px; }
-  .poster-card img { transition: scale 260ms var(--ease); }
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .poster-card:hover img { scale: 1.035; }
-  }
 
   .press { transition: scale 120ms var(--ease), background-color var(--duration) var(--ease), color var(--duration) var(--ease); }
-  .press:active { scale: 0.975; }
+  .press:active { scale: 0.98; }
 
   .no-bar { scrollbar-width: none; }
   .no-bar::-webkit-scrollbar { display: none; }
 }
 
-/* Over zon's own utilities, so outside the layers. */
-/* A chosen segment is lit, not raised. */
-[data-slot='toggle-group'], [data-slot='tabs-list'] { background: transparent; border-color: transparent; padding: 0; gap: 1px; box-shadow: none; }
-[data-slot='toggle-group'] > *:not([data-slot='toggle-group-indicator']) { padding-inline: 9px; }
-[data-slot='toggle-group-indicator'], [data-slot='tabs-indicator'] { background: var(--lifted); box-shadow: none; border: 0; border-radius: 2px; }
-
-[data-slot='checkbox'] { background: transparent; border-color: oklch(0.95 0.03 20 / 28%); box-shadow: none; }
-[data-slot='checkbox'][data-checked], [data-slot='checkbox'][data-indeterminate] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); box-shadow: none; }
-[data-slot='switch'][data-checked] { background: var(--brand); }
-
-/* A dialog is one flat sheet, its name the size of a section's. */
-[data-slot='dialog-content'], [data-slot='alert-dialog-content'] { background: var(--card); border-radius: 4px; box-shadow: 0 24px 70px rgb(0 0 0 / 0.6); }
-[data-slot='dialog-title'], [data-slot='alert-dialog-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 680; line-height: 1.2; letter-spacing: -0.012em; }
-[data-slot='empty-title'] { font-family: var(--font-heading); font-size: 17px; font-weight: 640; letter-spacing: -0.012em; }
+/* Over zon's own utilities, so outside the layers. A chosen segment is lit, not raised. */
+[data-slot='toggle-group'], [data-slot='tabs-list'] { background: transparent; border-color: transparent; padding: 0; gap: 2px; box-shadow: none; }
+[data-slot='toggle-group'] > *:not([data-slot='toggle-group-indicator']) { padding-inline: 10px; }
+[data-slot='toggle-group-indicator'], [data-slot='tabs-indicator'] { background: var(--lifted); box-shadow: none; border: 0; border-radius: var(--radius-item); }
+[data-slot='checkbox'] { background: transparent; border-color: var(--input); box-shadow: none; }
+[data-slot='checkbox'][data-checked], [data-slot='checkbox'][data-indeterminate] { background: var(--foreground); border-color: var(--foreground); color: var(--primary-foreground); box-shadow: none; }
+[data-slot='switch'][data-checked] { background: var(--foreground); }
+[data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='drawer-content'] { background: var(--popover); }

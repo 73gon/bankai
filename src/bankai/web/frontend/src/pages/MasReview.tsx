@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, ChevronRight, Download, History, Link2, Radar, RefreshCw, Search, Undo2, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Download, History, Link2, Radar, RefreshCw, Search, Undo2, UserPlus, Users, X } from '@/icons';
 import { api, type DiscoverItem, type MasCompare, type MasOwned, type MasReview as Review, type MasReviewRelease, type MasReviewTitle, type MasUploaders } from '@/lib/api';
 import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, Versus, rowActions, rowClass } from '@/components/decide';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
@@ -72,7 +72,7 @@ function UploadersButton() {
               <ul className='flex flex-col border-t border-border'>
                 {data.uploaders.map((row) => (
                   <li key={row.site + row.name} className='flex items-center gap-3 border-b border-border py-1.5 text-[13px]'>
-                    <span className='font-[620]'>{row.name}</span>
+                    <span className='font-semibold'>{row.name}</span>
                     <span className='text-muted-foreground'>{row.label}</span>
                     <span className='ml-auto flex flex-wrap justify-end gap-x-4 font-mono text-[12.5px] text-muted-foreground'>
                       <span>{row.read.toLocaleString()} read</span>
@@ -427,7 +427,7 @@ export default function MasReview() {
           onClose={() => setSheet(false)}
           list={(
             <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-              <TableHeader className='bg-background xl:sticky xl:top-12 xl:z-10'>
+              <TableHeader className='bg-card xl:sticky xl:top-12 xl:z-10'>
                 <TableRow>
                   <TableHead className='w-10 pr-1.5'>
                     <QueueTick
@@ -689,12 +689,12 @@ const ReviewRow = memo(function ReviewRow({ group, release, first, open, picked,
         <QueueTick label={'Select ' + release.title} checked={picked} onChange={(checked) => on.tick(release.id, checked)} />
       </TableCell>
       <TableCell className='w-8 px-1'>
-        {first && <AnimePoster url={match?.poster_url ?? null} title={group.name} className='w-6 rounded-[1px] max-md:w-9' />}
+        {first && <AnimePoster url={match?.poster_url ?? null} title={group.name} className='w-6 rounded-[4px] max-md:w-9' />}
       </TableCell>
       <TableCell className={cn('max-w-0 w-[42%] max-md:w-full', !first && 'md:hidden')}>
         {first && (
           <div className='flex min-w-0 items-center gap-2'>
-            <span className={cn('truncate text-[13.5px] font-[600]', !match && 'text-foreground-soft')} title={group.name}>{group.name}</span>
+            <span className={cn('truncate text-[13.5px] font-semibold', !match && 'text-foreground-soft')} title={group.name}>{group.name}</span>
             <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground md:hidden'>{group.year ?? ''}</span>
             {!match && <StatusTag variant='warning'>Unmatched</StatusTag>}
             {german && <span className='min-w-0 shrink-[99] truncate text-[12.5px] text-muted-foreground max-md:hidden' title={german}>{german}</span>}
@@ -717,7 +717,7 @@ const ReviewRow = memo(function ReviewRow({ group, release, first, open, picked,
       {/* An opened release has the title's and the year's room for its whole name. */}
       <TableCell colSpan={first ? undefined : 3} className={cn(cell, 'w-[58%] max-w-0', !first && 'pl-6')}>
         <span className='flex min-w-0 items-center gap-2'>
-          {release.season != null && <span className='shrink-0 font-[640] text-foreground-soft'>S{release.season}</span>}
+          {release.season != null && <span className='shrink-0 font-semibold text-foreground-soft'>S{release.season}</span>}
           <span className='min-w-0 truncate text-muted-foreground' title={release.title}>{release.title}</span>
           <span className='ml-auto flex shrink-0 gap-1 pl-1 empty:hidden'><CompareTag compare={release.compare} plain /></span>
         </span>
@@ -850,9 +850,9 @@ function LinkDialog({
               {results.map((item) => (
                 <li key={item.tmdb_id}>
                   <button type='button' onClick={() => onPick(item, kind)} className='group block w-full cursor-pointer text-left focus-ring'>
-                    <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[2px]' />
+                    <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[4px]' />
                     <span className='mt-1.5 flex items-baseline gap-1.5'>
-                      <span className='min-w-0 flex-1 truncate text-[13px] font-[600] group-hover:text-brand' title={item.name}>{item.name}</span>
+                      <span className='min-w-0 flex-1 truncate text-[13px] font-semibold group-hover:text-brand' title={item.name}>{item.name}</span>
                       <span className='font-mono text-[12px] text-muted-foreground'>{item.year ?? '–'}</span>
                     </span>
                   </button>

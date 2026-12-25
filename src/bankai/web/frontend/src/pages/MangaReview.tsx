@@ -1,7 +1,7 @@
 import { useEvery } from '@/lib/polling';
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Ban, Download, ExternalLink, Link2, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
+import { Ban, Download, ExternalLink, Link2, RefreshCw, RotateCcw, Search, X } from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, pagePaths, recall, type MangaBlacklistRow, type MangaEntry, type MangaRelease, type MangaReviewCard } from '@/lib/api';
 import { anilistMangaUrl, anilistName, formatLabel } from '@/lib/anilist';
@@ -62,9 +62,9 @@ const SeriesRow = memo(function SeriesRow({ card, focused, busy, on }: { card: M
       onClick={(event) => on.click(String(card.anilist_id), event)}
       className={cn('group/row grid h-[40px] scroll-mb-4 scroll-mt-14 cursor-pointer items-center gap-x-3 border-b border-border px-(--row-pad) hover:bg-card data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--brand)]', MANGA_COLUMNS)}
     >
-      <AnimePoster url={card.cover} title={name} className='w-6 rounded-[1px]' />
+      <AnimePoster url={card.cover} title={name} className='w-6 rounded-[4px]' />
       <span className='flex min-w-0 flex-col md:flex-row md:items-center md:gap-2'>
-        <span className='truncate text-[13.5px] font-[600]' title={name}>{name}</span>
+        <span className='truncate text-[13.5px] font-semibold' title={name}>{name}</span>
         <span className={cn(fact, 'truncate text-muted-foreground md:shrink-0')}>
           {formatLabel(card.format)}<span className='md:hidden'>{adds && `, adds ${adds}`}</span>
         </span>
@@ -118,7 +118,7 @@ function SeriesList({ cards, focused, busy, on }: { cards: MangaReviewCard[]; fo
   });
   return (
     <>
-      <div className={cn('eyebrow grid h-8 items-center gap-x-3 border-b border-border bg-background px-(--row-pad) max-md:hidden xl:sticky xl:top-12 xl:z-10', MANGA_COLUMNS)}>
+      <div className={cn('eyebrow grid h-8 items-center gap-x-3 border-b border-border bg-card px-(--row-pad) max-md:hidden xl:sticky xl:top-12 xl:z-10', MANGA_COLUMNS)}>
         <span /><span>Series</span><span>Library</span><span>Adds</span><span className='text-right'>Releases</span><span className='text-right'>Size</span><span className='text-right'>Seeds</span><span className='text-right'>Found</span><span />
       </div>
       <div ref={listRef} className='relative' style={{ height: virtualizer.getTotalSize() }}>

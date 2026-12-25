@@ -63,7 +63,7 @@ import {
   Star,
   ZoomIn,
   ZoomOut,
-} from 'lucide-react';
+} from '@/icons';
 import { toast } from '@/lib/toast';
 import { api, type CollectionGraph as Graph, type CollectionNode, type LinkedManga } from '@/lib/api';
 import { anilistUrl, formatLabel } from '@/lib/anilist';
@@ -495,8 +495,8 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
         {node.in_collection && (data.draft || node.season) && (
           <span
             className={cn(
-              'absolute left-0 top-0 px-2 py-1 font-mono text-[12px] font-[640] leading-none',
-              data.draft ? 'bg-brand text-brand-ink' : 'bg-background/90 text-foreground',
+              'absolute left-0 top-0 px-2 py-1 font-mono text-[12px] font-semibold leading-none',
+              data.draft ? 'bg-brand text-brand-ink' : 'bg-card/90 text-foreground',
             )}
             title={data.draft ? 'Not saved yet: now ' + (node.season ?? 'unfiled') : undefined}
           >
@@ -505,7 +505,7 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
         )}
       </div>
       <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
-        <span className={'line-clamp-2 text-[14px] font-[640] leading-tight'}>
+        <span className={'line-clamp-2 text-[14px] font-semibold leading-tight'}>
           {node.title_entry && <Star className='mr-1 inline size-3.5 -translate-y-px fill-warning text-warning' aria-label='Title entry' />}
           {node.title}
         </span>
@@ -545,7 +545,7 @@ function CollectionFrame({ data }: NodeProps<Node<FrameData, 'frame'>>) {
         background: `color-mix(in oklab, ${data.tone} ${data.own ? 7 : 12}%, transparent)`,
       }}
     >
-      <span className='flex items-center gap-2 truncate px-4 pt-2.5 text-[22px] font-[680] leading-7'>
+      <span className='font-display flex items-center gap-2 truncate px-4 pt-2.5 text-[22px] leading-7'>
         <span className='size-3 shrink-0' style={{ background: data.tone }} aria-hidden='true' />
         {data.heading ?? `${data.name}`}
       </span>
@@ -577,7 +577,7 @@ function MangaCard({ data }: NodeProps<MangaNode>) {
       ))}
       <AnimePoster url={item.cover} title={item.title} className={cn('w-full rounded-none', !item.on_disk && 'opacity-60')} />
       <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
-        <span className='line-clamp-2 text-[14px] font-[640] leading-tight'>{item.title}</span>
+        <span className='line-clamp-2 text-[14px] font-semibold leading-tight'>{item.title}</span>
         <span className='flex items-center gap-1.5'>
           <span className='shrink-0 rounded-item bg-torrent/14 px-1 font-mono text-[12px] text-torrent'>
             {formatLabel(item.format) ?? 'Manga'}
@@ -968,7 +968,7 @@ function SortableChip({ id, node, disabled, children }: { id: number; node: Coll
               <MoreHorizontal />
             </PopoverTrigger>
             <PopoverContent align='start' className='w-64 gap-2 p-3'>
-              <p className='break-words text-[13px] font-[640]'>{title}</p>
+              <p className='break-words text-[13px] font-semibold'>{title}</p>
               {children}
             </PopoverContent>
           </Popover>
@@ -1037,7 +1037,7 @@ function SeasonBox({
       {...attributes}
       {...listeners}
     >
-      <span className='shrink-0 select-none font-mono text-[13px] font-[640] sm:w-16'>Season {number}</span>
+      <span className='shrink-0 select-none font-mono text-[13px] font-semibold sm:w-16'>Season {number}</span>
       {children}
       {seasonDragged && seasonDragged !== season.key && <MergeZone seasonKey={season.key} number={number} />}
     </div>
@@ -1048,7 +1048,7 @@ function SeasonBox({
 function SeasonFace({ number, ids, byId }: { number: number; ids: number[]; byId: Map<number, CollectionNode> }) {
   return (
     <div className='flex cursor-grabbing flex-wrap items-center gap-1 rounded-item bg-lifted px-1.5 py-1 shadow-overlay'>
-      <span className='font-mono text-[13px] font-[640] sm:w-16'>Season {number}</span>
+      <span className='font-mono text-[13px] font-semibold sm:w-16'>Season {number}</span>
       {ids.map((id) => (
         <ChipFace key={id} id={id} node={byId.get(id)} />
       ))}
@@ -1265,7 +1265,7 @@ function SeasonsPanel({
           type='button'
           onClick={onToggle}
           aria-expanded={open}
-          className='flex cursor-pointer items-center gap-1.5 wide text-[14px] font-[680] focus-ring'
+          className='flex cursor-pointer items-center gap-1.5 text-[14px] font-semibold focus-ring'
         >
           <ChevronDown className={cn('size-4 transition-transform', !open && '-rotate-90')} />
           Seasons
@@ -1328,7 +1328,7 @@ function SeasonsPanel({
             </SortableContext>
             <NewSeasonZone number={board.seasons.filter((season) => season.ids.length).length + 1} active={active?.type === 'entry'} />
             <div className='flex flex-col gap-1 px-1.5 py-1 sm:flex-row sm:items-center'>
-              <span className='shrink-0 font-mono text-[13px] font-[640] sm:w-16'>Specials</span>
+              <span className='shrink-0 font-mono text-[13px] font-semibold sm:w-16'>Specials</span>
               <SortableContext items={board.specials.map(entryId)} strategy={rectSortingStrategy}>
                 <EntryArea id={SPECIALS}>
                   {board.specials.length === 0 && <span className='text-xs text-muted-foreground'>None</span>}
@@ -1648,7 +1648,7 @@ export function CollectionGraph({
             {/* What can be done with the picked entries, over the graph rather than beside it. */}
             {picked.length > 0 && (
               <div
-                className='absolute right-3 top-3 z-20 flex w-72 flex-col gap-3 overflow-y-auto rounded-[4px] bg-lifted p-3 shadow-overlay'
+                className='absolute right-3 top-3 z-20 flex w-72 flex-col gap-3 overflow-y-auto rounded-lg bg-lifted p-3 shadow-overlay'
                 style={{ maxHeight: `calc(100% - ${reserve + 24}px)` }}
               >
                 <ul className='flex flex-col gap-1.5'>

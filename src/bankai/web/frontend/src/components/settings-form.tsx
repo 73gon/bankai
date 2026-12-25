@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Eye, EyeOff, Save, Undo2 } from 'lucide-react';
+import { Eye, EyeOff, Save, Undo2 } from '@/icons';
 import { Button, Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Skeleton, Spinner, cn } from '@zonsh/ui';
 
 /** A group of settings: its place in the jump list, its lines, and whether something in it is edited. */
@@ -55,7 +55,7 @@ export function SettingsForm({ top, parts, loading, edited, saving, error, onSav
               className='flex cursor-pointer items-center gap-2 py-1 text-left text-[13px] text-muted-foreground hover:text-foreground focus-ring'
             >
               {part.title}
-              {part.edited && <span className='size-1.5 bg-brand' aria-label='edited' />}
+              {part.edited && <span className='size-1.5 rounded-full bg-brand' aria-label='edited' />}
             </button>
           ))}
         </nav>
@@ -65,9 +65,9 @@ export function SettingsForm({ top, parts, loading, edited, saving, error, onSav
         </div>
       </div>
       {edited > 0 && (
-        <div className='sticky bottom-4 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-[4px] bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.55)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
+        <div className='sticky bottom-4 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.3)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
           <span className='mr-2 text-[13px] text-foreground-soft'>
-            <span className='wide mr-1 text-[17px] font-[680] text-brand'>{edited}</span> edited
+            <span className='mr-1 text-[17px] font-semibold text-brand'>{edited}</span> edited
           </span>
           {error && <span className='mr-2 text-[13px] text-destructive'>{error}</span>}
           <Button size='sm' variant='ghost' onClick={onDiscard} disabled={saving}><Undo2 data-icon='inline-start' /> Discard</Button>
@@ -82,10 +82,10 @@ export function SettingsForm({ top, parts, loading, edited, saving, error, onSav
 export function Setting({ label, unit, title, edited, tall, children }: { label: string; unit?: string; title?: string; edited?: boolean; tall?: boolean; children: ReactNode }) {
   return (
     <div className={cn('flex min-h-10 items-center justify-between gap-x-6 gap-y-1.5 border-b border-border py-1', tall && 'items-start py-2 max-sm:flex-col')}>
-      <span title={title} className={cn('flex min-w-0 items-center gap-2 text-[13.5px]', tall && 'pt-1', edited && 'font-[640]')}>
+      <span title={title} className={cn('flex min-w-0 items-center gap-2 text-[13.5px]', tall && 'pt-1', edited && 'font-semibold')}>
         {label}
         {unit && <span className='-ml-0.5 font-mono text-[12.5px] font-normal text-muted-foreground'>{unit}</span>}
-        {edited && <span className='size-1.5 shrink-0 bg-brand' aria-label='edited' />}
+        {edited && <span className='size-1.5 rounded-full shrink-0 bg-brand' aria-label='edited' />}
       </span>
       <span className={cn('flex shrink-0 items-center justify-end gap-2', tall && 'max-sm:w-full')}>{children}</span>
     </div>

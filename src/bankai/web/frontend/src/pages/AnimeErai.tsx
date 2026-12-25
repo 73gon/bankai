@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Magnet, RefreshCw, Replace } from 'lucide-react';
+import { Download, ExternalLink, Magnet, RefreshCw, Replace } from '@/icons';
 import {
   Button, NativeSelect, NativeSelectOption, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
 } from '@zonsh/ui';
@@ -119,7 +119,7 @@ function Subtitles({ row, languages }: { row: EraiRelease; languages: Record<str
   const rest = row.subs.filter((code) => code !== 'de');
   return (
     <span className='flex gap-1.5 overflow-hidden font-mono text-[12.5px] uppercase text-muted-foreground' title={row.subs.map((code) => languages[code] ?? code).join(', ') || undefined}>
-      {row.subs.includes('de') && <span className='font-[640] text-success'>de</span>}
+      {row.subs.includes('de') && <span className='font-semibold text-success'>de</span>}
       <span className='truncate'>{rest.join(' ')}</span>
       {row.subs.length === 0 && '–'}
     </span>
@@ -315,7 +315,7 @@ export default function AnimeErai({
                     </span>
                     <span className='flex gap-2 font-mono text-[12.5px] text-muted-foreground md:hidden'>
                       <span className='shrink-0'>{[row.resolution, row.codec.toUpperCase(), row.size].filter(Boolean).join(', ')}</span>
-                      {row.subs.includes('de') && <span className='font-[640] text-success'>DE</span>}
+                      {row.subs.includes('de') && <span className='font-semibold text-success'>DE</span>}
                     </span>
                   </TableCell>
                   <TableCell className='max-w-[15rem] py-1.5 max-lg:hidden'><Subtitles row={row} languages={data.languages} /></TableCell>

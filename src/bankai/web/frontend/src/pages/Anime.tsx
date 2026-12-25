@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Captions, Download, ExternalLink, Link2, Magnet, Search, Volume2 } from 'lucide-react';
+import { Captions, Download, ExternalLink, Link2, Magnet, Search, Volume2 } from '@/icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -466,7 +466,7 @@ function DescriptionDrawer({ entry, onClose }: { entry: AnimeEntry | null; onClo
     <Drawer side='bottom' open={entry !== null} onOpenChange={(open) => !open && onClose()}>
       <DrawerContent size='full' className='max-h-[85vh] bg-card! bg-none!'>
         <DrawerHeader>
-          <DrawerTitle><span className='block break-words font-mono text-[14px] font-[600] leading-snug'>{entry?.title}</span></DrawerTitle>
+          <DrawerTitle><span className='block break-words font-mono text-[14px] font-semibold leading-snug'>{entry?.title}</span></DrawerTitle>
         </DrawerHeader>
         <div className='flex w-full max-w-5xl min-h-0 flex-col gap-3 overflow-auto px-6 pb-4 text-[13.5px] leading-relaxed'>
           {body === null ? (
@@ -795,10 +795,10 @@ export default function Anime() {
                     >
                       <TableCell className='max-w-0 py-1'>
                         <span className='flex items-center gap-2.5'>
-                          <AnimePoster url={match?.cover} title={name ?? entry.title} className='w-7 shrink-0 rounded-[1px] [&_svg]:size-4' />
+                          <AnimePoster url={match?.cover} title={name ?? entry.title} className='w-7 shrink-0 rounded-[4px] [&_svg]:size-4' />
                           <span className='min-w-0'>
                             <span className='flex items-baseline gap-2'>
-                              <span className='truncate font-[600]' title={name ?? entry.title}>{name ?? entry.title}</span>
+                              <span className='truncate font-semibold' title={name ?? entry.title}>{name ?? entry.title}</span>
                               {match?.year ? <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{match.year}</span> : null}
                             </span>
                             {name && <span className='block truncate font-mono text-[12.5px] text-muted-foreground' title={entry.title}>{entry.title}</span>}
@@ -843,14 +843,14 @@ export default function Anime() {
       <Dialog open={selectedEntry !== null && pickFor === null} onOpenChange={(open) => !open && setSelectedEntry(null)}>
         <DialogContent size='lg' data-confirm='' className='max-w-2xl'>
           <DialogHeader>
-            <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-[600] leading-snug'>{selectedEntry?.title}</span></DialogTitle>
+            <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-semibold leading-snug'>{selectedEntry?.title}</span></DialogTitle>
           </DialogHeader>
           <DialogBody className='flex flex-col gap-4'>
             {chosen ? (
               <div className='flex gap-4 border-y border-border py-3'>
-                <AnimePoster url={chosen.cover} title={chosen.name} className='w-24 shrink-0 rounded-[2px]' />
+                <AnimePoster url={chosen.cover} title={chosen.name} className='w-24 shrink-0 rounded-[4px]' />
                 <div className='flex min-w-0 flex-1 flex-col gap-1'>
-                  <span className='wide text-[18px] font-[700] leading-tight'>{chosen.name}</span>
+                  <span className='text-[18px] font-semibold leading-tight'>{chosen.name}</span>
                   {chosen.romaji && chosen.romaji !== chosen.name && <span className='text-[13px] text-muted-foreground'>{chosen.romaji}</span>}
                   <span className='flex gap-3 font-mono text-[12.5px] text-foreground-soft'><span>{formatLabel(chosen.format)}</span><span>{chosen.year}</span></span>
                   <div className='-ml-2 mt-auto flex flex-wrap items-center gap-1 pt-2'>

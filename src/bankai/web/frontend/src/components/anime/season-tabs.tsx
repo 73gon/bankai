@@ -50,7 +50,7 @@ export function SeasonTabs({ seasons, value, onChange, tiers }: {
             className={cn('flex min-w-0 cursor-pointer flex-col gap-1.5 px-3 pb-2.5 pt-2 text-left outline-none focus-visible:bg-lifted', on ? 'bg-raised' : 'bg-card/60 text-muted-foreground hover:bg-raised hover:text-foreground')}
           >
             <span className='flex w-full items-baseline gap-2'>
-              <span className={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-[640]')}>{season.label}</span>
+              <span className={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-semibold')}>{season.label}</span>
               <span className={cn('shrink-0 font-mono text-[12px]', on && 'text-brand')}>{have === aired.length ? have : `${have}/${aired.length}`}</span>
             </span>
             <EpisodeBar className='h-1 w-full' strip={[{ label: season.label, states: season.episodes.map(letter).join('') }]} tiers={tiers} />

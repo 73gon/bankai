@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CornerDownLeft, Plus, Search } from 'lucide-react';
+import { CornerDownLeft, Plus, Search } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { FollowPanel, MovieTorrentPanel } from '@/components/EnglishTorrent';
@@ -54,9 +54,9 @@ function TitleSteps({ item, onClose }: { item: DiscoverItem; onClose: () => void
       <DialogHeader className='sr-only'><DialogTitle>{title.name}</DialogTitle></DialogHeader>
       <div className='flex min-h-0 flex-1 flex-col'>
         <div className='flex flex-wrap items-end gap-4 border-b border-border pb-3'>
-          <AnimePoster url={item.poster_url} title={item.name} className='w-20 shrink-0 rounded-[2px] max-sm:w-14' />
+          <AnimePoster url={item.poster_url} title={item.name} className='w-20 shrink-0 rounded-[4px] max-sm:w-14' />
           <div className='flex min-w-0 flex-1 flex-col gap-1'>
-            <h2 className='truncate pr-8 text-[22px] font-[720]' title={title.name}>{title.name}</h2>
+            <h2 className='font-display truncate pr-8 text-[22px]' title={title.name}>{title.name}</h2>
             <p className='flex flex-wrap gap-x-3 font-mono text-[13px] text-foreground-soft'>
               {title.year && <span>{title.year}</span>}
               <span>{film ? 'Film' : 'Show'}</span>
@@ -186,7 +186,7 @@ function FilmDub({ title, german, first, onDone }: { title: DiscoverItem; german
                   <Mark on={on} />
                   <span className='flex min-w-0 flex-1 flex-col'>
                     <span className='flex items-baseline gap-2'>
-                      <span className='truncate font-[600]'>{result.title}</span>
+                      <span className='truncate font-semibold'>{result.title}</span>
                       {result.year && <span className='font-mono text-[12.5px] text-muted-foreground'>{result.year}</span>}
                       {result.url === title.filmpalast_url && <StatusTag variant='success'>Checked</StatusTag>}
                     </span>

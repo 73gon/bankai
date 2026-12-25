@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/icons';
 import { Button, Switch, cn } from '@zonsh/ui';
 import { Fact, Facts, NumberField, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
 import { api, type MangaStatus, type SettingRow } from '@/lib/api';

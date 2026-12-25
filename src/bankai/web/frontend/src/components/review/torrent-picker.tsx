@@ -1,7 +1,8 @@
 /** Choosing the HQ torrent a dub is laid under: the candidates and their filters; the queue and the studio both use it. */
+import { EmptyMark } from '@/components/empty-mark';
 import { TorrentLinkField } from '@/components/torrent-link-field';
 import { useState } from 'react';
-import { Download, ExternalLink, Magnet, Search, Sparkles } from 'lucide-react';
+import { Download, ExternalLink, Magnet, Search, Sparkles } from '@/icons';
 import { type TitleRow, type TorrentCandidate } from '@/lib/api';
 import { Button, Input, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { StatusTag } from '@/components/status-tag';
@@ -90,7 +91,7 @@ export function TorrentPicker({ filters, onChange, onSearch, onMagnet, onSelect,
         <div className='flex flex-1 items-center justify-center py-10'><Spinner /></div>
       ) : candidates.length === 0 ? (
         <div className='flex flex-1 flex-col items-center justify-center gap-2 py-10 text-muted-foreground'>
-          <span className='font-kanji text-[56px] text-lifted' aria-hidden='true'>無</span>No release
+          <EmptyMark />No release
         </div>
       ) : (
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }} className='min-w-[46rem] table-fixed'>

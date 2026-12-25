@@ -5,7 +5,7 @@ import { cn } from '@zonsh/ui';
 export function LaneHead({ name, ink, children }: { name: string; ink: string; children?: ReactNode }) {
   return (
     <div className='flex min-h-6 items-center gap-3 font-mono text-[12.5px] text-muted-foreground'>
-      <span className='flex items-center gap-2 font-[640]' style={{ color: ink }}>{name}</span>
+      <span className='flex items-center gap-2 font-semibold' style={{ color: ink }}>{name}</span>
       {children}
     </div>
   );
