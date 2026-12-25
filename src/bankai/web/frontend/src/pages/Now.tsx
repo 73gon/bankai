@@ -119,6 +119,8 @@ function Moving({ lanes, rows }: { lanes: DashboardLane[]; rows: TitleRow[] }) {
 
 /** What only the user can move on: the number, and where it leads. */
 function Waiting({ counts, failed }: { counts: Record<string, number | null | undefined>; failed: number }) {
+  // Just after a restart a count is not known yet: nothing said, rather than that nothing waits.
+  const known = ['mas_review', 'anime_german', 'anime_review', 'manga_review'].every((key) => counts[key] != null);
   const rows = [
     { label: 'Films & Shows', count: counts.mas_review, to: '/mas/review' },
     { label: 'German dubs', count: counts.anime_german, to: '/a/german' },
@@ -128,7 +130,7 @@ function Waiting({ counts, failed }: { counts: Record<string, number | null | un
   ].filter((row) => row.count);
   return (
     <div className='flex h-full flex-col gap-px'>
-      {rows.length === 0 && <p className='flex flex-1 items-center justify-center bg-card p-6 text-muted-foreground'>All decided.</p>}
+      {rows.length === 0 && <p className='flex flex-1 items-center justify-center bg-card p-6 text-muted-foreground'>{known ? 'All decided.' : ''}</p>}
       {rows.map((row) => (
         <Link key={row.to} to={row.to} className='press group flex min-h-[4.25rem] flex-1 items-center justify-between gap-4 bg-card px-4 outline-none hover:bg-raised focus-visible:bg-lifted'>
           <span className='flex flex-col'>
