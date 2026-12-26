@@ -90,7 +90,7 @@ export function useSuggestions({ value, onValueChange, load, label }: {
           id={id}
           role='listbox'
           aria-label={label + ': suggestions'}
-          className='absolute left-0 top-full w-full max-w-xl z-30 mt-1 max-h-80 overflow-auto rounded-lg border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.3)]'
+          className='absolute left-0 top-full w-full max-w-xl z-30 mt-1 max-h-80 overflow-auto rounded-lg border border-field-edge bg-popover py-1 shadow-overlay'
         >
           {items.map((item, index) => (
             <li
@@ -105,10 +105,10 @@ export function useSuggestions({ value, onValueChange, load, label }: {
                 pick(item);
               }}
               onMouseEnter={() => setActive(index)}
-              className='flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-[13px] data-active:bg-lifted'
+              className='flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-13 data-active:bg-lifted'
             >
               <span className='min-w-0 flex-1 truncate'>{item.label}</span>
-              {item.hint && <span className='max-w-[50%] shrink-0 truncate font-mono text-[12.5px] text-muted-foreground'>{item.hint}</span>}
+              {item.hint && <span className='max-w-[50%] shrink-0 truncate font-mono text-12 text-muted-foreground'>{item.hint}</span>}
             </li>
           ))}
         </ul>

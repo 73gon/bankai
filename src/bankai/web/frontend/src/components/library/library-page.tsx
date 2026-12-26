@@ -1,16 +1,17 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, ArrowUp, HardDrive, LayoutGrid, RefreshCw, Rows3, Search } from '@/icons';
+import { ArrowDown, ArrowLeft, ArrowUp, LayoutGrid, RefreshCw, Rows3, Search } from '@/icons';
 import { LibrarySplit } from '@/components/library-split';
 import { AnimePoster } from '@/components/AnimePoster';
+import { stayPut, type Laid } from '@/components/library/stay-put';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
-import { NativeSelect, NativeSelectOption } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import type { SortState } from '@/components/sort-header';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { Pick } from '@/components/pick';
+import { EmptyList } from '@/components/empty-mark';
 
 /*
  * The parts the anime, Movies & Shows and manga libraries share: how the page is viewed, the title
@@ -31,7 +32,7 @@ export function formatSize(bytes: number): string {
   return gib >= 1 ? gib.toFixed(2) + ' GiB' : (bytes / 1024 ** 2).toFixed(0) + ' MiB';
 }
 
-/** A size on a poster card, where there is little room: "29.6 GB" would round what formatSize says, so "29.6 GiB". */
+/** A size on a poster card, where there is little room: one decimal, "29.6 GiB". */
 export function shortSize(bytes: number): string {
   const gib = bytes / 1024 ** 3;
   return gib >= 1024 ? (gib / 1024).toFixed(1) + ' TiB' : gib >= 100 ? gib.toFixed(0) + ' GiB' : gib >= 1 ? gib.toFixed(1) + ' GiB' : formatSize(bytes);
@@ -155,16 +156,16 @@ export function LibraryHeader({
   rescanning?: boolean;
 }) {
   return (
-    <div className='flex flex-wrap items-center justify-between gap-2'>
+    <div className='control-line flex flex-wrap items-center justify-between gap-2'>
       <div className='flex flex-wrap items-center gap-2 max-sm:w-full'>
         {lead}
-        <InputGroup className='w-56 max-sm:w-full'>
+        <InputGroup className='w-56 max-2xl:w-40 max-sm:w-full'>
           <InputGroupAddon align='inline-start'><Search /></InputGroupAddon>
           <InputGroupInput aria-label={search.label} placeholder={search.placeholder} value={search.value} onChange={(event) => search.onChange(event.target.value)} />
         </InputGroup>
         {actions}
       </div>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='ml-auto flex flex-wrap items-center gap-2'>
         {view === 'grid' && order}
         <ViewSwitch view={view} onView={onView} />
         {onRescan && (
@@ -189,9 +190,7 @@ export function PosterOrder<K extends string>({ sort, options, onSort }: {
   const dir = sort?.dir ?? 'asc';
   return (
     <span className='flex items-center'>
-      <NativeSelect size='sm' aria-label='Order' value={key} onChange={(event) => onSort(event.target.value as K)}>
-        {options.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-      </NativeSelect>
+      <Pick label='Order' value={key} items={options} onChange={onSort} />
       <Button size='icon-sm' variant='ghost' aria-label='Turn the order round' title='Turn the order round' onClick={() => onSort(key)}>
         {dir === 'asc' ? <ArrowUp /> : <ArrowDown />}
       </Button>
@@ -232,7 +231,8 @@ export function LibraryBody({
   loading: boolean;
   /** Rows shown: none gives the empty state. */
   count: number;
-  empty: { title: string; description?: ReactNode; icon?: ReactNode };
+  /** What it says then. */
+  empty: string;
   view: LibraryView;
   split: boolean;
   grid: () => ReactNode;
@@ -245,13 +245,7 @@ export function LibraryBody({
 }) {
   if (loading) return <div className='flex min-h-40 items-center justify-center'><Spinner /></div>;
   if (count === 0) {
-    return (
-      <Empty>
-        <EmptyMedia>{empty.icon ?? <HardDrive />}</EmptyMedia>
-        <EmptyTitle>{empty.title}</EmptyTitle>
-        {empty.description && <EmptyDescription>{empty.description}</EmptyDescription>}
-      </Empty>
-    );
+    return <EmptyList>{empty}</EmptyList>;
   }
   const list = view === 'grid' ? <PosterGrid>{grid()}</PosterGrid> : table();
   // Beside the open title, never instead of it: the list keeps its place while one title after another is opened.
@@ -261,15 +255,55 @@ export function LibraryBody({
 
 /** The posters, as many to a row as there is room for. Paints the ground: opaque, it scrolls on the compositor (App.tsx). */
 export function PosterGrid({ children }: { children: ReactNode }) {
+  const pane = useRef<HTMLDivElement>(null);
+  const laid = useRef<(Laid & { width: number }) | null>(null);
+  const top = useRef(0);
+  const last = useRef<Element | null>(null);
+  useEffect(() => { last.current = pane.current?.querySelector('[aria-current]') ?? last.current; });
+  useLayoutEffect(() => {
+    const element = pane.current;
+    const grid = element?.firstElementChild as HTMLElement | null | undefined;
+    if (!element || !grid) return;
+    const place = () => {
+      const card = grid.firstElementChild;
+      const cover = card?.firstElementChild;
+      if (!element.clientWidth || !card || !cover) return;
+      const style = getComputedStyle(grid);
+      const tracks = style.gridTemplateColumns.split(' ');
+      // A card's height is its cover's and its caption's. Said to those not drawn yet too, so a row's place is known before it shows.
+      const caption = [...card.children].slice(1).reduce((sum, line) => sum + line.getBoundingClientRect().height + parseFloat(getComputedStyle(line).marginTop), 0);
+      const tall = parseFloat(tracks[0]) * 1.5 + caption;
+      const now = { cols: tracks.length, pitch: tall + parseFloat(style.rowGap), width: element.clientWidth };
+      const before = laid.current;
+      laid.current = now;
+      grid.style.setProperty('--poster-tall', `${tall}px`);
+      const cards = [...grid.children];
+      const at = last.current ? cards.indexOf(last.current) : -1;
+      const view = element.clientHeight;
+      if (before) {
+        if (before.width === now.width) return;
+        element.scrollTop = stayPut({ top: top.current, at, from: before, to: now, view, edge: 8 });
+      } else if (at >= 0 && !element.scrollTop) {
+        // The title open on arriving is in view.
+        element.scrollTop = Math.floor(at / now.cols) * now.pitch - (view - now.pitch) / 2;
+      }
+      top.current = element.scrollTop;
+    };
+    last.current = grid.querySelector('[aria-current]');
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div data-keep-scroll='posters' className='page-ground h-full min-h-0 flex-1 overflow-y-auto px-(--row-pad,0px) pb-4 pt-1 -mt-1'>
-      <div className='grid grid-cols-[repeat(auto-fill,minmax(max(8.25rem,28%),1fr))] gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'>{children}</div>
+    // Narrower or wider, the browser may have scrolled it before it is laid out anew: that is not where the user left it.
+    <div ref={pane} onScroll={(event) => { if (event.currentTarget.clientWidth === laid.current?.width) top.current = event.currentTarget.scrollTop; }} data-keep-scroll='posters' className='page-ground h-full min-h-0 flex-1 overflow-y-auto px-(--row-pad,0px) pb-4 pt-1 -mt-1'>
+      <div className='grid grid-cols-[repeat(auto-fill,minmax(max(8.25rem,28%),1fr))] gap-x-2.5 max-sm:gap-x-4 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'>{children}</div>
     </div>
   );
 }
 
-/** A tag in a poster's corner: readable over any cover. */
-export const CORNER_TAG = 'bg-card/90';
+export { CORNER_TAG } from '@/components/status-tag';
 
 /**
  * A title as a poster card: its cover, tags in its corners, the title and year under it, an
@@ -314,20 +348,20 @@ export function PosterCard({
       onFocus={onIntent}
       aria-label={'View ' + title}
       aria-current={current || undefined}
-      className='poster-card group block w-full cursor-pointer text-left focus-ring'
+      className='poster-card group block w-full self-start cursor-pointer text-left poster-focus'
     >
-      <span className={cn('relative block w-full overflow-hidden rounded-[4px]', current && 'outline-2 outline-offset-2 outline-mark')}>
-        <AnimePoster url={cover} title={title} className='rounded-none' />
-        {topLeft && <span className='absolute left-1.5 top-1.5'>{topLeft}</span>}
-        {topRight && <span className='absolute right-1.5 top-1.5'>{topRight}</span>}
-        {bottomLeft && <span className='absolute bottom-1.5 left-1.5'>{bottomLeft}</span>}
-        {rule && <span className={cn('absolute inset-x-0 bottom-0 h-[3px]', rule.className)} title={rule.label} aria-hidden='true' />}
+      <span className={cn('relative block w-full overflow-hidden rounded-cover', current && 'outline-2 outline-offset-1 outline-mark')}>
+        <AnimePoster url={cover} title={title} className='rounded-cover' />
+        {topLeft && <span className='absolute left-1.5 top-1.5 flex'>{topLeft}</span>}
+        {topRight && <span className='absolute right-1.5 top-1.5 flex'>{topRight}</span>}
+        {bottomLeft && <span className='absolute bottom-1.5 left-1.5 flex'>{bottomLeft}</span>}
+        {rule && <span className={cn('absolute inset-x-0 bottom-0 h-[3px] shadow-[0_-1px_0_var(--card)]', rule.className)} title={rule.label} aria-hidden='true' />}
       </span>
-      <span className='mt-1.5 flex items-baseline gap-1.5 leading-tight'>
-        <span className='min-w-0 flex-1 truncate text-[13px] font-semibold group-hover:text-brand' title={title}>{title}</span>
-        {year ? <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{year}</span> : null}
+      <span className='mt-1.5 flex items-baseline gap-1.5'>
+        <span className='min-w-0 flex-1 truncate text-13 font-semibold' title={title}>{title}</span>
+        {year ? <span className='shrink-0 font-mono text-12 text-muted-foreground'>{year}</span> : null}
       </span>
-      {children && <span className='mt-1 flex flex-col gap-1 font-mono text-[12px]'>{children}</span>}
+      {children && <span className='mt-1 flex flex-col gap-1 font-mono text-12'>{children}</span>}
     </button>
   );
 }
@@ -337,7 +371,7 @@ export function TitlePage({ onBack, children }: { onBack: () => void; children: 
   // In a modal the dialog's own close button is the way out.
   const embedded = useContext(LibraryAddressContext) !== null;
   return (
-    <div className='relative -mt-3.5 flex min-h-0 flex-1 flex-col gap-4'>
+    <div className='relative -mt-(--page-top) flex min-h-0 flex-1 flex-col gap-4'>
       {!embedded && (
         <Button variant='ghost' size='sm' onClick={onBack} className='absolute left-0 top-3 z-10 -ml-2 bg-card/60'><ArrowLeft data-icon='inline-start' /> Library</Button>
       )}
@@ -349,7 +383,7 @@ export function TitlePage({ onBack, children }: { onBack: () => void; children: 
 /** The counts under a library: "245 series · 5,484 episodes · 3.67 TiB stored". */
 export function LibraryFooter({ children }: { children: ReactNode }) {
   return (
-    <footer className='flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 border-t border-border pt-2 font-mono text-[12.5px] text-muted-foreground'>
+    <footer className='flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 border-t border-border pt-2 font-mono text-12 text-muted-foreground'>
       {children}
     </footer>
   );
@@ -359,8 +393,8 @@ export function LibraryFooter({ children }: { children: ReactNode }) {
 export function FooterStat({ value, children, dot }: { value: ReactNode; children: ReactNode; dot?: string }) {
   return (
     <span className='flex items-center gap-1.5'>
-      {dot && <span className={cn('size-1.5 rounded-full', dot)} />}
-      <span className='font-mono tabular-nums text-foreground'>{value}</span> {children}
+      {dot && <span className={cn('state-dot', dot)} />}
+      <span className='font-mono tabular-nums text-foreground'>{typeof value === 'number' ? value.toLocaleString('en') : value}</span> {children}
     </span>
   );
 }

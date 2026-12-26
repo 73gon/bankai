@@ -115,10 +115,10 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
               return (
                 <section key={group.name} data-group={group.name}>
                   <div className='mb-1 flex flex-wrap items-center justify-between gap-2'>
-                    <h3 className='flex items-center gap-2 text-[15px]'>
+                    <h3 className='flex items-center gap-2 text-14'>
                       <GroupTick name={group.name} some={taken > 0} />
                       {group.name}
-                      {group.releases.length > 1 && <span className='font-mono text-[12.5px] font-normal text-muted-foreground'>{group.releases.length}</span>}
+                      {group.releases.length > 1 && <span className='font-mono text-12 font-normal text-muted-foreground'>{group.releases.length}</span>}
                     </h3>
                     {states.length > 0 && (
                       <BulkPlace
@@ -131,11 +131,11 @@ export function GermanBatchDialog({ releases, doubled, onClose, onQueue }: {
                   <div className='border-t border-border py-0.5'>
                     {group.releases.map((release) => {
                       const planned = plans[release.id] ?? { state: 'asking' };
-                      const note = 'py-1 text-[13px]';
+                      const note = 'py-1 text-13';
                       const fresh = !isReplace(release);
                       // A batch of several files names its release above them; one file names itself.
                       const heading = (
-                        <div className='truncate pt-1.5 font-mono text-[12.5px] text-muted-foreground' title={release.title}>
+                        <div className='truncate pt-1.5 font-mono text-12 text-muted-foreground' title={release.title}>
                           {release.title}{fresh && <span className='ml-2 text-info'>new</span>}
                         </div>
                       );

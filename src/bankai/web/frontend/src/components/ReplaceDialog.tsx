@@ -131,7 +131,7 @@ export function ReplaceDialog({
       <DialogContent size='sm' className='max-w-xl'>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className='font-mono text-[12.5px] [overflow-wrap:anywhere]'>{candidate?.name}</DialogDescription>
+          <DialogDescription className='font-mono text-13 [overflow-wrap:anywhere]'>{candidate?.name}</DialogDescription>
         </DialogHeader>
         <DialogBody>
         {planError ? (
@@ -142,7 +142,7 @@ export function ReplaceDialog({
         ) : !plan ? (
           <Spinner />
         ) : (
-          <dl className='grid grid-cols-[6.5rem_1fr] text-[13px] [&>*]:border-t [&>*]:border-border [&>*]:py-1.5 [&>dt]:text-muted-foreground'>
+          <dl className='grid grid-cols-[6.5rem_1fr] text-13 [&>*]:border-t [&>*]:border-border [&>*]:py-1.5 [&>dt]:text-muted-foreground'>
             <dt>Anime</dt>
             <dd>
               <span className='font-semibold'>{plan.anilist_title}</span>
@@ -161,7 +161,7 @@ export function ReplaceDialog({
             {plan.german_dubs_kept.length > 0 && (
               <>
                 <dt>Kept</dt>
-                <dd className='text-transfer'>{plan.german_dubs_kept.map(pad).join(', ')}, German dub</dd>
+                <dd className='text-foreground'>{plan.german_dubs_kept.map(pad).join(', ')}, German dub</dd>
               </>
             )}
             {plan.replaces_german > 0 && (

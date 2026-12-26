@@ -3,10 +3,9 @@ import { ExternalLink, Pencil, RefreshCw, Search, Undo2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, type AgeRatingPlan, type AgeRatingTitle } from '@/lib/api';
 import { StatusTag } from '@/components/status-tag';
-import { cn } from '@zonsh/ui';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@zonsh/ui';
@@ -42,7 +41,7 @@ function Fsk({ rating }: { rating: string | null }) {
   const age = rating?.match(/^FSK-(\d+)$/)?.[1];
   if (!rating) return <span className='text-muted-foreground'>–</span>;
   return (
-    <span className={cn('inline-flex h-[18px] items-center rounded-item px-1.5 font-mono text-[12px] font-semibold whitespace-nowrap', age != null ? FSK_TINT[Number(age)] : 'text-foreground-soft')}>
+    <span className={cn('inline-flex h-[18px] items-center rounded-item px-1.5 font-mono text-12 font-semibold whitespace-nowrap', age != null ? FSK_TINT[Number(age)] : 'text-foreground-soft')}>
       {age != null ? `FSK ${age}` : rating}
     </span>
   );
@@ -76,7 +75,7 @@ function TmdbMatch({ row, onSaved }: { row: AgeRatingTitle; onSaved: () => void 
   return (
     <div className='flex min-w-0 items-center gap-1.5'>
       {row.tmdb_id ? (
-        <a className='min-w-0 truncate hover:text-brand' href={`https://www.themoviedb.org/tv/${row.tmdb_id}`} target='_blank' rel='noreferrer' title={`TMDB ${row.tmdb_id}, ${row.match ?? ''}`}>
+        <a className='min-w-0 truncate hover:underline' href={`https://www.themoviedb.org/tv/${row.tmdb_id}`} target='_blank' rel='noreferrer' title={`TMDB ${row.tmdb_id}, ${row.match ?? ''}`}>
           {row.tmdb_name ?? row.tmdb_id} <ExternalLink className='inline size-3 text-muted-foreground' />
         </a>
       ) : (
@@ -182,7 +181,7 @@ export function AgeRatingsPanel() {
   const allShown = rows.length > 0 && rows.every((row) => picked.has(row.key));
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='control-line flex flex-wrap items-center gap-2'>
         <InputGroup className='w-56 max-sm:w-full'>
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput placeholder='Title' value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -200,7 +199,7 @@ export function AgeRatingsPanel() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        <span className='font-mono text-[12.5px] text-muted-foreground'>
+        <span className='font-mono text-12 text-muted-foreground'>
           {rows.length} shown, {count((row) => !!row.written)} written{count((row) => !row.rating) > 0 && <span className='text-warning'>, {count((row) => !row.rating)} without</span>}
         </span>
         <div className='ml-auto flex items-center gap-2'>
@@ -218,45 +217,49 @@ export function AgeRatingsPanel() {
           </Button>
         </div>
       </div>
-      <Table variant='plain' size='sm'>
+      <Table variant='plain' size='sm' className='table-fixed'>
         <TableHeader>
           <TableRow>
-            <TableHead className='w-8'>
-              <Checkbox checked={allShown} aria-label='Tick every title shown' onCheckedChange={(checked) => setPicked(checked ? new Set([...picked, ...rows.map((row) => row.key)]) : new Set([...picked].filter((key) => !rows.some((row) => row.key === key))))} />
+            <TableHead className='w-12 max-md:w-10'>
+              <Checkbox className='block' checked={allShown} aria-label='Tick every title shown' onCheckedChange={(checked) => setPicked(checked ? new Set([...picked, ...rows.map((row) => row.key)]) : new Set([...picked].filter((key) => !rows.some((row) => row.key === key))))} />
             </TableHead>
             <TableHead>Title</TableHead>
-            <TableHead>TMDB</TableHead>
-            <TableHead>Rating</TableHead>
-            <TableHead>From</TableHead>
-            <TableHead>Active</TableHead>
-            <TableHead>By hand</TableHead>
+            <TableHead className='w-[24%] max-xl:hidden'>TMDB</TableHead>
+            <TableHead className='w-[84px] max-md:w-20'>Rating</TableHead>
+            <TableHead className='w-[168px] max-md:hidden'>From</TableHead>
+            <TableHead className='w-[84px] max-md:hidden'>Active</TableHead>
+            <TableHead className='w-[148px] max-md:w-[132px]'>By hand</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.key}>
-              <TableCell className='w-8'>
-                <Checkbox checked={picked.has(row.key)} aria-label={`Tick ${row.name}`} onCheckedChange={(checked) => {
+          {rows.map((row, index) => (
+            <TableRow key={`${row.key} ${index}`} className='[&>td]:h-(--control-h-lg)'>
+              <TableCell>
+                <Checkbox className='block' checked={picked.has(row.key)} aria-label={`Tick ${row.name}`} onCheckedChange={(checked) => {
                   const next = new Set(picked);
                   if (checked) next.add(row.key); else next.delete(row.key);
                   setPicked(next);
                 }} />
               </TableCell>
               <TableCell>
-                <span className='truncate font-semibold'>{row.name}</span>
-                <span className='ml-2 font-mono text-[12px] text-muted-foreground'>{row.year}{row.kind === 'anime' ? '' : ' show'}</span>
+                <span className='flex items-baseline gap-2'>
+                  <span className='row-name md:truncate max-md:line-clamp-2 max-md:whitespace-normal' title={row.name}>{row.name}</span>
+                  <span className='shrink-0 font-mono text-12 text-muted-foreground'>{row.year}{row.kind === 'anime' ? '' : ' show'}</span>
+                </span>
+                {/* Where the column has no room: a wrong match must be seen and put right there too. */}
+                <span className='block text-12 text-muted-foreground xl:hidden'><TmdbMatch row={row} onSaved={() => void load()} /></span>
               </TableCell>
-              <TableCell className='max-w-72'><TmdbMatch row={row} onSaved={() => void load()} /></TableCell>
+              <TableCell className='text-13 max-xl:hidden'><TmdbMatch row={row} onSaved={() => void load()} /></TableCell>
               <TableCell><Fsk rating={row.rating} /></TableCell>
-              <TableCell><Source row={row} /></TableCell>
-              <TableCell>
-                <span className={cn('font-mono text-[12.5px]', row.current && row.current === row.rating ? 'text-muted-foreground' : 'text-foreground-soft')} title={row.kind === 'anime' ? 'Active now: what bankai wrote into tvshow.nfo' : 'Active now: the rating Jellyfin shows'}>
-                  {row.current ?? '–'}
+              <TableCell className='max-md:hidden'><Source row={row} /></TableCell>
+              <TableCell className='max-md:hidden'>
+                <span className={cn('font-mono text-13 whitespace-nowrap', row.current && row.current === row.rating ? 'text-muted-foreground' : 'text-foreground-soft')} title={row.kind === 'anime' ? 'Active now: what bankai wrote into tvshow.nfo' : 'Active now: the rating Jellyfin shows'}>
+                  {row.current?.replace('FSK-', 'FSK ') ?? '–'}
                 </span>
               </TableCell>
               <TableCell>
                 <Select items={HAND_ITEMS} value={row.source === 'hand' && row.age != null ? String(row.age) : ''} onValueChange={(value) => void setHand(row, value ?? '')}>
-                  <SelectTrigger className='h-7 w-28' aria-label={`Rating of ${row.name} by hand`}><SelectValue /></SelectTrigger>
+                  <SelectTrigger size='sm' className='w-full min-w-0' aria-label={`Rating of ${row.name} by hand`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       {HAND_ITEMS.map((item) => <SelectItem key={item.value || 'found'} value={item.value}>{item.label}</SelectItem>)}
@@ -268,25 +271,25 @@ export function AgeRatingsPanel() {
           ))}
         </TableBody>
       </Table>
-      <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
-        <DialogContent data-confirm>
-          <DialogHeader>
-            <DialogTitle>Write {confirm?.length ?? 0} age rating{confirm?.length === 1 ? '' : 's'}?</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Write {confirm?.length ?? 0} age rating{confirm?.length === 1 ? '' : 's'}?</AlertDialogTitle>
+            <AlertDialogDescription>
               {(() => {
                 const chosen = titles.filter((row) => confirm?.includes(row.key));
                 const anime = chosen.filter((row) => row.kind === 'anime').length;
                 const estimated = chosen.filter((row) => row.source === 'estimate' || row.source === 'adult').length;
                 return `${anime} anime get the rating in their tvshow.nfo, ${chosen.length - anime} show${chosen.length - anime === 1 ? '' : 's'} in Jellyfin (locked). ${estimated} of them are estimates. Each can be taken back.`;
               })()}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant='ghost' onClick={() => setConfirm(null)}>Cancel</Button>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant='secondary' onClick={() => setConfirm(null)}>Cancel</Button>
             <Button disabled={busy} onClick={() => confirm && void write(confirm)}>Write</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

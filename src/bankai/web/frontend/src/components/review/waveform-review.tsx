@@ -30,6 +30,7 @@ type TimelineRange = {
 };
 
 const OVERVIEW_WAVEFORM_HEIGHT = 54;
+// The plots are dark in both themes, as the video beside them is (their boxes carry `dark`), so these colours are fixed.
 const ENGLISH_WAVE_COLOR = '#9fd2ee';
 const GERMAN_WAVE_COLOR = '#f3ece6';
 
@@ -1647,7 +1648,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   );
   const waiting = (on: boolean) => on && <span className='pointer-events-none absolute inset-0 flex items-center justify-center'><Spinner /></span>;
   const overview = (lane: 'eng' | 'ger') => (
-    <div className='relative'>
+    <div className='dark relative bg-field-surface text-foreground'>
       <canvas
         ref={lane === 'eng' ? engOverviewCanvas : gerOverviewCanvas}
         width={canvasW}
@@ -1664,11 +1665,11 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
   );
 
   return (
-    <div className='fixed inset-0 z-50 flex flex-col bg-card'>
+    <div data-over-page className='fixed inset-0 z-50 flex flex-col bg-card'>
       <header className='flex h-12 shrink-0 items-center gap-3 bg-card pl-2 pr-(--page-gutter)'>
         <Button size='icon' variant='ghost' onClick={onClose} title='Back to the queue' aria-label='Back to the queue'><ArrowLeft /></Button>
-        <h2 className='truncate text-[16px]'>{entry.title}</h2>
-        {entry.year && <span className='font-mono text-[13px] text-muted-foreground'>{entry.year}</span>}
+        <h2 className='truncate text-14'>{entry.title}</h2>
+        {entry.year && <span className='font-mono text-13 text-muted-foreground'>{entry.year}</span>}
         <div className='ml-auto flex shrink-0 items-center gap-2'>
           <Button variant='ghost' onClick={openReplacement} disabled={busy != null} aria-label='Another release for the video'><Download data-icon='inline-start' /> <span className='max-sm:hidden'>Another release</span></Button>
           <Button onClick={approve} disabled={busy === 'approve'}>{busy === 'approve' ? <Spinner className='size-3.5' /> : <Check data-icon='inline-start' />} Approve</Button>
@@ -1676,10 +1677,10 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
       </header>
 
       {audioPrep && !audioPrep.ready && (
-        <div className='relative isolate flex h-8 shrink-0 items-center gap-3 overflow-hidden px-(--page-gutter) font-mono text-[12.5px]'>
+        <div className='relative isolate flex h-8 shrink-0 items-center gap-3 overflow-hidden px-(--page-gutter) font-mono text-13'>
           {audioPrep.error ? <span className='text-warning'>The audio could not be read: {audioPrep.error}</span> : (
             <>
-              <span aria-hidden='true' className='absolute inset-y-0 left-0 -z-10 bg-brand-deep/70 transition-[width] duration-700' style={{ width: `${audioPrep.percent ?? 0}%` }} />
+              <span aria-hidden='true' className='absolute inset-y-0 left-0 -z-10 bg-info/16 transition-[width] duration-700' style={{ width: `${audioPrep.percent ?? 0}%` }} />
               <span>Reading the audio once, {formatBytes(info?.size ?? 0)}</span>
               <span className='font-semibold'>{(audioPrep.percent ?? 0).toFixed(0)}%</span>
               {audioPrep.eta != null && <span className='text-muted-foreground'>{Math.max(1, Math.round(audioPrep.eta / 60))} min left</span>}
@@ -1712,23 +1713,23 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
           <div className='flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden'>
             {/* The waveforms: each track whole, then the stretch in view, the two stretches against each other. */}
             <div ref={wrapRef} className='relative order-2 flex min-w-0 flex-col px-(--page-gutter) pb-3 pt-1 max-lg:mx-(--page-gutter) max-lg:px-0 lg:order-1 lg:mx-(--page-gutter) lg:flex-1 lg:overflow-y-auto lg:px-0'>
-              <LaneHead name='English' ink={ENGLISH_WAVE_COLOR}>
+              <LaneHead name='English' ink='var(--info)'>
                 <span className='truncate max-sm:hidden'>{trackMeta(engTrack, info?.video_fps).join(', ')}</span>
                 <span className='ml-auto text-foreground'>{fmtClock(viewStart)} – {fmtClock(viewStart + windowSec)}</span>
                 <span>of {fmtClock(engOverviewDuration)}</span>
               </LaneHead>
               {overview('eng')}
-              <div className='relative mt-1.5'>
+              <div className='dark relative mt-1.5'>
                 <canvas ref={engCanvas} width={canvasW} height={canvasH} onClick={(event) => seekFromClientX(event.clientX)} onWheel={onWheelPan} title='Click to seek, wheel to move' className='block w-full cursor-pointer bg-field-surface' />
                 <div ref={engHeadRef} className='pointer-events-none absolute inset-y-0 left-0 z-10 w-0.5 bg-brand' style={{ transform: `translateX(${seekFrac * canvasW}px)` }} />
               </div>
-              <div className='relative mt-0.5'>
+              <div className='dark relative mt-0.5 text-foreground'>
                 <canvas ref={gerCanvas} width={canvasW} height={canvasH} onMouseDown={onGerDown} onWheel={onWheelZoom} title='Drag to align, click to seek, wheel to zoom' className='block w-full cursor-ew-resize bg-field-surface' />
                 <div ref={gerHeadRef} className='pointer-events-none absolute inset-y-0 left-0 z-10 w-0.5 bg-brand' style={{ transform: `translateX(${seekFrac * canvasW}px)` }} />
                 {waiting(gerLoading || (gerStream != null && !gerBuf && audioReady))}
               </div>
               <div className='mt-1.5'>{overview('ger')}</div>
-              <LaneHead name='German' ink={GERMAN_WAVE_COLOR}>
+              <LaneHead name='German' ink='var(--foreground)'>
                 <span className='truncate max-sm:hidden'>{trackMeta(gerTrack, sourceVideoFps ?? sourceFps, sourceFps).join(', ')}</span>
                 <span className='ml-auto flex items-center gap-1.5'><span className='h-3 w-0.5 bg-success' /> start</span>
                 <span className='flex items-center gap-1.5'><span className='h-3 w-0.5 bg-destructive' /> end</span>
@@ -1736,7 +1737,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
             </div>
 
             <aside className='order-1 flex shrink-0 flex-col lg:order-2 lg:w-[clamp(20rem,34vw,42rem)] lg:overflow-y-auto lg:border-l lg:border-border'>
-              <div className='relative w-full overflow-hidden bg-black max-lg:max-h-[38svh]' style={{ aspectRatio: info?.width && info?.height ? `${info.width} / ${info.height}` : '16 / 9' }}>
+              <div className='dark relative w-full overflow-hidden bg-black text-foreground max-lg:max-h-[38svh]' style={{ aspectRatio: info?.width && info?.height ? `${info.width} / ${info.height}` : '16 / 9' }}>
             <video
               ref={videoRef}
               muted={playing === 'ger' || engStream == null}
@@ -1826,7 +1827,7 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
 
             <BarGroup label='Delay'>
               {[-100, -10, -1].map(nudge)}
-              <span className={cn('min-w-24 text-center text-[17px] font-semibold tabular-nums', drift !== 0 && 'text-warning')}>{signed(delayMs)}<span className='ml-1 text-[12px] text-muted-foreground'>ms</span></span>
+              <span className={cn('min-w-24 text-center font-display text-20 tabular-nums', drift !== 0 && 'text-warning')}>{signed(delayMs)}<span className='ml-1 text-12 text-muted-foreground'>ms</span></span>
               {[1, 10, 100].map(nudge)}
               {drift !== 0 && <Button size='icon-sm' variant='ghost' onClick={() => setDelayMs(savedDelay)} aria-label='Back to the saved delay' title={`Back to ${signed(savedDelay)} ms`}><RotateCcw /></Button>}
             </BarGroup>
@@ -1855,11 +1856,11 @@ export function WaveformReview({ entry, onClose }: { entry: TitleRow; onClose: (
 
             <BarGroup className='lg:ml-auto'>
               <Button size='icon-sm' variant='ghost' onClick={() => zoom(2)} title='Zoom out (-)' aria-label='Zoom out'><Minus /></Button>
-              <span className='w-16 text-center font-mono text-[12.5px]'>{windowSec >= 60 ? `${(windowSec / 60).toFixed(1)} min` : `${+windowSec.toFixed(1)} s`}</span>
+              <span className='w-16 text-center font-mono text-13'>{windowSec >= 60 ? `${(windowSec / 60).toFixed(1)} min` : `${+windowSec.toFixed(1)} s`}</span>
               <Button size='icon-sm' variant='ghost' onClick={() => zoom(0.5)} title='Zoom in (+)' aria-label='Zoom in'><Plus /></Button>
               <Popover>
                 <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label='Height and picture quality' title='Height and picture quality' />}><SlidersHorizontal /></PopoverTrigger>
-                <PopoverContent align='end' side='top' className='flex w-72 flex-col gap-4 text-[13px]'>
+                <PopoverContent align='end' side='top' className='flex w-72 flex-col gap-4 text-13'>
                   <div className='flex items-center gap-3'>
                     <span className='w-14 shrink-0 text-muted-foreground'>Height</span>
                     <Slider value={canvasH} min={100} max={640} step={20} onValueChange={(value) => chooseHeight(value)} thumbLabels={['Height of the waveforms']} />

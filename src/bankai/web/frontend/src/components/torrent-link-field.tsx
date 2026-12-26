@@ -62,7 +62,7 @@ export function TorrentLinkField({
       value={value}
       onChange={(event) => { setFile(null); onChange(event.target.value); }}
       placeholder='magnet:?xt=urn:btih:…'
-      className='min-h-20 font-mono text-[12.5px]'
+      className='min-h-20 font-mono text-13'
       aria-label='Magnet link'
       autoFocus={autoFocus}
       disabled={disabled || file !== null}
@@ -72,7 +72,7 @@ export function TorrentLinkField({
       value={value}
       onChange={(event) => { setFile(null); onChange(event.target.value); }}
       placeholder='magnet:?xt=urn:btih:…'
-      className='min-w-0 flex-1 font-mono text-[12.5px]'
+      className='min-w-0 flex-1 font-mono text-13'
       aria-label='Magnet link'
       disabled={disabled || file !== null}
     />
@@ -93,7 +93,7 @@ export function TorrentLinkField({
             maxSize={20 * 1024 * 1024}
             disabled={disabled || uploading}
             onFiles={(files) => void take(files)}
-            onReject={() => toast.error('One .torrent, up to 20 MB')}
+            onReject={() => toast.error('One .torrent, up to 20 MiB')}
             title={uploading ? <span className='flex items-center gap-2'><Spinner className='size-4' /> Reading the torrent…</span> : 'Drop a .torrent'}
             className={multiline ? undefined : 'py-4'}
           />}

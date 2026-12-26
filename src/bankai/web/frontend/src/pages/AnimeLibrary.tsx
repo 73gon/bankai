@@ -1,7 +1,6 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
 import { useKept } from '@/lib/kept';
-import { EmptyMark } from '@/components/empty-mark';
-import { ArrowRight, Ban, ChevronDown, CircleArrowUp, Download, ExternalLink, FileVideo, Images, Link2, Magnet, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from '@/icons';
+import { ArrowRight, Ban, CircleArrowUp, Download, ExternalLink, FileVideo, Image, Link2, Magnet, MoreHorizontal, Network, Pencil, RotateCcw, Search, ShieldCheck, Split, Trash2, Tv, Unlink } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AniListAnime, type AnimeLibraryEntry, type AnimeLibraryShow, type AnimeLibraryEpisode, type AnimeEntry, type AnimeBulkKind, type AnimeBulkShow, type HevcUpgradePlan, type MissingRelease } from '@/lib/api';
 import { anilistName, anilistUrl } from '@/lib/anilist';
@@ -19,22 +18,24 @@ import { CORNER_TAG, FooterStat, LibraryBody, LibraryFooter, LibraryHeader, Post
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
 import { StatusTag } from '@/components/status-tag';
 import { LibraryRows } from '@/components/library/library-rows';
-import { cn } from '@zonsh/ui';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
 import { Empty, EmptyDescription, EmptyTitle } from '@zonsh/ui';
 import { Input } from '@zonsh/ui';
 import { Skeleton } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { Menu, MenuContent, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '@zonsh/ui';
-import { TitleHead } from '@/components/title-head';
+import { TitleHead, TitleHeadSkeleton } from '@/components/title-head';
 import { SelectionBar } from '@/components/selection-bar';
 import { Attention } from '@/components/anime/attention';
 import { SeasonTabs } from '@/components/anime/season-tabs';
 import { useTitleArt } from '@/lib/title-art';
 import { Toggle } from '@zonsh/ui';
+import { dateText } from '@/lib/utils';
+import { DialogSearch } from '@/components/find/dialog-search';
 
 
 type LibrarySortKey = 'title' | 'seasons' | 'episodes' | 'size' | 'state';
@@ -98,7 +99,7 @@ function storedFilters(): StoredFilters {
 
 const COMPLETION: Record<string, { label: string; className: string }> = {
   complete: { label: 'Complete', className: 'bg-success' },
-  upcoming: { label: 'Airing', className: 'bg-transfer' },
+  upcoming: { label: 'Airing', className: 'bg-info' },
   partial: { label: 'Partial', className: 'bg-warning' },
   empty: { label: 'Empty', className: 'bg-destructive' },
   unknown: { label: 'Unknown', className: 'bg-muted-foreground' },
@@ -108,20 +109,20 @@ const COMPLETION: Record<string, { label: string; className: string }> = {
 const ENCODE_TIERS: Record<string, StripTier> = {
   h: { label: 'HEVC', className: 'bg-success' },
   a: { label: 'AVC', className: 'bg-warning' },
-  d: { label: 'German dub', className: 'bg-transfer' },
+  d: { label: 'German dub', className: 'bg-foreground-soft/80' },
   u: { label: 'codec not read yet', className: 'bg-muted-foreground/50' },
 };
 
 /** Episodes and their encodes as one bar: the show's episodes end to end,
  *  season after season, lit where the library has them in the colour of their
- *  encode (green HEVC, amber AVC, purple German dub, grey not read yet). The
+ *  encode (green HEVC, amber AVC, ink German dub, grey not read yet). The
  *  number is the episodes on disk. */
 function Progress({ show, className, fill = false }: { show: AnimeLibraryShow; className?: string; fill?: boolean }) {
   // `fill`: the bar takes what its row leaves (a grid card), not a fixed width.
-  const bar = fill ? cn('w-auto min-w-12 flex-1 shrink', className) : className;
+  const bar = fill ? cn('w-auto min-w-6 flex-1 shrink', className) : className;
   const row = cn('flex items-center gap-2', fill && 'min-w-0 flex-1');
   const count = (
-    <span className='font-mono text-[12px] text-muted-foreground'>
+    <span className='font-mono text-12 text-muted-foreground'>
       {show.downloaded_count}/{show.total_count}
     </span>
   );
@@ -145,7 +146,7 @@ function Progress({ show, className, fill = false }: { show: AnimeLibraryShow; c
   return (
     <div className={row}>
       <EpisodeBar strip={show.strip} tiers={ENCODE_TIERS} className={bar} label={label} />
-      <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{total}</span>
+      <span className='shrink-0 font-mono text-12 text-muted-foreground'>{show.downloaded_count}/{total}</span>
     </div>
   );
 }
@@ -154,9 +155,11 @@ function Progress({ show, className, fill = false }: { show: AnimeLibraryShow; c
 function StateTags({ show, open = false }: { show: AnimeLibraryShow; open?: boolean }) {
   const tone = COMPLETION[show.completion_state] ?? COMPLETION.unknown;
   return (
-    <span className='flex flex-wrap items-center gap-1.5'>
-      <span className={cn('size-1.5 rounded-full', tone.className)} />
-      <span className='font-mono text-[12.5px] text-foreground-soft'>{tone.label}</span>
+    <span data-tags className='flex flex-wrap items-center gap-1.5'>
+      <span className='flex items-center gap-1.5'>
+        <span className={cn('state-dot', tone.className)} />
+        <span className='font-mono text-13 text-foreground-soft'>{tone.label}</span>
+      </span>
       {!open && <UpgradeTag show={show} />}
       {!open && (show.missing_available_count ?? 0) > 0 && <StatusTag variant='info' title='Missing episodes with a German-subtitled release found'>{show.missing_available_count} to download</StatusTag>}
       {(show.no_german_count ?? 0) > 0 && <StatusTag variant='warning' title='Episodes on disk with neither German subtitles nor a German dub'>{show.no_german_count} without German</StatusTag>}
@@ -177,7 +180,7 @@ function StateTags({ show, open = false }: { show: AnimeLibraryShow; open?: bool
 function UpgradeTag({ show }: { show: AnimeLibraryShow }) {
   const upgrading = show.upgrading_count ?? 0;
   const available = show.upgrade_available_count ?? 0;
-  const checked = show.hevc_checked_at ? new Date(show.hevc_checked_at * 1000).toLocaleDateString() : null;
+  const checked = show.hevc_checked_at ? dateText(show.hevc_checked_at) : null;
   const when = checked ? ' (looked ' + checked + ')' : '';
   return (
     <>
@@ -223,8 +226,8 @@ function verifyWhy(verify: NonNullable<AnimeLibraryEpisode['verify']>): string {
   if (length) parts.push(`${Math.round(length.seconds / 60)} min, ${length.source} says ${length.expected_minutes}` + (length.ok ? '' : ', length off'));
   for (const issue of verify.issues ?? []) parts.push(issue);
   if (verify.error) parts.push('Could not be checked: ' + verify.error);
-  if (verify.verdict === 'confirmed') parts.unshift('You confirmed this is the episode' + (verify.confirmed_at ? ' on ' + new Date(verify.confirmed_at * 1000).toLocaleDateString() : ''));
-  if (verify.checked_at) parts.push('checked ' + new Date(verify.checked_at * 1000).toLocaleDateString());
+  if (verify.verdict === 'confirmed') parts.unshift('You confirmed this is the episode' + (verify.confirmed_at ? ' on ' + dateText(verify.confirmed_at) : ''));
+  if (verify.checked_at) parts.push('checked ' + dateText(verify.checked_at));
   return parts.join('. ');
 }
 
@@ -250,7 +253,7 @@ function VerifyNote({ show, episode, busy, onRefile, onDelete, onConfirm }: {
   const twin = is ? show.episodes.find((row) => row.anilist_id === is[0] && row.anilist_episode === is[1] && !row.missing && row.path !== episode.path) : undefined;
   const same = is && is[0] === episode.anilist_id && is[1] === episode.anilist_episode;
   return (
-    <p className={cn('flex flex-wrap items-center gap-x-1 pb-1 text-[12.5px]', verify.verdict === 'wrong' ? 'text-destructive' : 'text-warning')}>
+    <p className={cn('flex flex-wrap items-center gap-x-1 pb-1 text-13', verify.verdict === 'wrong' ? 'text-destructive' : 'text-warning')}>
       <span className='min-w-0'>
         {verify.verdict === 'wrong' && picture?.state === 'wrong'
           ? `Shows ${is ? title + ' ep ' + is[1] : 'TMDB ' + picture.match} "${picture.match_name}"`
@@ -376,13 +379,11 @@ function tabEntry(show: AnimeLibraryShow, tab: string): EntryRef | null {
 function DrawerSkeleton() {
   return (
     <div className='flex flex-col gap-4' aria-busy='true' aria-label='Loading the show'>
-      <div className='flex min-h-72 flex-col justify-end gap-3 pb-4'>
-        <Skeleton className='w-80 max-w-full text-[40px]' />
-        <Skeleton className='w-64 max-w-full' />
-        <Skeleton className='w-[34rem] max-w-full' />
+      <TitleHeadSkeleton />
+      <Skeleton shape='item' className='h-[46px] w-[13rem] max-w-full rounded-control' />
+      <div className='flex flex-col gap-[14px] pt-[34px]'>
+        {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} shape='item' className='h-[14px] w-full' />)}
       </div>
-      <Skeleton shape='item' className='h-12 w-full' />
-      {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} shape='item' className='h-6 w-full' />)}
     </div>
   );
 }
@@ -1127,16 +1128,14 @@ export default function AnimeLibrary() {
       {active && (
         <>
           <TitleHead
-            className='pt-14'
             art={art.anilist([active.anilist_id, ...(active.anilist_ids ?? [])])}
             title={active.title}
             poster={active.poster_url}
             sub={active.source_title && plainName(active.source_title) !== plainName(active.title) ? <span className='text-muted-foreground' title='Erai-raws publishes it under this name'>{active.source_title}</span> : undefined}
             facts={(
               <>
-                <span className='text-foreground'>{active.downloaded_count}/{active.total_count} episodes</span>
-                {active.season_count > 1 && <span>{active.season_count} seasons</span>}
-                <span>{formatSize(active.size)}</span>
+                <span title={`${active.downloaded_count} of ${active.total_count} episodes`}>{active.downloaded_count}/{active.total_count}</span>
+                {active.size > 0 && <span>{formatSize(active.size)}</span>}
                 <StateTags show={active} open />
               </>
             )}
@@ -1217,13 +1216,11 @@ export default function AnimeLibrary() {
         )}
         {collected && (
           <Button size='sm' variant='secondary' onClick={() => setArtworkFor(show)}>
-            <Images data-icon='inline-start' /> Artwork
+            <Image data-icon='inline-start' /> Artwork
           </Button>
         )}
         <Menu>
-          <MenuTrigger render={<Button size='sm' variant='secondary' disabled={titling} />}>
-            More <ChevronDown data-icon='inline-end' />
-          </MenuTrigger>
+          <MenuTrigger render={<Button size='icon-sm' variant='ghost' aria-label='More' title='More' className='bg-card/40' disabled={titling} />}><MoreHorizontal /></MenuTrigger>
           <MenuContent align='start' className='min-w-52'>
             {show.anilist_id != null && (
               <MenuLinkItem render={<a href={anilistUrl(show.anilist_id)} target='_blank' rel='noreferrer' />}><ExternalLink /> AniList</MenuLinkItem>
@@ -1264,7 +1261,7 @@ export default function AnimeLibrary() {
     // A collection's seasons can be named by hand (not its specials, nor an entry split into arcs).
     const nameable = entries.length > 0 && show.collection_id != null && seasonLabel(season) !== 'Specials';
     return (
-      <div className='flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-1.5 pl-1 font-mono text-[12.5px]'>
+      <div className='bleed flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 py-1 font-mono text-13 shadow-line'>
         <Checkbox
           nativeButton
           render={<button type='button' />}
@@ -1286,7 +1283,7 @@ export default function AnimeLibrary() {
           </span>
         ))}
         {nameable && (
-          <Button size='sm' variant='ghost' className='ml-auto text-muted-foreground' onClick={() => openSeasonRename(show, season!, entries[0])}>
+          <Button size='sm' variant='ghost' className='-mr-[11px] ml-auto text-muted-foreground' onClick={() => openSeasonRename(show, season!, entries[0])}>
             <Pencil data-icon='inline-start' /> Rename season
           </Button>
         )}
@@ -1300,7 +1297,7 @@ export default function AnimeLibrary() {
     const parts = show.season_anilist?.[String(season)] ?? [];
     const grouped = parts.length > 1;
     return (
-      <ul>
+      <ul className='-mx-(--page-gutter)'>
         {tabRows.map((entry, index) => {
           const starts = grouped && entry.anilist_id != null && entry.anilist_id !== tabRows[index - 1]?.anilist_id;
           const own = starts ? tabRows.filter((row) => row.anilist_id === entry.anilist_id) : [];
@@ -1309,13 +1306,13 @@ export default function AnimeLibrary() {
           return (
             <Fragment key={entry.path || String(entry.season_number) + ':' + entry.episode}>
               {starts && (
-                <li className='flex items-baseline gap-3 border-b border-border bg-card px-2 pb-1.5 pt-3'>
-                  <span className='truncate text-[13px] font-semibold'>{parts.find((item) => item.anilist_id === entry.anilist_id)?.title ?? 'AniList ' + entry.anilist_id}</span>
-                  <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{own.filter((row) => !row.missing).length}/{own.length}</span>
+                <li className='flex items-baseline gap-3 px-(--page-gutter) pb-1.5 pt-3 shadow-line'>
+                  <span className='truncate text-13 font-semibold'>{parts.find((item) => item.anilist_id === entry.anilist_id)?.title ?? 'AniList ' + entry.anilist_id}</span>
+                  <span className='shrink-0 font-mono text-12 text-muted-foreground'>{own.filter((row) => !row.missing).length}/{own.length}</span>
                 </li>
               )}
-              <li className={cn('group/row border-b border-border', on ? 'bg-brand-deep/45' : 'hover:bg-card', entry.missing && !on && 'text-muted-foreground')}>
-                <div className='grid min-h-8 grid-cols-[1rem_1.9rem_minmax(0,1fr)_auto] items-center gap-x-2.5 pl-1 @2xl:grid-cols-[1rem_2.1rem_minmax(0,52rem)_9.5rem_5.2rem_2rem]'>
+              <li className={cn('group/row px-(--page-gutter) shadow-line', on ? 'bg-lifted' : 'hover:bg-raised', entry.missing && !on && 'text-muted-foreground')}>
+                <div className='grid min-h-(--row-h) grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 @xl:grid-cols-[1rem_2rem_minmax(0,1fr)_9.5rem_28px_4.5rem]'>
                   {key !== null ? (
                     <Checkbox
                       nativeButton
@@ -1325,9 +1322,9 @@ export default function AnimeLibrary() {
                       onCheckedChange={(next) => toggleChecked(show, [key], next)}
                     />
                   ) : <span />}
-                  <span className={cn('text-right font-mono text-[14px] font-semibold', !entry.missing && 'text-foreground')}>{entry.episode ?? '–'}</span>
+                  <span className={cn('text-right font-mono text-13', !entry.missing && 'text-foreground-soft')}>{entry.episode ?? '–'}</span>
                   <span className='flex min-w-0 items-baseline gap-3 py-1'>
-                    <span className='truncate text-[13.5px]' title={entry.missing ? undefined : entry.name}>
+                    <span className='truncate text-13' title={entry.missing ? undefined : entry.name}>
                       {entry.episode_title || (entry.missing ? (entry.tba ? 'Not aired' : 'Missing') : entry.name)}
                     </span>
                     {!entry.missing && (
@@ -1341,20 +1338,20 @@ export default function AnimeLibrary() {
                         )}
                       </span>
                     )}
-                    {entry.missing && entry.episode_title && <span className='shrink-0 font-mono text-[12px]'>{entry.tba ? 'not aired' : 'missing'}</span>}
-                    {entry.missing && entry.aired && <span className='shrink-0 font-mono text-[12px]'>{entry.aired}</span>}
-                    {!entry.missing && entry.episode_title && <span className='hidden min-w-0 flex-1 truncate font-mono text-[12px] text-muted-foreground @5xl:block' title={entry.name}>{entry.name}</span>}
+                    {entry.missing && entry.episode_title && <span className='shrink-0 font-mono text-12'>{entry.tba ? 'not aired' : 'missing'}</span>}
+                    {entry.missing && entry.aired && <span className='shrink-0 font-mono text-12'>{entry.aired}</span>}
+                    {!entry.missing && entry.episode_title && <span className='hidden min-w-0 flex-1 truncate font-mono text-12 text-muted-foreground @5xl:block' title={entry.name}>{entry.name}</span>}
                   </span>
-                  <span className='flex items-center justify-end gap-2 font-mono text-[12.5px] @max-2xl:hidden'>
-                    {entry.german_dub ? <span className='text-transfer' title='German dub: never replaced by an upgrade'>DE dub</span>
+                  <span className='flex items-center justify-end gap-2 font-mono text-13 @max-xl:hidden'>
+                    {entry.german_dub ? <span className='text-foreground' title='German dub: never replaced by an upgrade'>DE dub</span>
                       : !entry.missing && entry.german_subs === true ? <span className='text-muted-foreground' title='German subtitles'>DE subs</span>
                       : !entry.missing && entry.german_subs === false ? <span className='text-warning' title='Neither German subtitles nor a German dub'>no German</span> : null}
-                    <span className={cn('w-10 text-right', entry.codec === 'avc' ? 'text-warning' : 'text-foreground-soft')}>{entry.codec?.toUpperCase()}</span>
+                    <span className={cn('w-[38px] text-right', entry.codec === 'avc' ? 'text-warning' : 'text-foreground-soft')}>{entry.codec?.toUpperCase()}</span>
                   </span>
-                  <span className='text-right font-mono text-[12.5px] text-foreground-soft @max-2xl:hidden'>{entry.missing ? '' : formatSize(entry.size)}</span>
-                  <span className='flex min-w-8 items-center justify-end gap-1.5'>
+                  {/* A missing episode has no size: its search stands there, its icon on the line's end. */}
+                  <span className={cn('flex min-w-[28px] items-center justify-end', entry.missing && '@xl:col-span-2')}>
                     {entry.missing ? !entry.tba && (
-                      <Button size='icon-sm' variant='ghost' disabled={entryOf(show, entry) == null} aria-label={'Search for episode ' + entry.episode} title='Search for a release' onClick={() => void searchMissing(show, entry)}><Search /></Button>
+                      <Button size='icon-sm' variant='ghost' className='-mr-1.5' disabled={entryOf(show, entry) == null} aria-label={'Search for episode ' + entry.episode} title='Search for a release' onClick={() => void searchMissing(show, entry)}><Search /></Button>
                     ) : (
                       <>
                         <Button
@@ -1371,9 +1368,10 @@ export default function AnimeLibrary() {
                       </>
                     )}
                   </span>
+                  {!entry.missing && <span className='text-right font-mono text-13 text-foreground-soft @max-xl:hidden'>{formatSize(entry.size)}</span>}
                 </div>
                 {!entry.missing && (
-                  <div className='pl-[4.15rem] empty:hidden'>
+                  <div className='pl-[4rem] empty:hidden'>
                     <VerifyNote show={show} episode={entry} busy={assigning} onRefile={refile} onDelete={() => setEpisodeTarget({ show, episode: entry })} onConfirm={confirmEpisode} />
                   </div>
                 )}
@@ -1402,10 +1400,10 @@ export default function AnimeLibrary() {
       onLeave={stopPrefetch}
       className={split ? 'h-full' : 'bleed !px-0 min-h-0 flex-1'}
       columns={[
-        { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 900, cell: (show) => <span className='text-muted-foreground'>{show.season_count}</span> },
+        { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 1120, cell: (show) => show.season_count || '–' },
         { key: 'episodes', label: 'Episodes', width: '12rem', from: 560, under: true, cell: (show) => <Progress show={show} /> },
-        { key: 'state', label: 'State', width: 'minmax(13rem, 26rem)', from: 1120, under: true, cell: (show) => <StateTags show={show} /> },
-        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 430, cell: (show) => formatSize(show.size) },
+        { key: 'state', label: 'State', width: 'minmax(13rem, 26%)', from: 1000, under: true, cell: (show) => <StateTags show={show} /> },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 430, cell: (show) => (show.size ? formatSize(show.size) : '–') },
       ]}
     />
   );
@@ -1413,56 +1411,54 @@ export default function AnimeLibrary() {
   // Every dialog, whichever way the page is laid out.
   const dialogs = (
     <>
-      <Dialog open={Boolean(removeTarget)} onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}>
-        <DialogContent size='sm'>
-          <DialogHeader>
-            <DialogTitle>Remove {removeTarget?.show.title}?</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={Boolean(removeTarget)} onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removeTarget?.show.title}?</AlertDialogTitle>
+            <AlertDialogDescription>
               {removeTarget?.show.downloaded_count ?? 0} episode{removeTarget?.show.downloaded_count === 1 ? '' : 's'}{removeTarget ? ', ' + formatSize(removeTarget.show.size) : ''}, and its torrents.
               {removeTarget?.blacklist ? ' No season of it is downloaded again.' : ' Search can still find it.'} There is no way back.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setRemoveTarget(null)}>Cancel</Button>
             <Button variant='destructive' onClick={() => void removeShow()}>
-              <Trash2 data-icon='inline-start' /> {removeTarget?.blacklist ? 'Delete and blacklist' : 'Delete'}
+              <Trash2 data-icon='inline-start' /> {removeTarget?.blacklist ? 'Remove and blacklist' : 'Remove'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={Boolean(episodeTarget)} onOpenChange={(open) => { if (!open) setEpisodeTarget(null); }}>
-        <DialogContent size='sm'>
-          <DialogHeader>
-            <DialogTitle>Delete episode {episodeTarget?.episode.episode ?? ''}?</DialogTitle>
-            <DialogDescription>
-              <span className='break-all font-mono text-foreground'>{episodeTarget?.episode.name}</span>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={Boolean(episodeTarget)} onOpenChange={(open) => { if (!open) setEpisodeTarget(null); }}>
+        <AlertDialogContent size='default'>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete episode {episodeTarget?.episode.episode ?? ''}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className='font-mono text-foreground [overflow-wrap:anywhere]'>{episodeTarget?.episode.name}</span>
               {episodeTarget ? ', ' + formatSize(episodeTarget.episode.size) : ''}, with its subtitles. There is no way back.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setEpisodeTarget(null)}>Cancel</Button>
             <Button variant='destructive' onClick={() => void deleteEpisode()}>
-              <Trash2 data-icon='inline-start' /> Delete episode
+              <Trash2 data-icon='inline-start' /> Delete
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Dialog open={Boolean(searchTarget)} onOpenChange={(open) => { if (!open) setSearchTarget(null); }}>
         <DialogContent className='h-[90dvh] max-h-none w-[92vw] max-w-none shrink-0'>
           <DialogHeader>
             <DialogTitle>{searchTarget?.show.title} {searchTarget ? seasonLabel(searchTarget.episode.season_number) : ''}, episode {searchTarget?.episode.episode ?? ''}</DialogTitle>
           </DialogHeader>
-          <form className='flex flex-wrap items-center gap-2' onSubmit={(event) => { event.preventDefault(); if (searchTarget) void searchMissing(searchTarget.show, searchTarget.episode, searchQuery); }}>
-            <Input aria-label='Episode release search' value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className='flex-1' />
-            <Button type='submit' disabled={searching}><Search data-icon='inline-start' /> Search</Button>
+          <DialogSearch label='Episode release search' value={searchQuery} onChange={setSearchQuery} busy={searching} onSearch={() => { if (searchTarget) void searchMissing(searchTarget.show, searchTarget.episode, searchQuery); }}>
             <Toggle size='sm' pressed={only1080} onPressedChange={setOnly1080} type='button'>1080p</Toggle>
             <Toggle size='sm' pressed={onlyHevc} onPressedChange={setOnlyHevc} type='button'>HEVC</Toggle>
             {!searching && shownResults.length > 0 && results.length > shownResults.length && (
-              <span className='text-xs text-muted-foreground'>
+              <span className='text-12 text-muted-foreground'>
                 {results.length - shownResults.length} of {results.length} hidden
               </span>
             )}
-          </form>
+          </DialogSearch>
           <DialogBody>
             {searching ? <div className='flex h-40 items-center justify-center'><Spinner label='Searching' /></div> : shownResults.length ? (
               <Table size='sm'>
@@ -1481,14 +1477,14 @@ export default function AnimeLibrary() {
                   {shownResults.map((entry) => (
                     <TableRow key={entry.info_hash}>
                       <TableCell>
-                        <p className='min-w-64 font-mono text-xs break-words text-foreground'>{entry.title}</p>
-                        {entry.publisher && <p className='text-[12px] text-muted-foreground'>{entry.publisher}</p>}
+                        <p className='min-w-64 font-mono text-12 break-words text-foreground'>{entry.title}</p>
+                        {entry.publisher && <p className='text-12 text-muted-foreground'>{entry.publisher}</p>}
                       </TableCell>
-                      <TableCell className='font-mono text-xs whitespace-nowrap'>{entry.quality ?? '—'}</TableCell>
+                      <TableCell className='font-mono text-13 whitespace-nowrap'>{entry.quality ?? '—'}</TableCell>
                       <TableCell>{isHevc(entry.title) ? <StatusTag variant='success'>HEVC</StatusTag> : <StatusTag variant='warning'>AVC</StatusTag>}</TableCell>
                       <TableCell numeric>{entry.size}</TableCell>
                       <TableCell numeric>{entry.seeders}</TableCell>
-                      <TableCell className='font-mono text-xs whitespace-nowrap text-muted-foreground'>{publishedDay(entry.published_at)}</TableCell>
+                      <TableCell className='font-mono text-13 whitespace-nowrap text-muted-foreground'>{publishedDay(entry.published_at)}</TableCell>
                       <TableCell>
                         <div className='flex items-center justify-end gap-1.5'>
                           <Button size='icon-sm' variant='ghost' aria-label={'Description of ' + entry.title} nativeButton={false} render={<a href={entry.detail_url} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
@@ -1558,18 +1554,18 @@ export default function AnimeLibrary() {
                         />
                       </TableCell>
                       <TableCell>
-                        <a href={item.detail_url} target='_blank' rel='noreferrer' className='block min-w-64 font-mono text-xs break-words text-foreground underline-offset-4 hover:underline' title='Its page on Nyaa'>{item.title}</a>
+                        <a href={item.detail_url} target='_blank' rel='noreferrer' className='block min-w-64 font-mono text-12 break-words text-foreground underline-offset-4 hover:underline' title='Its page on Nyaa'>{item.title}</a>
                       </TableCell>
-                      <TableCell className='text-xs whitespace-nowrap'>
+                      <TableCell className='text-13 whitespace-nowrap'>
                         {coveredEpisodes(item).map(([tab, numbers]) => (
                           <p key={tab}><span className='text-muted-foreground'>{tab}</span><span className='ml-2 font-mono text-foreground'>{numbers}</span></p>
                         ))}
-                        {item.batch && <p className='text-[12px] text-muted-foreground'>Batch</p>}
+                        {item.batch && <p className='text-12 text-muted-foreground'>Batch</p>}
                       </TableCell>
-                      <TableCell className='font-mono text-xs whitespace-nowrap'>{item.quality ?? '—'}</TableCell>
+                      <TableCell className='font-mono text-13 whitespace-nowrap'>{item.quality ?? '—'}</TableCell>
                       <TableCell>{item.hevc ? <StatusTag variant='success'>HEVC</StatusTag> : <StatusTag variant='warning'>AVC</StatusTag>}</TableCell>
-                      <TableCell numeric className='text-xs whitespace-nowrap'>{item.size_bytes ? formatSize(item.size_bytes) : '—'}</TableCell>
-                      <TableCell numeric className='text-xs'>{item.seeders}</TableCell>
+                      <TableCell numeric className='text-13 whitespace-nowrap'>{item.size_bytes ? formatSize(item.size_bytes) : '—'}</TableCell>
+                      <TableCell numeric className='text-13'>{item.seeders}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1673,15 +1669,15 @@ export default function AnimeLibrary() {
                   return (
                     <section key={row.key} className='flex flex-col gap-2'>
                       <div className='flex items-center gap-2.5'>
-                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[4px]' />
-                        <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
+                        <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-cover' />
+                        <span className='truncate row-name' title={row.title}>{row.title}</span>
                       </div>
                       {plans === undefined || plans === null ? (
-                        <p className='flex items-center gap-2 text-xs text-muted-foreground'><Spinner size='sm' /> Looking up what it would replace…</p>
+                        <p className='flex items-center gap-2 text-12 text-muted-foreground'><Spinner size='sm' /> Looking up what it would replace…</p>
                       ) : plans.length ? (
                         <HevcUpgradePlans plans={plans} picked={bulkPlanPicked} onPickedChange={setBulkPlanPicked} />
                       ) : (
-                        <p className='text-xs text-muted-foreground'>No release with German subtitles found any more.</p>
+                        <p className='text-12 text-muted-foreground'>No release with German subtitles found any more.</p>
                       )}
                     </section>
                   );
@@ -1728,23 +1724,23 @@ export default function AnimeLibrary() {
                       </TableCell>
                       <TableCell className='max-w-0'>
                         <div className='flex items-center gap-2.5'>
-                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-[4px]' />
-                          <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
+                          <AnimePoster url={row.poster_url} title={row.title} className='w-7 shrink-0 rounded-cover' />
+                          <span className='truncate row-name' title={row.title}>{row.title}</span>
                         </div>
                       </TableCell>
-                      <TableCell className='text-xs whitespace-nowrap'>
+                      <TableCell className='text-13 whitespace-nowrap'>
                         {/* The tab's short name: "S1 · <entry title>" repeats the show beside it. */}
                         {episodeRuns(row.episodes).map(([tab, numbers]) => (
                           <p key={tab}><span className='text-muted-foreground' title={tab}>{tab.split(', ')[0]}</span><span className='ml-2 font-mono text-foreground'>{numbers}</span></p>
                         ))}
                       </TableCell>
-                      <TableCell numeric className='text-xs whitespace-nowrap'>
+                      <TableCell numeric className='text-13 whitespace-nowrap'>
                         {row.episodes.length}
                         {bulkKind === 'missing' && row.downloads !== row.episodes.length && (
-                          <p className='text-[12px] text-muted-foreground'>{row.downloads} download{row.downloads === 1 ? '' : 's'}</p>
+                          <p className='text-12 text-muted-foreground'>{row.downloads} download{row.downloads === 1 ? '' : 's'}</p>
                         )}
                       </TableCell>
-                      {bulkKind === 'missing' && <TableCell numeric className='text-xs whitespace-nowrap'>{row.size_bytes ? formatSize(row.size_bytes) : '—'}</TableCell>}
+                      {bulkKind === 'missing' && <TableCell numeric className='text-13 whitespace-nowrap'>{row.size_bytes ? formatSize(row.size_bytes) : '—'}</TableCell>}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1789,13 +1785,13 @@ export default function AnimeLibrary() {
                               aria-checked={on}
                               onClick={() => setAssignEntry(entry)}
                               className={cn(
-                                'flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-1.5 text-left text-[13px] focus-ring',
+                                'flex w-full cursor-pointer items-center gap-2.5 px-2.5 py-1.5 text-left text-13 focus-ring',
                                 on ? 'bg-lifted text-foreground' : 'text-foreground-soft hover:bg-raised',
                               )}
                             >
                               <span className={cn('size-2.5 shrink-0 rounded-full', on ? 'bg-brand' : 'shadow-[inset_0_0_0_1px_var(--muted-foreground)]')} aria-hidden='true' />
                               <span className='min-w-0 flex-1 break-words'>{entry.title}</span>
-                              <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>id {entry.anilist_id}</span>
+                              <span className='shrink-0 font-mono text-12 text-muted-foreground'>id {entry.anilist_id}</span>
                             </button>
                           </li>
                         );
@@ -1814,7 +1810,7 @@ export default function AnimeLibrary() {
                 <section className='flex flex-col gap-2'>
                   <div className='flex flex-wrap items-center justify-between gap-2'>
                     <span className='eyebrow'>Episodes</span>
-                    <label className='flex items-center gap-2 text-xs text-muted-foreground'>
+                    <label className='flex items-center gap-2 text-12 text-muted-foreground'>
                       First episode
                       <Input
                         type='number'
@@ -1832,9 +1828,9 @@ export default function AnimeLibrary() {
                     {assignFor.rows.map((row, index) => (
                       <li key={row.path} className='flex items-center gap-3 py-1'>
                         <div className='min-w-0 flex-1'>
-                          <p className='break-all font-mono text-[12.5px]'>{row.name}</p>
+                          <p className='break-all font-mono text-13'>{row.name}</p>
                           {row.anilist_id != null && (
-                            <p className='text-[12px] text-muted-foreground'>
+                            <p className='text-12 text-muted-foreground'>
                               Now: {known.find((entry) => entry.anilist_id === row.anilist_id)?.title ?? 'AniList ' + row.anilist_id}
                               {row.anilist_episode != null ? ', episode ' + row.anilist_episode : ''}
                             </p>
@@ -1981,19 +1977,19 @@ export default function AnimeLibrary() {
         rescanning={loading}
         order={<PosterOrder sort={sort} onSort={toggleSort} options={[['title', 'Title'], ['episodes', 'Episodes'], ['seasons', 'Seasons'], ['size', 'Size'], ['state', 'State']]} />}
         actions={
-          <div className='no-bar flex min-w-0 items-center gap-0.5 max-sm:w-full max-sm:overflow-x-auto'>
+          <div className='no-bar fade-end flex min-w-0 items-center gap-0.5 max-sm:w-full max-sm:overflow-x-auto'>
             <Attention count={unmatchedCount} on={onlyUnmatched} onChange={setOnlyUnmatched} title='Files no AniList entry is known for'>Unmatched</Attention>
             <Attention count={twiceShows} on={onlyTwice} onChange={setOnlyTwice} title='One video filed as two episodes: one of them is the wrong file'>Same video twice</Attention>
-            <Attention count={textlessCount} on={onlyTextless} onChange={setOnlyTextless} title='No clean poster or thumb with the title on it'>No text artwork</Attention>
+            <Attention count={textlessCount} on={onlyTextless} onChange={setOnlyTextless} title='No clean poster or thumb with the title on it'>Artwork</Attention>
             <Attention count={blacklistedCount} on={onlyBlacklisted} onChange={setOnlyBlacklisted} title='Blacklisted, their files still here'>Blacklisted</Attention>
             {(bulkCounts.missing > 0 || bulkRunning === 'missing') && (
-              <Button size='sm' variant='secondary' className='ml-2 shrink-0' onClick={() => void openBulk('missing')} disabled={bulkRunning === 'missing'} title='Missing episodes a release with German subtitles was found for'>
-                <Download data-icon='inline-start' /> {bulkRunning === 'missing' ? 'Queuing…' : `Download ${bulkCounts.missing} missing`}
+              <Button size='sm' variant='secondary' className='ml-2 shrink-0 max-sm:ml-1' onClick={() => void openBulk('missing')} disabled={bulkRunning === 'missing'} title='Missing episodes a release with German subtitles was found for'>
+                <Download data-icon='inline-start' /> {bulkRunning === 'missing' ? 'Queuing…' : <><span className='max-2xl:hidden'>Download {bulkCounts.missing} missing</span><span className='2xl:hidden'>Get {bulkCounts.missing}</span></>}
               </Button>
             )}
             {(bulkCounts.upgrade > 0 || bulkRunning === 'upgrade') && (
               <Button size='sm' variant='secondary' className='ml-1 shrink-0' onClick={() => void openBulk('upgrade')} disabled={bulkRunning === 'upgrade'} title='AVC episodes an HEVC release with German subtitles was found for'>
-                <CircleArrowUp data-icon='inline-start' /> {bulkRunning === 'upgrade' ? 'Upgrading…' : `Upgrade ${bulkCounts.upgrade} to HEVC`}
+                <CircleArrowUp data-icon='inline-start' /> {bulkRunning === 'upgrade' ? 'Upgrading…' : <><span className='max-2xl:hidden'>Upgrade {bulkCounts.upgrade} to HEVC</span><span className='2xl:hidden'>HEVC {bulkCounts.upgrade}</span></>}
               </Button>
             )}
           </div>
@@ -2003,10 +1999,7 @@ export default function AnimeLibrary() {
       <LibraryBody
         loading={loading}
         count={visible.length}
-        empty={{
-          title: shows.length ? 'Nothing matches' : 'No anime yet',
-          icon: <EmptyMark />,
-        }}
+        empty={shows.length ? 'Nothing matches' : 'No anime yet'}
         view={view}
         split={split}
         grid={() => visible.map((show) => (
@@ -2033,7 +2026,7 @@ export default function AnimeLibrary() {
           >
             <div className='flex items-center gap-2'>
               <Progress show={show} fill />
-              <span className='shrink-0 whitespace-nowrap font-mono text-[12px] text-muted-foreground'>{shortSize(show.size)}</span>
+              {show.size > 0 && <span className='shrink-0 whitespace-nowrap font-mono text-12 text-muted-foreground'>{shortSize(show.size)}</span>}
             </div>
           </PosterCard>
         ))}
@@ -2046,11 +2039,11 @@ export default function AnimeLibrary() {
       {!loading && visible.length > 0 && (
         <LibraryFooter>
           <FooterStat value={visible.length}>series{visible.length !== shows.length ? ` of ${shows.length}` : ''}</FooterStat>
-          <FooterStat value={totals.episodes.toLocaleString()}>episodes</FooterStat>
+          <FooterStat value={totals.episodes}>episodes</FooterStat>
           <FooterStat value={formatSize(totals.size)}>stored</FooterStat>
           <FooterStat value={totals.hevc} dot='bg-success'>HEVC</FooterStat>
           <FooterStat value={totals.avc} dot='bg-warning'>AVC</FooterStat>
-          {totals.dubbed > 0 && <FooterStat value={totals.dubbed} dot='bg-transfer'>German dub</FooterStat>}
+          {totals.dubbed > 0 && <FooterStat value={totals.dubbed} dot='bg-foreground-soft/80'>German dub</FooterStat>}
         </LibraryFooter>
       )}
 

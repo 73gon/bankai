@@ -21,67 +21,95 @@
   --card: #161515;
   --raised: #1f1e1e;
   --lifted: #2c2a2a;
+  /* An entry on the window itself, which lies on the other side of the sheet. */
+  --nav-hover: #1f1e1e;
+  --nav-current: #2c2a2a;
+  /* The hover is ink over whatever lies under it: on the sheet it lands on --lifted, and on --lifted it still shows. */
+  --control-hover: oklch(1 0.01 40 / 9%);
+  --control-pressed: oklch(1 0.01 40 / 14%);
+  --tag-ground: transparent;
+  --tag-tint: 14%;
   --foreground: oklch(0.955 0.004 70);
   --foreground-soft: oklch(0.84 0.004 70);
   --muted-foreground: oklch(0.685 0.005 60);
   --primary-foreground: oklch(0.18 0.002 40);
   --border: oklch(1 0.01 40 / 8.5%);
-  --input: oklch(1 0.01 40 / 15%);
+  --input: oklch(1 0.01 40 / 25%);
   --control-menu: #1d1c1c;
   --field-surface: #100f0f;
   --field-edge: oklch(1 0.01 40 / 11%);
+  /* What floats is already a step up, so its own raised and lifted start from there (the rule is below). */
+  --float-raised: #262525;
+  --float-lifted: #333131;
   --primary-fill-hover: oklch(1 0 0);
   --primary-fill-pressed: oklch(0.86 0.005 70);
   --track: oklch(1 0.01 40 / 10%);
-  --fill: oklch(0.315 0.028 15);
   --shade: 0 0 0 / 45%;
+  --logo-shadow: drop-shadow(0 2px 14px rgb(0 0 0 / 0.3));
 
-  /* The four kinds, one lightness and one strength, a quarter of the circle apart. */
-  --film: oklch(0.775 0.1 245);
-  --show: oklch(0.79 0.095 178);
-  --anime: oklch(0.775 0.115 355);
-  --manga: oklch(0.775 0.105 303);
+  /* The four kinds, of one weight, but show and manga a little deeper: to an eye that takes red for green, hue alone
+     left film = manga and show = anime. */
+  --film: oklch(0.785 0.105 245);
+  --show: oklch(0.74 0.115 186);
+  --anime: oklch(0.79 0.12 352);
+  --manga: oklch(0.72 0.135 299);
 
   --mark: oklch(0.585 0.215 22);
 
-  --destructive: oklch(0.715 0.17 29);
+  --destructive: oklch(0.74 0.155 29);
   --success: oklch(0.79 0.125 152);
   --warning: oklch(0.825 0.12 78);
-  --info: oklch(0.775 0.1 245);
+  /* Pale, or it would be film's blue. */
+  --info: oklch(0.86 0.05 235);
+  --success-solid: var(--success);
+  --warning-solid: var(--warning);
 }
 
 .light {
   color-scheme: light;
   --background: #efeeed;
-  --card: #fdfdfc;
-  --raised: #f5f4f3;
-  --lifted: #e6e4e3;
+  --card: #fefdfc;
+  --raised: #f2f1f0;
+  --lifted: #e7e5e4;
+  --nav-hover: #e7e5e4;
+  --nav-current: #dcdad9;
+  --control-hover: oklch(0.3 0.012 40 / 11%);
+  --control-pressed: oklch(0.3 0.012 40 / 17%);
+  /* A tag keeps the sheet under its tint, or it drowns on a lifted row. */
+  --tag-ground: var(--card);
   --foreground: oklch(0.23 0.005 40);
   --foreground-soft: oklch(0.375 0.006 40);
-  --muted-foreground: oklch(0.515 0.007 50);
+  --muted-foreground: oklch(0.505 0.007 50);
   --primary-foreground: oklch(0.985 0.003 70);
   --border: oklch(0.3 0.03 30 / 12%);
-  --input: oklch(0.3 0.03 30 / 20%);
+  --input: oklch(0.3 0.03 30 / 34%);
   --control-menu: oklch(1 0 0);
-  --field-surface: #f8f7f7;
+  --field-surface: #f7f6f5;
   --field-edge: oklch(0.3 0.03 30 / 16%);
+  --float-raised: #f2f1f0;
+  --float-lifted: #e7e5e4;
   --primary-fill-hover: oklch(0.32 0.012 25);
   --primary-fill-pressed: oklch(0.18 0.01 25);
-  --track: oklch(0.3 0.03 30 / 11%);
-  --fill: oklch(0.91 0.028 20);
+  --track: oklch(0.3 0.03 30 / 14%);
   --shade: 0.3 0.03 30 / 16%;
+  /* Title logos are drawn white, for dark art: on the light sheet an edge holds them. */
+  --logo-shadow: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)) drop-shadow(0 1px 3px rgb(0 0 0 / 0.35));
 
-  --film: oklch(0.52 0.125 248);
-  --show: oklch(0.515 0.088 182);
-  --anime: oklch(0.545 0.175 358);
-  --manga: oklch(0.525 0.155 303);
+  --film: oklch(0.51 0.115 248);
+  --show: oklch(0.475 0.083 188);
+  --anime: oklch(0.535 0.18 350);
+  --manga: oklch(0.485 0.18 299);
 
   --mark: oklch(0.56 0.215 22);
 
-  --destructive: oklch(0.535 0.195 29);
-  --success: oklch(0.505 0.12 152);
-  --warning: oklch(0.55 0.115 62);
-  --info: oklch(0.52 0.125 248);
+  /* Well below warning in lightness: to a red-green blind eye they were one colour. */
+  --destructive: oklch(0.46 0.18 29);
+  --success: oklch(0.4975 0.12 152);
+  --warning: oklch(0.52 0.115 62);
+  --info: oklch(0.5 0.06 240);
+  /* As a dot or a stretch of a strip they need 3:1, not a text's 4.5: brighter, or green and amber are both brown. */
+  --success-solid: oklch(0.54 0.14 151);
+  --warning-solid: oklch(0.655 0.14 68);
 }
 
 :root,
@@ -101,17 +129,23 @@
   /* What is ticked: the ink itself. Where you are -- the tab, the row in focus, the field typed in -- is a line of the mark's crimson. */
   --brand: var(--foreground);
   --brand-ink: var(--primary-foreground);
-  --brand-deep: var(--fill);
 
-  --transfer: var(--manga);
+  /* A row's progress: the tint where it starts and ends, and the line under it. Stronger would take the text on its end under 4.5:1. */
+  --progress-from: 4%;
+  --progress-to: 10%;
+  --progress-line: 70%;
+
+  /* Light novels: manga's hue, half ink. */
+  --novel: color-mix(in oklab, var(--manga) 45%, var(--foreground-soft));
+
+  /* A step under way is info, whichever it is; its word says which. */
+  --transfer: var(--info);
   --starting: var(--info);
-  --extract: var(--show);
+  --extract: var(--info);
   --torrent: var(--info);
-  --repack: var(--show);
+  --repack: var(--info);
 
   --control-surface: var(--raised);
-  --control-hover: var(--lifted);
-  --control-pressed: var(--raised);
   --control-edge: transparent;
   --control-highlight: transparent;
   --control-inner-edge: transparent;
@@ -136,6 +170,7 @@
   --radius-control: 8px;
   --radius-item: 6px;
   --radius-checkbox: 5px;
+  --radius-cover: 4px;
   --radius-card: 12px;
   --radius-sheet: 14px;
   --control-h-sm: 28px;
@@ -154,13 +189,181 @@
   --card-space-md: 16px;
   --duration: 140ms;
 
-  --page-gutter: 0.875rem;
+  /* Where a page's things stand: 18px in from the sheet's edges (14 on a phone), its first line of controls 8px under its
+     top, in a line of 48 (8, a field of 32, 8), 12 left at its foot. --table-edge is the gutter where a list has none. */
+  --page-gutter: 14px;
+  --table-edge: 14px;
+  --page-top: 8px;
+  --page-bottom: 12px;
+  --bar-h: 48px;
+  /* A row of one line that something in it is pressed in. */
+  --row-h: 28px;
 }
 @media (width >= 48rem) {
-  :root, .dark, .light { --page-gutter: 1.125rem; }
+  :root, .dark, .light { --page-gutter: 18px; --table-edge: 18px; }
+}
+
+/* The bar at the foot of a narrow window (App.tsx): zon's toasts stand above it. */
+@media (width < 64rem) {
+  :root, .dark, .light { --bottom-nav-h: calc(56px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Under a finger everything pressed is 36 high, and answers 36, not zon's 44: those lay over each other in rows and lines. */
+@media (pointer: coarse) {
+  :root, .dark, .light {
+    --control-h-sm: 36px;
+    --control-h: 36px;
+    --icon-button: 36px;
+    --row-h: 36px;
+    --bar-h: 52px;
+    --touch-target: 36px;
+  }
+}
+
+/* A white logo (title-head.tsx marks it) is written in ink on the light sheet, its shading and any colour in it kept: an edge
+   alone held it at 1.8:1. */
+.light img[data-pale] { filter: invert(0.9) hue-rotate(180deg); }
+/* On an open row, which is as dark as a tag's tint, a tag is a light plate instead. */
+.light :is(.bg-lifted, [data-focused], :is(tr, li)[data-selected], [aria-current='true']) { --tag-tint: 6%; }
+/* In a dialog of the dark such a row is lighter than on the sheet: its red tag was 4.2:1. */
+.dark :is([data-slot='dialog-content'], [data-slot='drawer-content'], .bg-popover) .bg-lifted { --tag-tint: 8%; }
+/* And amber there needs to be deeper for its 3:1. Not on an open poster, whose rule lies on the sheet. */
+.light :is(.bg-lifted, [data-focused], :is(tr, li)[data-selected], [aria-current='true']:not(.poster-card)) { --warning-solid: oklch(0.6 0.135 66); }
+
+/* A ticked row's progress: its ground is a step nearer the text already, so half the tint. */
+li[data-selected] { --progress-from: 1%; --progress-to: 4%; }
+.light li[data-selected] { --progress-to: 2%; }
+.light tr.data-row:hover { --progress-to: 6%; }
+
+/* The selection bar of an inbox stands in the middle of its list, off the panel's buttons: half the panel to the left (DecideSplit's widths). */
+@media (min-width: 80rem) { [data-decide] ~ .selection-bar { transform: translateX(-12.5rem); max-width: calc(100% - 24.5rem); } }
+@media (min-width: 104rem) { [data-decide] ~ .selection-bar { transform: translateX(-14rem); max-width: calc(100% - 27.5rem); } }
+
+/* Dialogs, menus and popovers: the same two steps, counted from their own ground. The names made of them are said again,
+   as :root has already resolved them. */
+[data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='drawer-content'], .material-menu, .bg-popover {
+  --raised: var(--float-raised);
+  --lifted: var(--float-lifted);
+  --secondary: var(--raised);
+  --muted: var(--raised);
+  --accent: var(--raised);
+  --control-surface: var(--raised);
+}
+
+/* The type scale, whole pixels each with its line, for zon's parts and ours alike (zon's own follow the density: 12.09px).
+   12 what stands beside something, 13 what is read or pressed, 14 a name, 17 the search line. In Licht: 20 a section, 22 a figure or a dialog's title, 28 what a page or panel is about. */
+@theme inline {
+  --text-12: 12px;
+  --text-12--line-height: 16px;
+  --text-13: 13px;
+  --text-13--line-height: 18px;
+  --text-14: 14px;
+  --text-14--line-height: 20px;
+  --text-17: 17px;
+  --text-17--line-height: 24px;
+  --text-20: 20px;
+  --text-20--line-height: 24px;
+  --text-22: 22px;
+  --text-22--line-height: 26px;
+  --text-28: 28px;
+  --text-28--line-height: 32px;
+  /* zon's names for sizes the scale does not have: its fields and dialogs are text to read. A phone's fields keep 16px, or it zooms in. */
+  --text-11: 12px;
+  --text-11--line-height: 16px;
+  --text-15: 13px;
+  --text-15--line-height: 18px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 16px;
+}
+
+/* The spacing scale: Tailwind's steps times the density, each to whole even pixels (at .86 they were 6.88, 5.16, 10.32 …, and
+   equal things fell on different pixels). In a page: .5=2 1=4 1.5=6 2=8 2.5=8 3=10 3.5=12 4=14 5=18 6=20 7=24 8=28 10=34; the sidebar,
+   at density 1, keeps 4px a step. For gaps, paddings, heights and icons alike. */
+@theme inline {
+  --spacing-0_5: round(calc(var(--spacing) * 0.5), 2px);
+  --spacing-1: round(calc(var(--spacing) * 1), 2px);
+  --spacing-1_5: round(calc(var(--spacing) * 1.5), 2px);
+  --spacing-2: round(up, calc(var(--spacing) * 2), 2px);
+  --spacing-2_5: round(calc(var(--spacing) * 2.5), 2px);
+  --spacing-3: round(calc(var(--spacing) * 3), 2px);
+  --spacing-3_5: round(calc(var(--spacing) * 3.5), 2px);
+  --spacing-4: round(calc(var(--spacing) * 4), 2px);
+  --spacing-4_5: round(calc(var(--spacing) * 4.5), 2px);
+  --spacing-5: round(calc(var(--spacing) * 5), 2px);
+  --spacing-6: round(calc(var(--spacing) * 6), 2px);
+  --spacing-7: round(calc(var(--spacing) * 7), 2px);
+  --spacing-8: round(calc(var(--spacing) * 8), 2px);
+  --spacing-9: round(calc(var(--spacing) * 9), 2px);
+  --spacing-10: round(calc(var(--spacing) * 10), 2px);
+  --spacing-11: round(calc(var(--spacing) * 11), 2px);
+  --spacing-12: round(calc(var(--spacing) * 12), 2px);
+  --spacing-13: round(calc(var(--spacing) * 13), 2px);
+  --spacing-14: round(calc(var(--spacing) * 14), 2px);
+  --spacing-16: round(calc(var(--spacing) * 16), 2px);
+  --spacing-18: round(calc(var(--spacing) * 18), 2px);
+  --spacing-20: round(calc(var(--spacing) * 20), 2px);
+  --spacing-24: round(calc(var(--spacing) * 24), 2px);
+  --spacing-28: round(calc(var(--spacing) * 28), 2px);
+  --spacing-32: round(calc(var(--spacing) * 32), 2px);
+  --spacing-36: round(calc(var(--spacing) * 36), 2px);
+  --spacing-40: round(calc(var(--spacing) * 40), 2px);
+  --spacing-44: round(calc(var(--spacing) * 44), 2px);
+  --spacing-48: round(calc(var(--spacing) * 48), 2px);
+  --spacing-52: round(calc(var(--spacing) * 52), 2px);
+  --spacing-56: round(calc(var(--spacing) * 56), 2px);
+  --spacing-60: round(calc(var(--spacing) * 60), 2px);
+  --spacing-64: round(calc(var(--spacing) * 64), 2px);
+  --spacing-72: round(calc(var(--spacing) * 72), 2px);
+  --spacing-80: round(calc(var(--spacing) * 80), 2px);
+  --spacing-96: round(calc(var(--spacing) * 96), 2px);
+}
+
+/* The name a row is about, on every page: only one that is not known yet (unmatched) is soft. */
+@utility row-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* An entry of a list in a popover, as a menu's or a select's. */
+@utility menu-row {
+  display: flex;
+  width: 100%;
+  min-height: var(--control-h-sm);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-item);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  color: var(--foreground-soft);
+  cursor: pointer;
+  & > svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+  &:hover { background: var(--control-hover); }
+  &:hover:not(.text-destructive), &:hover:not(.text-destructive) > svg { color: var(--foreground); }
+  &.text-destructive, &.text-destructive > svg { color: var(--destructive); }
+  &:focus-visible { outline: 2px solid var(--control-focus); outline-offset: -2px; }
+  &:disabled { opacity: 0.5; pointer-events: none; }
 }
 
 @theme inline {
+  /* The one shadow, of what floats: --shade is heavier in the dark, where little shows. */
+  --shadow-overlay: 0 10px 40px oklch(var(--shade));
+  /* The selection bar lies on rows close to its own ground: the same with an edge. */
+  --shadow-bar: inset 0 0 0 1px var(--border), 0 10px 40px oklch(var(--shade));
+  /* A row's hairline that takes no height: with a border its content stood on half pixels. */
+  --shadow-line: inset 0 -1px 0 var(--border);
+  /* bg-success and bg-warning only; their text-, outline- keep the ink. */
+  --background-color-success: var(--success-solid);
+  --background-color-warning: var(--warning-solid);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-current: var(--nav-current);
   --color-transfer: var(--transfer);
   --color-starting: var(--starting);
   --color-extract: var(--extract);
@@ -168,25 +371,25 @@
   --color-repack: var(--repack);
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
-  --color-brand-deep: var(--brand-deep);
   --color-mark: var(--mark);
   --color-raised: var(--raised);
   --color-lifted: var(--lifted);
   --color-track: var(--track);
-  --color-fill: var(--fill);
   --color-line: var(--border);
   --color-film: var(--film);
   --color-show: var(--show);
   --color-anime: var(--anime);
   --color-manga: var(--manga);
+  --color-novel: var(--novel);
   --radius-sheet: var(--radius-sheet);
+  --radius-cover: var(--radius-cover);
 }
 
 @layer base {
   html, body { background: var(--background); }
   body {
     font-size: 14px;
-    line-height: 1.45;
+    line-height: calc(20 / 14);
     font-variant-numeric: tabular-nums;
     text-rendering: auto;
   }
@@ -196,6 +399,9 @@
     letter-spacing: 0;
     line-height: 1.25;
   }
+  @media (pointer: coarse) { .hit-touch { position: relative; } }
+  /* The ring round bare text has the corners of the buttons beside it. */
+  :where(a, button, summary):focus-visible { border-radius: var(--radius-item); }
 }
 
 @layer components {
@@ -204,7 +410,6 @@
     min-width: min(80vw, 100%);
     min-height: min(80dvh, 100%);
   }
-  [data-slot='dialog-title'] { font-family: var(--font-heading); font-size: 22px; font-weight: 350; }
 
   [data-slot='meter-track'], [data-slot='progress-track'] { border: 0; border-radius: 99px; background: var(--track); box-shadow: none; }
 
@@ -212,21 +417,34 @@
   input[type='number'] { appearance: textfield; }
   input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
-  [data-slot='table'] { font-size: 13px; }
-  [data-slot='table-head'] { font-family: var(--font-body); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
+  [data-slot='table'] { font-size: 13px; line-height: 18px; }
+  [data-slot='table-head'] { font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
   [data-slot='table-head'] button { text-transform: none; }
   [data-slot='table-container'] { background: transparent; border-radius: 0; }
   [data-slot='table-container'][data-variant='card'] { border-inline: 0; background: transparent; box-shadow: none; }
 
   [data-slot='card'] { background: var(--raised); border-color: transparent; box-shadow: none; }
-  [data-slot='card-title'] { font-family: var(--font-body); font-size: 14px; font-weight: 600; }
-  [data-slot='empty-title'] { font-family: var(--font-body); font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+  [data-slot='card-title'] { font-family: var(--font-body); font-size: 14px; line-height: 20px; font-weight: 600; }
 }
 
 @layer utilities {
+  /* One line, one height, whatever zon's sizes say: a page's controls 32, the filters under a search line 28. */
+  .control-line { --control-h-sm: var(--control-h); --icon-button: var(--control-h); }
+  .control-line-sm { --control-h: var(--control-h-sm); --icon-button: var(--control-h-sm); }
+
+  /* A small mark in a tight place answers 3px round itself (18 becomes 24). Its own position is relative. */
+  .hit::after { content: ''; position: absolute; inset: -3px; }
+
+  /* Words or an icon alone in a line answer a finger 36 by 36, whatever their size. */
+  @media (pointer: coarse) {
+    .hit::after { inset: -9px; }
+    .hit-touch::before { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: 36px; translate: -50% -50%; }
+    [data-slot='table'] :is(tbody [data-slot='table-cell'], [data-slot='table-head']) { height: var(--row-h); }
+  }
+
   /* Names and large figures. A light cut: Licht is drawn for size, not weight. */
   .font-display { font-family: var(--font-heading); font-weight: 350; letter-spacing: -0.012em; font-variant-numeric: lining-nums proportional-nums; }
-  .eyebrow { font-family: var(--font-body); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
+  .eyebrow { font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
 
   /* Job logs keep the console's own line breaks, and a real monospace. */
   .ansi-log { white-space: pre-wrap; word-break: break-word; font-family: 'Licht Mono', ui-monospace, monospace; }
@@ -238,17 +456,27 @@
     max-width: none;
   }
 
+  :is(main, .page-ground) [data-slot='table-container'][data-variant='plain']:not([data-slot='card'] *) tr > :first-child { padding-inline-start: var(--table-edge); }
+  :is(main, .page-ground) [data-slot='table-container'][data-variant='plain']:not([data-slot='card'] *) tr > :last-child { padding-inline-end: var(--table-edge); }
+
+  /* In a dialog its text stands where the text of the rows to choose from stands (px-2). */
+  [data-slot='dialog-content'] [data-slot='table-container'][data-variant='plain'] tr > :first-child { padding-inline-start: 8px; }
+  [data-slot='dialog-content'] [data-slot='table-container'][data-variant='plain'] tr > :last-child { padding-inline-end: 8px; }
+
   /* Out to the sheet's edges, with the gutter given back inside. */
   .bleed { margin-inline: calc(var(--page-gutter) * -1); padding-inline: var(--page-gutter); }
 
   .data-row { transition: background-color var(--duration) var(--ease); }
   .data-row:active { background-color: var(--control-hover); }
 
+  /* The dot of a state, 6px whatever the density: a fraction of a pixel made it an oval. */
+  .state-dot { display: block; flex: none; width: 6px; height: 6px; border-radius: 99px; }
+
   /* A row's progress (components/fill.tsx): scaled, so it moves without a layout; the tint is strongest at its edge. */
   .row-fill {
     position: absolute; inset: 0; z-index: -10; transform-origin: left;
-    background: linear-gradient(90deg, color-mix(in oklab, currentColor 7%, transparent), color-mix(in oklab, currentColor 20%, transparent));
-    box-shadow: inset 0 -2px 0 color-mix(in oklab, currentColor 70%, transparent);
+    background: linear-gradient(90deg, color-mix(in oklab, currentColor var(--progress-from), transparent), color-mix(in oklab, currentColor var(--progress-to), transparent));
+    box-shadow: inset 0 -2px 0 color-mix(in oklab, currentColor var(--progress-line), transparent);
     transition: transform 700ms var(--ease);
   }
 
@@ -256,21 +484,118 @@
   .page-ground { background-color: var(--card); }
 
   /* A card out of view is not styled, laid out, painted or its poster decoded until it comes near. */
-  .poster-card, .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+  /* A library's grid says how tall its cards are (PosterGrid): a remembered height is of the width before. */
+  .poster-card, .offscreen-skip { content-visibility: auto; contain-intrinsic-size: auto 300px; contain-intrinsic-height: var(--poster-tall, auto 300px); }
+  /* Which clips at its box: room for the ring round the open one, and focus round that. */
+  .poster-card { overflow-clip-margin: 6px; }
+
+  /* A cover as pale (or as dark) as the sheet keeps its shape: a hairline over the picture, unseen on the others. */
+  .poster-edge { position: relative; }
+  .poster-edge::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--border); pointer-events: none; }
+  @media (hover: hover) {
+    .group:hover .poster-edge::after { box-shadow: inset 0 0 0 2px var(--control-focus); }
+  }
+
+  /* Focus is one ring (zon's focus-ring) round a control. What lies edge to edge -- rows, tabs, sidebar entries -- has it
+     inside; a poster has it round its picture, not its name, outside the crimson when it is the open one. */
+  .focus-inset:focus-visible { outline: 2px solid var(--control-focus); outline-offset: var(--ring-at, -2px); }
+  /* The open row keeps its crimson beside the ring. */
+  .focus-inset[aria-current='true']:focus-visible { box-shadow: inset 5px 0 0 var(--mark); }
+  .poster-focus:focus-visible { outline: none; }
+  .poster-focus:focus-visible > :first-child { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+  .poster-focus[aria-current]:focus-visible > :first-child { outline-color: var(--mark); box-shadow: 0 0 0 1px var(--card), 0 0 0 5px var(--control-focus); }
 
   .press { transition: scale 120ms var(--ease), background-color var(--duration) var(--ease), color var(--duration) var(--ease); }
   .press:active { scale: 0.98; }
 
   .no-bar { scrollbar-width: none; }
   .no-bar::-webkit-scrollbar { display: none; }
+
+  /* A line that scrolls sideways without a bar fades out at its end while there is more of it. */
+  .fade-end { mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade-end)), transparent); animation: fade-end linear both; animation-timeline: scroll(self inline); }
+  .fade-foot { mask-image: linear-gradient(180deg, #000 calc(100% - var(--fade-end)), transparent); animation: fade-end linear both; animation-timeline: scroll(self block); }
 }
+
+/* zon's other sizes whole too; its spacing keeps the density. */
+[data-slot] { --type: 1; }
 
 /* Over zon's own utilities, so outside the layers. A chosen segment is lit, not raised. */
 [data-slot='toggle-group'], [data-slot='tabs-list'] { background: transparent; border-color: transparent; padding: 0; gap: 2px; box-shadow: none; }
+/* Its edges are the page's line, so nothing of it stands inside them. */
+[data-slot='toggle-group'], [data-slot='tabs-list'] { border-width: 0; }
 [data-slot='toggle-group'] > *:not([data-slot='toggle-group-indicator']) { padding-inline: 10px; }
 [data-slot='toggle-group'] > button:focus-visible { outline: 2px solid var(--muted-foreground); outline-offset: -2px; box-shadow: none; z-index: 2; }
-[data-slot='toggle-group-indicator'], [data-slot='tabs-indicator'] { background: var(--lifted); box-shadow: none; border: 0; border-radius: var(--radius-item); }
+[data-slot='toggle-group-indicator'], [data-slot='tabs-indicator'] { background: var(--lifted); box-shadow: none; border: 0; border-radius: var(--radius-control); }
+/* Wrapped onto two lines they were 24 each. */
+[data-slot='toggle-group'] > button { border-radius: var(--radius-control); min-height: var(--control-h); }
+/* A wrapped group's buttons keep their own width: stretched to fill the line, the words stood anywhere. */
+[data-slot='toggle-group'].flex-wrap > button { flex: none; }
+/* zon's 13px line put a button's words on a half pixel, 1px under every other word of the line. */
+[data-slot='button'] { line-height: 18px; }
+/* One shape for what is pressed, with words or without. */
+[data-slot='button'][data-size^='icon'] { border-radius: var(--radius-control); }
+/* Rows of a whole even height (28, 38, 44), their line drawn in the row's ground: a border of 1px made it 39 and every icon in it blurred. */
+[data-slot='table']:is(table) [data-slot='table-row'] { border: 0; background-image: linear-gradient(var(--border), var(--border)); background-size: 100% 1px; background-position: bottom; background-repeat: no-repeat; }
+[data-slot='table']:is(table) tbody:last-child > [data-slot='table-row']:last-child { background-image: none; }
+/* What a dialog is about: the size of a figure, not zon's 26. */
+:is([data-slot='dialog-title'], [data-slot='alert-dialog-title'], [data-slot='drawer-title']) { font-family: var(--font-heading); font-size: 22px; line-height: 26px; font-weight: 350; letter-spacing: -0.012em; }
+/* Nothing here: a quiet line, not the page's largest words. */
+[data-slot='empty-title'] { font-family: var(--font-body); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
+/* At one height on every page, under its last line of controls. */
+[data-slot='empty'] { justify-content: flex-start; gap: 10px; padding-block: 80px 40px; }
+[data-slot='empty-actions'] { margin-top: 4px; }
+[data-slot='dialog-content'] [data-slot='empty'] { padding-top: 60px; }
+/* Flat, as everything is: zon's sheen showed on the light theme's black button only. */
+.material-primary { background-image: none; }
+.material-raised:active { box-shadow: none; }
+/* A filled control would swallow a ring that touches it. */
+:is([data-slot='checkbox'], [data-slot='switch'], .material-primary):focus-visible { outline-offset: 2px; }
+/* Longer than its field, a value or placeholder ends in dots, not in half a letter. */
+input, input::placeholder { text-overflow: ellipsis; }
+/* The field typed in, the same crimson as the big search line. */
+.material-field:is(:is(input, textarea):focus, :has(:is(input, textarea):focus)):not([data-invalid], [aria-invalid='true']) { border-color: var(--mark); }
+/* A sentence in a dialog, on whole pixels: zon's line was 21.125 and put the whole dialog between them. */
+:is([data-slot='dialog-description'], [data-slot='alert-dialog-description'], [data-slot='drawer-description']) { font-size: 13px; line-height: 20px; }
+/* The x stands on the title's line and ends with the buttons under it. */
+@media (width >= 40rem) { [data-slot='dialog-close-button'], [data-slot='drawer-close-button'] { top: 27px; inset-inline-end: 22px; } }
+/* A toast floats as a menu does; what it says is told by its icon alone (zon: a ground darker than the sheet, a tinted light and edge). */
+[data-slot='toast'] { background: var(--popover); border-color: var(--border); box-shadow: 0 10px 40px oklch(var(--shade)); }
+[data-slot='toast-description']:not([data-slot='toast-title'] ~ *) { font-weight: 500; }
+[data-slot='toast-close'] { margin-top: 3px; }
+/* One height for an entry in whatever floats: menus, selects and the lists made by hand (menu-row). */
+:is([data-slot='menu-item'], [data-slot='menu-link-item'], [data-slot='menu-checkbox-item'], [data-slot='menu-radio-item'], [data-slot='menu-sub-trigger'], [data-slot='select-item']) { min-height: var(--control-h-sm); padding-block: 3px; line-height: 18px; }
+/* The light that crosses what is loading: zon draws it in the edge's colour, which is none here, so it was a grey slab. */
+[data-slot='skeleton'] { --control-highlight: oklch(1 0.01 40 / 5%); }
+.light [data-slot='skeleton'] { --control-highlight: oklch(1 0 0 / 60%); }
+/* zon's menus carry a fixed black of their own. */
+.material-menu { box-shadow: 0 10px 40px oklch(var(--shade)); }
 [data-slot='checkbox'] { background: transparent; border-color: var(--input); box-shadow: none; }
 [data-slot='checkbox'][data-checked], [data-slot='checkbox'][data-indeterminate] { background: var(--foreground); border-color: var(--foreground); color: var(--primary-foreground); box-shadow: none; }
+[data-slot='switch'] { background: var(--lifted); border-color: transparent; box-shadow: none; }
 [data-slot='switch'][data-checked] { background: var(--foreground); }
+[data-slot='switch-thumb'] { box-shadow: none; }
+/* A slider's knob is the ink, as a switch's: in the sheet's own tone it was a hole in its track (1.1:1). */
+[data-slot='slider-thumb'] { --slider-thumb: 14px; background: var(--foreground); box-shadow: none; }
+[data-slot='slider-thumb']:has(:focus-visible) { outline-offset: 2px; }
+@media (hover: hover) {
+  [data-slot='toggle-group'] > button:not([data-pressed], [data-disabled]):hover { background: var(--raised); }
+  .material-field:not([data-slot='checkbox'], [data-slot='switch'], [data-slot='toggle-group'], :focus-within, :has(:disabled), :disabled, [data-disabled], [data-invalid], [aria-invalid='true']):hover { border-color: var(--input); }
+  [data-slot='checkbox']:not([data-checked], [data-indeterminate], [data-disabled]):hover { border-color: var(--control-focus); }
+  [data-slot='switch']:not([data-checked], [data-disabled]):hover { background: color-mix(in oklab, var(--lifted), var(--foreground) 12%); }
+}
+::-webkit-scrollbar-thumb { background-color: var(--input); }
+::-webkit-scrollbar-thumb:hover { background-color: var(--control-focus); }
 [data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='drawer-content'] { background: var(--popover); }
+/* A dialog's list scrolls from the line of its search field to a line over its button: it lay 2px over the one and was cut mid-letter at the other. */
+.dialog-list { margin-block: 0; }
+.dialog-list + [data-slot='dialog-footer'] { border-top: 1px solid var(--border); padding-top: 10px; }
+/* The dialog's own gap would leave the cut-off rows in mid-air, 20px over that line. */
+[data-slot='dialog-content'] > .dialog-list + [data-slot='dialog-footer'] { margin-top: -20px; }
+/* A tick, and a button in a field, answer round themselves too: a near miss opened the row. zon does it for fingers. */
+@media (pointer: fine) {
+  [data-slot='checkbox']::after { content: ''; position: absolute; inset: -5px; }
+  [data-slot='input-group-button'] { position: relative; }
+  [data-slot='input-group-button']::after { content: ''; position: absolute; inset: -3px; }
+}
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes fade-end { 0%, 90% { --fade-end: 16px; } 100% { --fade-end: 0px; } }

@@ -364,6 +364,6 @@ def test_files_moved_to_the_front_are_encoded_next_in_the_order_given(library):
 def test_a_file_under_800_mb_is_not_listed(monkeypatch):
     monkeypatch.setattr(encode, "_MIN_SIZE", 800 * 2**20)
     assert encode.assess("/m/Naruto Shippuden - S01E01.mkv", entry("h264", 1920, 3.0, bit_depth=8, size=700 * 2**20)) == (
-        None, "under 800 MB",
+        None, "under 800 MiB",
     )
     assert encode.assess("/m/Boruto - S01E262.mkv", entry("h264", 1920, 3.0, bit_depth=8, size=1400 * 2**20))[0]

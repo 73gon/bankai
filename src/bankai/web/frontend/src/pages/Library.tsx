@@ -17,27 +17,12 @@ let queueRowsCache: TitleRow[] | null = recall<{ rows: TitleRow[] }>(pagePaths.t
 let queueRowsCachedAt = 0;
 
 // --- ANSI colour rendering for job logs -----------------------------------
-const ANSI_FG: Record<number, string> = {
-  30: '#6b7280',
-  31: '#f87171',
-  32: '#4ade80',
-  33: '#fbbf24',
-  34: '#60a5fa',
-  35: '#e879f9',
-  36: '#22d3ee',
-  37: '#e5e7eb',
-  90: '#9ca3af',
-  91: '#fca5a5',
-  92: '#86efac',
-  93: '#fde047',
-  94: '#93c5fd',
-  95: '#f0abfc',
-  96: '#67e8f9',
-  97: '#ffffff',
-};
+// The theme's inks, not the console's: its pastels are drawn for black. Blue, magenta and cyan mean nothing here but "a name".
+const ANSI_INK = ['var(--muted-foreground)', 'var(--destructive)', 'var(--success)', 'var(--warning)', 'var(--info)', 'var(--info)', 'var(--info)', 'var(--foreground-soft)'];
+const ANSI_FG: Record<number, string> = Object.fromEntries(ANSI_INK.flatMap((ink, n) => [[30 + n, ink], [90 + n, n === 7 ? 'var(--foreground)' : ink]]));
 
 function ansi256(n: number): string {
-  if (n < 16) return ANSI_FG[n < 8 ? 30 + n : 82 + n] ?? '#d1d5db';
+  if (n < 16) return ANSI_FG[n < 8 ? 30 + n : 82 + n] ?? 'var(--foreground-soft)';
   if (n >= 232) {
     const v = 8 + (n - 232) * 10;
     return `rgb(${v},${v},${v})`;
@@ -46,6 +31,9 @@ function ansi256(n: number): string {
   const conv = (x: number) => (x ? 55 + x * 40 : 0);
   return `rgb(${conv(Math.floor(i / 36))},${conv(Math.floor((i % 36) / 6))},${conv(i % 6)})`;
 }
+
+/** A colour a program mixed itself, for a black console: in light the log's own ink. */
+const onDark = (color: string) => `light-dark(var(--foreground-soft), ${color})`;
 
 function AnsiLog({ text }: { text: string }) {
   const nodes: React.JSX.Element[] = [];
@@ -81,10 +69,10 @@ function AnsiLog({ text }: { text: string }) {
       else if (c === 39) color = undefined;
       else if (ANSI_FG[c]) color = ANSI_FG[c];
       else if (c === 38 && codes[i + 1] === 5) {
-        color = ansi256(codes[i + 2]);
+        color = codes[i + 2] < 16 ? ansi256(codes[i + 2]) : onDark(ansi256(codes[i + 2]));
         i += 2;
       } else if (c === 38 && codes[i + 1] === 2) {
-        color = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+        color = onDark(`rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`);
         i += 4;
       }
     }
@@ -140,7 +128,7 @@ function SourceLinks({ r }: { r: TitleRow }) {
           rel='noreferrer'
           onClick={(event) => event.stopPropagation()}
           title={`Open the ${source.name}${source.title ? `: ${source.title}` : ''}`}
-          className='text-foreground-soft underline decoration-field-edge underline-offset-2 hover:text-brand focus-ring'
+          className='hit-touch text-foreground-soft underline decoration-field-edge underline-offset-2 hover:text-brand focus-ring'
         >
           {source.label}
         </a>
@@ -175,7 +163,7 @@ const LogPanel = memo(function LogPanel({ text, className }: { text: string; cla
     <pre
       ref={ref}
       onScroll={onScroll}
-      className={cn('ansi-log max-h-72 overflow-auto bg-field-surface p-3 text-[11.5px] leading-relaxed text-foreground-soft', className)}
+      className={cn('ansi-log max-h-72 overflow-auto bg-field-surface p-3 text-12 leading-relaxed text-foreground-soft', className)}
     >
       <AnsiLog text={cleaned || '(no output yet)'} />
     </pre>
@@ -959,10 +947,10 @@ export default function Library() {
   return (
     <div className='flex flex-col gap-3'>
       <QueueHeader
-        filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Films & Shows jobs' />}
+        filters={<QueueFilters query={query} onQuery={setQuery} chips={chips} status={status} onStatus={setStatus} what='Films & shows jobs' />}
         showCompleted={showCompleted}
         onShowCompleted={setShowCompleted}
-        completedLabel='Films & Shows jobs'
+        completedLabel='Films & shows jobs'
         loading={loading}
         onRefresh={() => void load()}
       >
@@ -972,7 +960,7 @@ export default function Library() {
       <QueueBody
         loading={loading}
         empty={filtered.length === 0}
-        what='Films & Shows'
+        what='Films & shows'
         filtered={filter.trim() !== '' || status !== 'all'}
         onClearFilters={() => {
           setQuery('');
@@ -1019,17 +1007,17 @@ export default function Library() {
 
       {/* Delete confirm */}
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent size='default'>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete the file for good?</AlertDialogTitle>
-            <AlertDialogDescription className='break-all font-mono'>{del?.name}</AlertDialogDescription>
+            <AlertDialogDescription className='font-mono [overflow-wrap:anywhere]'>{del?.name}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setDel(null)}>
               Cancel
             </Button>
             <Button variant='destructive' onClick={doDelete}>
-              <Trash2 className='h-4 w-4' /> Delete
+              <Trash2 data-icon='inline-start' /> Delete
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

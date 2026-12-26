@@ -3,7 +3,7 @@ import type { SwarmVerdict } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
 
 const LOOK = {
-  alive: { dot: 'bg-success', text: 'text-foreground' },
+  alive: { dot: 'bg-success', text: 'text-foreground-soft' },
   unsure: { dot: 'bg-warning', text: 'text-muted-foreground' },
   dead: { dot: 'bg-destructive', text: 'text-muted-foreground' },
   unchecked: { dot: 'bg-transparent ring-1 ring-inset ring-muted-foreground/60', text: 'text-muted-foreground' },
@@ -33,8 +33,8 @@ export function SwarmSeeds({ swarm, seeders }: { swarm?: SwarmVerdict; seeders: 
   const words = swarmWords(swarm, seeders);
   // A plain title, no tooltip part: a review has one of these in each of its hundreds of rows.
   return (
-    <span className={cn('inline-flex items-center justify-end gap-1.5 tabular-nums', LOOK[state].text)} title={words}>
-      <span aria-hidden='true' className={cn('size-1.5 rounded-full shrink-0', LOOK[state].dot)} />
+    <span className={cn('inline-flex items-baseline justify-end gap-1.5 tabular-nums', LOOK[state].text)} title={words}>
+      <span aria-hidden='true' className={cn('state-dot self-center', LOOK[state].dot)} />
       {state === 'dead' ? 'dead' : seeders}
     </span>
   );
@@ -45,8 +45,8 @@ export function SwarmDot({ swarm }: { swarm: SwarmVerdict }) {
   const words = swarmWords(swarm, swarm.listed ?? 0);
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className='mr-1.5 inline-flex p-1 align-middle' role='img' aria-label={words} />}>
-        <span aria-hidden='true' className={cn('size-1.5 rounded-full', LOOK[swarm.state].dot)} />
+      <TooltipTrigger render={<span className='mr-0.5 inline-flex p-1 align-middle' role='img' aria-label={words} />}>
+        <span aria-hidden='true' className={cn('state-dot', LOOK[swarm.state].dot)} />
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>
     </Tooltip>
@@ -61,8 +61,8 @@ export function SwarmNote({ swarm }: { swarm?: SwarmVerdict | null }) {
   const words = swarmWords(swarm, swarm.listed ?? 0);
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className='inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-muted-foreground' aria-label={words} />}>
-        <span aria-hidden='true' className={cn('size-1.5 rounded-full shrink-0', LOOK[swarm.state].dot)} />
+      <TooltipTrigger render={<span className='inline-flex items-center gap-1.5 whitespace-nowrap text-12 text-muted-foreground' aria-label={words} />}>
+        <span aria-hidden='true' className={cn('state-dot', LOOK[swarm.state].dot)} />
         {NOTE[swarm.state]}
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>
@@ -74,5 +74,5 @@ export function SwarmNote({ swarm }: { swarm?: SwarmVerdict | null }) {
 export function seedFact(swarm: SwarmVerdict | undefined, seeders: number): string {
   if (swarm?.state === 'dead') return 'dead';
   if (swarm?.state === 'alive') return plural(seeders, 'seed');
-  return swarm?.state === 'unsure' ? 'no seed answered' : `${plural(seeders, 'seed')} listed`;
+  return swarm?.state === 'unsure' ? 'no seed' : `${plural(seeders, 'seed')} listed`;
 }

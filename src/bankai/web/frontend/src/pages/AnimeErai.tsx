@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom';
 import { Download, ExternalLink, Magnet, RefreshCw, Replace } from '@/icons';
 import {
-  Button, NativeSelect, NativeSelectOption, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
+  Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
 } from '@zonsh/ui';
 import { FindBar, FindPager, Quiet } from '@/components/find/find-bar';
 import { ReplaceDialog, replaceLabel, type ReplaceCandidate } from '@/components/ReplaceDialog';
@@ -12,6 +12,7 @@ import { api, eraiPath, recall, type EraiCodec, type EraiKind, type EraiPage, ty
 import { copyText } from '@/lib/clipboard';
 import { ago } from '@/lib/time';
 import { toast } from '@/lib/toast';
+import { Pick } from '@/components/pick';
 
 type GermanFilter = 'all' | 'yes' | 'no';
 
@@ -118,9 +119,9 @@ const TAKEN = new Set(['done', 'existing', 'queued', 'downloading', 'complete', 
 function Subtitles({ row, languages }: { row: EraiRelease; languages: Record<string, string> }) {
   const rest = row.subs.filter((code) => code !== 'de');
   return (
-    <span className='flex gap-1.5 overflow-hidden font-mono text-[12.5px] uppercase text-muted-foreground' title={row.subs.map((code) => languages[code] ?? code).join(', ') || undefined}>
+    <span className='flex gap-1.5 overflow-hidden font-mono text-12 uppercase text-muted-foreground' title={row.subs.map((code) => languages[code] ?? code).join(', ') || undefined}>
       {row.subs.includes('de') && <span className='font-semibold text-success'>de</span>}
-      <span className='truncate'>{rest.join(' ')}</span>
+      {rest.length > 0 && <span className='truncate'>{rest.join(' ')}</span>}
       {row.subs.length === 0 && '–'}
     </span>
   );
@@ -241,21 +242,15 @@ export default function AnimeErai({
 
   const filters_ = (
     <>
-      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={kind} onChange={(event) => setKind(event.target.value as EraiKind)} aria-label='Kind of release'>
-        {KINDS.map((item) => <NativeSelectOption key={item.value} value={item.value}>{item.label}</NativeSelectOption>)}
-      </NativeSelect>
-      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={res} onChange={(event) => setRes(event.target.value as EraiResolution)} aria-label='Resolution'>
-        {RESOLUTIONS.map((value) => <NativeSelectOption key={value} value={value}>{value === 'all' ? 'Any resolution' : value}</NativeSelectOption>)}
-      </NativeSelect>
-      <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={codec} onChange={(event) => setCodec(event.target.value as EraiCodec)} aria-label='Codec'>
-        {CODECS.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
-      </NativeSelect>
+      <Pick<EraiKind> label='Kind of release' value={kind} items={KINDS.map((item) => [item.value, item.label] as const)} onChange={setKind} />
+      <Pick<EraiResolution> label='Resolution' value={res} items={RESOLUTIONS.map((value) => [value, value === 'all' ? 'Any resolution' : value] as const)} onChange={setRes} />
+      <Pick<EraiCodec> label='Codec' value={codec} items={CODECS} onChange={setCodec} />
       <ToggleGroup<GermanFilter> aria-label='German subtitles' value={[german]} onValueChange={(values) => values[0] && setGerman(values[0])}>
         <ToggleGroupItem<GermanFilter> value='all'>All</ToggleGroupItem>
         <ToggleGroupItem<GermanFilter> value='yes'>German</ToggleGroupItem>
         <ToggleGroupItem<GermanFilter> value='no'>No German</ToggleGroupItem>
       </ToggleGroup>
-      <span className='ml-auto flex items-center gap-2 font-mono text-[12.5px] text-muted-foreground'>
+      <span className='ml-auto flex items-center gap-2 font-mono text-12 text-muted-foreground'>
         {data && <span title={`${data.known.toLocaleString('en')} read${data.complete ? '' : ', reading back through the history'}${data.updated_at ? `, updated ${ago(data.updated_at)}` : ''}`}><span className='text-foreground'>{data.total.toLocaleString('en')}</span> releases</span>}
         {!embedded && <Button size='icon-sm' variant='ghost' aria-label='Read the feeds now' title='Read the feeds now' onClick={() => void refresh()} disabled={refreshing || !data?.configured}><RefreshCw className={refreshing ? 'animate-spin' : ''} /></Button>}
       </span>
@@ -272,12 +267,12 @@ export default function AnimeErai({
       ) : (
         <div className='relative z-20'>
           <FindBar value={query} onChange={suggest.typed} busy={loading} label='Search Erai-raws' placeholder='Show or release' input={suggest.input} onKeyDown={suggest.onKeyDown} scope={scope}>{filters_}</FindBar>
-          <div className='absolute left-0 top-12'>{suggest.list && <div className='relative w-[36rem] max-w-[90vw]'>{suggest.list}</div>}</div>
+          <div className='absolute left-0 top-(--bar-h)'>{suggest.list && <div className='relative w-[36rem] max-w-[90vw]'>{suggest.list}</div>}</div>
         </div>
       )}
 
       {data?.configured && data.error && (
-        <p className='py-2 text-[13px] text-warning'>{data.error} <Link to='/a/settings' className='underline underline-offset-4'>Settings</Link></p>
+        <p className='py-2 text-13 text-warning'>{data.error} <Link to='/a/settings' className='underline underline-offset-4'>Settings</Link></p>
       )}
 
       {data && !data.configured ? (
@@ -288,7 +283,7 @@ export default function AnimeErai({
         <Quiet>
           {data.empty_show
             ? <>Its page there is empty, as older shows' often are; nyaa may still have it. <a href={data.empty_show} target='_blank' rel='noreferrer' className='text-foreground underline underline-offset-4'>Open the page</a></>
-            : data.known ? 'Nothing found.' : 'Nothing read yet; the feeds are read every ten minutes.'}
+            : data.known ? 'Nothing found' : 'Nothing read yet; the feeds are read every ten minutes.'}
         </Quiet>
       ) : (
         <Table variant='plain' size='sm' containerProps={{ className: embedded ? 'mx-0 min-h-0 w-full flex-1 overflow-auto' : undefined }}>
@@ -310,17 +305,17 @@ export default function AnimeErai({
                 <TableRow key={row.info_hash} className='data-row'>
                   <TableCell className='max-w-0 py-1.5'>
                     <span className='flex items-center gap-2'>
-                      <span className='truncate' title={row.category ? `${row.name}\n${row.category.split('][').join(', ')}` : row.name}>{row.name}</span>
+                      <span className='truncate font-medium text-foreground' title={row.category ? `${row.name}\n${row.category.split('][').join(', ')}` : row.name}>{row.name}</span>
                       {status && <StatusTag variant={status.variant} title={row.reason ?? undefined}>{status.label}</StatusTag>}
                     </span>
-                    <span className='flex gap-2 font-mono text-[12.5px] text-muted-foreground md:hidden'>
+                    <span className='flex gap-2 font-mono text-12 text-muted-foreground md:hidden'>
                       <span className='shrink-0'>{[row.resolution, row.codec.toUpperCase(), row.size].filter(Boolean).join(', ')}</span>
                       {row.subs.includes('de') && <span className='font-semibold text-success'>DE</span>}
                     </span>
                   </TableCell>
                   <TableCell className='max-w-[15rem] py-1.5 max-lg:hidden'><Subtitles row={row} languages={data.languages} /></TableCell>
-                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>{row.resolution} <span className={row.codec === 'hevc' ? 'text-success' : 'text-warning'}>{row.codec.toUpperCase()}</span></TableCell>
-                  <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-md:hidden'>{row.size}</TableCell>
+                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-13 max-md:hidden'>{row.resolution} <span className={row.codec === 'hevc' ? 'text-success' : 'text-warning'}>{row.codec.toUpperCase()}</span></TableCell>
+                  <TableCell numeric className='whitespace-nowrap py-1.5 max-md:hidden'>{row.size}</TableCell>
                   <TableCell numeric className='py-1.5 text-muted-foreground max-sm:hidden'>{ago(row.published)}</TableCell>
                   <TableCell className='py-1'>
                     <div className='flex items-center justify-end gap-0.5'>

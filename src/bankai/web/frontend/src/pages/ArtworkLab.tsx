@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKept } from '@/lib/kept';
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, ImageOff, RotateCcw, ScanText, Search, SlidersHorizontal, X } from '@/icons';
 import {
   api,
@@ -12,6 +12,7 @@ import {
   type ArtworkLabSlot,
   type ArtworkTuning,
 } from '@/lib/api';
+import { CORNER_TAG, StatusTag } from '@/components/status-tag';
 import { useProgressive } from '@/lib/progressive';
 import { inBackground, toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ import {
   InputGroup, InputGroupAddon, InputGroupInput, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
   Skeleton, Slider, Spinner, Switch, ToggleGroup, ToggleGroupItem,
 } from '@zonsh/ui';
+import { LoadFailed } from '@/components/load-failed';
 
 const SLOTS: ArtworkBoardSlot[] = ['poster', 'landscape', 'logo', 'fanart'];
 const SLOT_NAME: Record<ArtworkBoardSlot, string> = { poster: 'Poster', landscape: 'Thumb', logo: 'Logo', fanart: 'Backdrop' };
@@ -115,16 +117,16 @@ export default function Artwork() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='control-line flex flex-wrap items-center gap-2'>
         {changed ? (
-          <p className='flex min-h-8 items-center gap-2 text-[13px]'>
-            <span className='text-[17px] font-semibold text-brand'>{willChange.length}</span> would change {trying && <Spinner className='size-3.5' />}
+          <p className='flex min-h-8 items-center gap-2 text-13'>
+            <span className='font-display text-20 leading-none text-brand'>{willChange.length}</span> would change {trying && <Spinner className='size-3.5' />}
           </p>
         ) : (
           <ToggleGroup aria-label='Titles' className='flex-wrap' value={[filter]} onValueChange={(value) => value[0] && setFilter(value[0] as Filter)}>
             {FILTERS.map((one) => (
               <ToggleGroupItem key={one.value} value={one.value} title={one.help}>
-                {one.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{titles ? titles.filter(one.test).length : ''}</span>
+                {one.label} <span className='font-mono text-muted-foreground'>{titles ? titles.filter(one.test).length : ''}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -149,10 +151,7 @@ export default function Artwork() {
         {titles === null ? (
           <div className={GRID}>{Array.from({ length: 12 }, (_, n) => <Skeleton key={n} className='h-32' />)}</div>
         ) : cards.length === 0 ? (
-          <div className='flex flex-col items-center gap-3 py-20'>
-            <EmptyMark />
-            <p className='text-muted-foreground'>{query ? 'No such title' : changed ? 'Nothing changes' : 'Nothing here'}</p>
-          </div>
+          <EmptyList>{query ? 'Nothing matches' : changed ? 'Nothing changes' : 'Nothing here'}</EmptyList>
         ) : (
           <div className={GRID}>
             {cards.map((title) => (
@@ -180,15 +179,15 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,29rem),1fr))] gap
 const SHAPE: Record<ArtworkBoardSlot, number> = { poster: 2 / 3, landscape: 16 / 9, logo: 16 / 9, fanart: 16 / 9 };
 const idOf = (title: ArtworkBoardTitle) => `${title.kind}:${title.tmdb_id}`;
 
-/** One picture as the TV shows it: a poster upright, a thumb or backdrop wide, a logo on black. */
-function Art({ url, slot, className }: { url: string | null | undefined; slot: string; className?: string }) {
+/** One picture as the TV shows it: a poster upright, a thumb or backdrop wide, a logo on black (over its tag, if it has one). */
+function Art({ url, slot, tagged, className }: { url: string | null | undefined; slot: string; tagged?: boolean; className?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
   const upright = slot === 'poster' || slot.startsWith('season:');
   return (
-    <span className={cn('block w-full overflow-hidden rounded-[4px]', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
+    <span className={cn('poster-edge block w-full overflow-hidden rounded-cover', upright ? 'aspect-[2/3]' : 'aspect-video', slot === 'logo' ? 'bg-black' : 'bg-muted', className)}>
       {url && !failed ? (
-        <img src={url} alt='' loading='lazy' onError={() => setFailed(true)} className={cn('size-full', slot === 'logo' ? 'object-contain p-[8%]' : 'object-cover')} />
+        <img src={url} alt='' loading='lazy' onError={() => setFailed(true)} className={cn('size-full', slot === 'logo' ? 'object-contain p-[8%]' : 'object-cover', slot === 'logo' && tagged && 'pb-[26px]')} />
       ) : (
         <span className='flex size-full items-center justify-center text-muted-foreground'><ImageOff aria-hidden='true' className='size-4' /></span>
       )}
@@ -204,13 +203,14 @@ function SlotButton({ title, slot, onOpen }: { title: ArtworkBoardTitle; slot: A
   return (
     <button type='button' onClick={() => onOpen(slot)} style={{ flex: `${SHAPE[slot]} 1 0` }}
       className='group relative block min-w-0 cursor-pointer focus-ring'
+      title={words || undefined}
       aria-label={`${SLOT_NAME[slot]} of ${title.name}${words ? `: ${words}` : ''}`}>
-      <Art url={art.preview} slot={slot} className='transition-opacity group-hover:opacity-80' />
+      <Art url={art.preview} slot={slot} tagged={flags.length > 0} />
       {flags.length > 0 && (
-        <span className='absolute inset-x-0 bottom-0 truncate bg-card/90 px-1.5 py-0.5 text-left font-mono text-[12px] leading-tight text-warning' title={words}>{words}</span>
+        <StatusTag variant='warning' className={cn(CORNER_TAG, 'pointer-events-none absolute bottom-1.5 left-1.5 max-w-[calc(100%-12px)]', slot === 'poster' && 'max-sm:hidden')}><span className='truncate leading-4'>{slot === 'poster' ? words.replace('extra text', 'text') : words}</span></StatusTag>
       )}
       {art.by_hand && (
-        <span className='absolute right-1 top-1 rounded-item bg-card/90 p-1 text-brand' title='Chosen by hand'><Hand className='size-3' aria-hidden='true' /></span>
+        <span className='absolute right-1.5 top-1.5 rounded-item bg-card/94 p-1 text-brand' title='Chosen by hand'><Hand className='size-3' aria-hidden='true' /></span>
       )}
     </button>
   );
@@ -218,7 +218,7 @@ function SlotButton({ title, slot, onOpen }: { title: ArtworkBoardTitle; slot: A
 
 function TitleCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot: string) => void }) {
   return (
-    <div className='offscreen-skip flex flex-col gap-1.5 [contain-intrinsic-size:auto_130px]'>
+    <div className='offscreen-skip flex flex-col gap-1.5 [--poster-tall:auto_133px] max-2xl:[--poster-tall:auto_106px] max-sm:[--poster-tall:auto_84px]'>
       <Name title={title} />
       <div className='flex gap-1'>{SLOTS.map((slot) => <SlotButton key={slot} title={title} slot={slot} onOpen={onOpen} />)}</div>
     </div>
@@ -231,7 +231,7 @@ function ChangeCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot
       <Name title={title} />
       <div className='flex flex-col gap-2'>
         {SLOTS.filter((slot) => title.after?.[slot]).map((slot) => (
-          <button key={slot} type='button' onClick={() => onOpen(slot)} className='grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 focus-ring' aria-label={`${SLOT_NAME[slot]} of ${title.name}`}>
+          <button key={slot} type='button' onClick={() => onOpen(slot)} className='group grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 focus-ring' aria-label={`${SLOT_NAME[slot]} of ${title.name}`}>
             <Art url={title.art[slot].preview} slot={slot} className={slot === 'poster' ? 'ml-auto max-w-28' : undefined} />
             <ArrowRight className='size-4 text-muted-foreground' aria-label='becomes' />
             <Art url={title.after?.[slot]?.preview} slot={slot} className={slot === 'poster' ? 'max-w-28' : undefined} />
@@ -244,9 +244,9 @@ function ChangeCard({ title, onOpen }: { title: ArtworkBoardTitle; onOpen: (slot
 
 function Name({ title }: { title: ArtworkBoardTitle }) {
   return (
-    <div className='flex min-w-0 items-baseline gap-2 text-[13.5px]'>
-      <span className='truncate font-semibold' title={title.name}>{title.name}</span>
-      <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{title.year}{title.kind === 'show' ? ' show' : ''}</span>
+    <div className='flex min-w-0 items-baseline gap-2 text-13'>
+      <span className='truncate row-name' title={title.name}>{title.name}</span>
+      <span className='shrink-0 font-mono text-12 text-muted-foreground'>{title.year}{title.kind === 'show' ? ' show' : ''}</span>
     </div>
   );
 }
@@ -267,22 +267,30 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
   const [report, setReport] = useState<ArtworkLabReport | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const wanted = useRef('');
+  const shown = useRef('');
   const id = title ? idOf(title) : null;
 
   const load = useCallback(async (kind: string, tmdbId: number) => {
     const ask = `${kind}:${tmdbId}`;
     wanted.current = ask;
+    setFailed(null);
     try {
       const data = await api.artworkLab(kind, tmdbId, {});
-      if (wanted.current === ask) setReport(data);
+      if (wanted.current !== ask) return;
+      shown.current = ask;
+      setReport(data);
     } catch (error: any) {
-      toast.error(error.message);
+      if (wanted.current !== ask) return;
+      if (shown.current === ask) toast.error(error.message);
+      else setFailed(error.message);
     }
   }, []);
 
   useEffect(() => {
     setReport(null);
+    shown.current = '';
     if (title) void load(title.kind, title.tmdb_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, load]);
@@ -349,18 +357,18 @@ function TitleDialog({ title, slot, onSlot, position, onPrevious, onNext, onClos
               ))}
             </ToggleGroup>
             <div className='ml-auto flex items-center gap-1'>
-              {position && <span className='mr-1 font-mono text-[12.5px] text-muted-foreground'>{position}</span>}
+              {position && <span className='mr-1 font-mono text-12 text-muted-foreground'>{position}</span>}
               <Button size='icon-sm' variant='ghost' aria-label='Previous title' title='Previous title (←)' disabled={!onPrevious} onClick={onPrevious}><ChevronLeft /></Button>
               <Button size='icon-sm' variant='ghost' aria-label='Next title' title='Next title (→)' disabled={!onNext} onClick={onNext}><ChevronRight /></Button>
             </div>
           </div>
         </DialogHeader>
         <DialogBody>
-          {!report || !current ? <div className='flex h-60 items-center justify-center'><Spinner label='Loading the pictures' /></div> : (
+          {failed && title ? <LoadFailed message={failed} onRetry={() => void load(title.kind, title.tmdb_id)} /> : !report || !current ? <div className='flex h-60 items-center justify-center'><Spinner label='Loading the pictures' /></div> : (
             <div className='grid items-start gap-6 md:grid-cols-[18rem_minmax(0,1fr)]'>
               <div className='flex flex-col gap-3 md:sticky md:top-0'>
                 <div className={cn(upright && 'max-md:w-40')}><Art url={sized(now, upright)} slot={current.slot} /></div>
-                <div className='flex flex-col gap-0.5 text-[13px]'>
+                <div className='flex flex-col gap-0.5 text-13'>
                   <span className={cn('font-semibold', current.by_hand && 'text-brand')}>{current.by_hand ? 'By hand' : now ? 'Automatic' : 'No picture'}</span>
                   {!current.by_hand && <span className='text-muted-foreground'>{why(current, chosen, report)}</span>}
                 </div>
@@ -438,17 +446,17 @@ function Candidate({ row, slot, dark, inUse, saving, disabled, onPick }: {
   return (
     <button type='button' disabled={disabled || inUse} aria-pressed={inUse} onClick={onPick}
       aria-label={inUse ? 'In use' : `Use this ${languageName(row.lang)} picture`}
-      className={cn('group flex min-w-0 flex-col gap-1 text-left focus-ring', !inUse && 'cursor-pointer')}>
+      className={cn('flex min-w-0 flex-col gap-1 text-left focus-ring', !inUse && 'group cursor-pointer')}>
       <span className='relative block w-full'>
-        <Art url={row.preview} slot={slot} className={cn('outline-2 outline-transparent', inUse ? 'outline-brand' : 'group-hover:outline-field-edge')} />
-        {inUse && <span className='absolute right-0 top-0 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
+        <Art url={row.preview} slot={slot} className={inUse ? 'outline-2 outline-brand' : undefined} />
+        {inUse && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center rounded-item bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
         {saving && <span className='absolute inset-0 flex items-center justify-center bg-card/60'><Spinner /></span>}
       </span>
-      <span className='flex w-full items-baseline justify-between gap-2 text-[12.5px]'>
+      <span className='flex w-full items-baseline justify-between gap-2 text-13'>
         <span className='truncate'>{languageName(row.lang)}</span>
         <span className='shrink-0 font-mono text-muted-foreground' title={`${row.count ?? 0} votes on TMDB, ${row.width}×${row.height}`}>{(row.votes ?? 0).toFixed(1)}</span>
       </span>
-      {notes.map((note) => <span key={note.text} className={cn('line-clamp-2 text-[12.5px] leading-tight', note.tone)} title={note.title}>{note.text}</span>)}
+      {notes.map((note) => <span key={note.text} className={cn('line-clamp-2 text-13', note.tone)} title={note.title}>{note.text}</span>)}
     </button>
   );
 }
@@ -522,9 +530,9 @@ const LANGUAGES = [
 function Rule({ label, help, value, children }: { label: string; help: string; value?: string; children: ReactNode }) {
   return (
     <div className='flex flex-col gap-2' title={help}>
-      <div className='flex items-baseline justify-between gap-2 text-[13.5px]'>
+      <div className='flex items-baseline justify-between gap-2 text-13'>
         <span>{label}</span>
-        {value && <span className='font-mono text-[13px] text-muted-foreground'>{value}</span>}
+        {value && <span className='font-mono text-13 text-muted-foreground'>{value}</span>}
       </div>
       {children}
     </div>
@@ -533,7 +541,7 @@ function Rule({ label, help, value, children }: { label: string; help: string; v
 
 function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className='flex items-center justify-between gap-2 text-[13.5px]' title={help}>
+    <div className='flex items-center justify-between gap-2 text-13' title={help}>
       <span>{label}</span>
       <Switch checked={checked} aria-label={label} onCheckedChange={onChange} />
     </div>

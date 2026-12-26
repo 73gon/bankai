@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zonsh/ui';
-import { LinesField, NumberField, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
+import { FIELD, LinesField, NumberField, numberFault, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
 import { api, type SettingRow } from '@/lib/api';
 import { toast } from '@/lib/toast';
 
@@ -36,7 +36,7 @@ const SETTING_UI: Record<
   'transfer.shows_dir': { label: 'Shows folder', description: 'Where finished shows go.' },
   'web.host': { label: 'Listen address', description: 'Takes effect after a restart of bankai-web.' },
   'web.port': { label: 'Port', description: 'Takes effect after a restart of bankai-web.', kind: 'number', min: 1, step: 1 },
-  'web.max_direct_downloads': { label: 'Films and shows at once', description: 'Torrents downloaded side by side; the rest wait in the queue. One without a working seed does not count.', kind: 'number', min: 1, step: 1 },
+  'web.max_direct_downloads': { label: 'Films & shows at once', description: 'Torrents downloaded side by side; the rest wait in the queue. One without a working seed does not count.', kind: 'number', min: 1, step: 1 },
   'web.max_concurrent_jobs': { label: 'Jobs at once', description: 'Download and dub jobs running side by side; the rest wait in the queue.', kind: 'number', min: 1, step: 1 },
   'web.transcode_fallback': { label: 'Convert previews when needed', description: 'A video the browser cannot play is converted for the review.' },
   'web.server_anime_dirs': { label: 'Anime directories', description: 'Roots the Folders page lists for anime. One per line.', kind: 'paths' },
@@ -49,6 +49,11 @@ const SETTING_UI: Record<
     label: 'Show directories',
     description: 'Roots the Movies & Shows library scans for series. One per line.',
     kind: 'paths',
+  },
+  'selector.german_release_first': {
+    label: 'German release first',
+    description: 'Before taking the German track from a stream and syncing it, look for a torrent that has German audio itself; taken as it is, nothing to sync.',
+    kind: 'switch',
   },
   'selector.preferred_resolutions': {
     label: 'Preferred quality',
@@ -71,10 +76,12 @@ const SETTING_UI: Record<
     step: 0.5,
     suffix: 'GiB',
   },
-  'selector.german_release_first': {
-    label: 'German release first',
-    description: 'Before taking the German track from a stream and syncing it, look for a torrent that has German audio itself; taken as it is, nothing to sync.',
-    kind: 'switch',
+  'selector.min_seeders': {
+    label: 'Minimum seeders',
+    description: 'Only consider torrents with at least this many seeders.',
+    kind: 'number',
+    min: 0,
+    step: 1,
   },
   'avistaz.username': {
     label: 'AvistaZ login',
@@ -100,22 +107,11 @@ const SETTING_UI: Record<
     label: 'CinemaZ PID',
     description: 'The passkey on your cinemaz.to profile page. Its downloads seed by the same rule as AvistaZ\'s.',
   },
-  'selector.min_seeders': {
-    label: 'Minimum seeders',
-    description: 'Only consider torrents with at least this many seeders.',
-    kind: 'number',
-    min: 0,
-    step: 1,
-  },
 };
 
-const SELECTOR_ORDER = [
-  'selector.german_release_first',
-  'selector.preferred_resolutions',
-  'selector.min_size_gib',
-  'selector.max_size_gib',
-  'selector.min_seeders',
-];
+/** A group's lines stand in the order they have above; one without a name here comes last. */
+const ORDER = Object.keys(SETTING_UI);
+const place = (key: string) => (ORDER.indexOf(key) + ORDER.length + 1) % (ORDER.length + 1);
 
 function labelize(key: string) {
   return key
@@ -266,10 +262,7 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
       if (!map.has(s)) map.set(s, []);
       map.get(s)!.push(row);
     }
-    const selectorRows = map.get('selector');
-    if (selectorRows) {
-      selectorRows.sort((a, b) => SELECTOR_ORDER.indexOf(a.key) - SELECTOR_ORDER.indexOf(b.key));
-    }
+    for (const list of map.values()) list.sort((a, b) => place(a.key) - place(b.key));
     return Array.from(map.entries());
   }, [rows, scope]);
 
@@ -286,17 +279,22 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
   const minSize = Number(valueForKey('selector.min_size_gib'));
   const maxSize = Number(valueForKey('selector.max_size_gib'));
   const minSeeders = Number(valueForKey('selector.min_seeders'));
-  const validationError = !judgesSelector
+  const wrong = (key: string, text: string) => ({ key, text });
+  // The first number that cannot be saved: said in the bar, its field with the edge of a fault.
+  const typed = dirtyKeys.filter((key) => SETTING_UI[key]?.kind === 'number')
+    .map((key) => wrong(key, numberFault(fieldLabel(key), edits[key], SETTING_UI[key].min) ?? '')).find((one) => one.text);
+  const fault = typed ?? (!judgesSelector
     ? null
     : !Number.isFinite(minSize) || minSize < 0
-      ? 'Minimum size under zero'
+      ? wrong('selector.min_size_gib', 'Minimum size under zero')
       : !Number.isFinite(maxSize) || maxSize <= 0
-        ? 'Maximum size must be over zero'
+        ? wrong('selector.max_size_gib', 'Maximum size must be over zero')
         : minSize > maxSize
-          ? 'Minimum size over the maximum'
+          ? wrong('selector.max_size_gib' in edits && !('selector.min_size_gib' in edits) ? 'selector.max_size_gib' : 'selector.min_size_gib', 'Minimum size over the maximum')
           : !Number.isInteger(minSeeders) || minSeeders < 0
-            ? 'Seeders: a whole number'
-            : null;
+            ? wrong('selector.min_seeders', 'Seeders: a whole number')
+            : null);
+  const validationError = fault?.text ?? null;
 
   function field(row: SettingRow): ReactNode {
     const ui = SETTING_UI[row.key];
@@ -313,13 +311,13 @@ export default function Settings({ scope = 'all' }: { scope?: SettingsScope } = 
           value={quality ? (Array.isArray(value) && value[0] === '1080p' ? '1080p' : '2160p') : String(value ?? '')}
           onValueChange={(next) => { if (next) set(quality ? [next, next === '2160p' ? '1080p' : '2160p'] : next); }}
         >
-          <SelectTrigger aria-label={label} className={quality ? 'w-32' : 'w-72 max-sm:w-44'}><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label={label} className={quality ? 'w-32' : FIELD}><SelectValue /></SelectTrigger>
           <SelectContent><SelectGroup>{items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
       );
     }
     if (ui?.kind === 'paths') return <LinesField label={label} value={value} onChange={(text) => set(text.split('\n'))} />;
-    if (ui?.kind === 'number') return <NumberField label={label} value={value} min={ui.min} step={ui.step} onChange={set} />;
+    if (ui?.kind === 'number') return <NumberField label={label} value={value} min={ui.min} step={ui.step} invalid={row.key === fault?.key} onChange={set} />;
     if (row.secret) return <SecretField label={label} value={value} isSet={row.is_set} onChange={set} />;
     return <TextField label={label} value={value} onChange={set} />;
   }

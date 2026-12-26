@@ -1,14 +1,15 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import { Link } from 'react-router-dom';
-import { NativeSelect, NativeSelectOption, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
-import { FindBar, FindGrid, FindPager, Quiet, useAskedQuery } from '@/components/find/find-bar';
+import { Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { FindBar, FindGrid, FindPager, FindSkeleton, Quiet, useAskedQuery } from '@/components/find/find-bar';
 import { PageSize } from '@/components/find/page-size';
 import { TitleDialog } from '@/components/find/title-dialog';
 import { PosterCard } from '@/components/poster-card';
 import { api, type DiscoverItem, type DiscoverSearchBy, type PagedDiscover, type PersonSuggestion } from '@/lib/api';
 import { loadCatalogPageSize, saveCatalogPageSize, type CatalogPageSize } from '@/lib/catalog';
 import { toast } from '@/lib/toast';
+import { Pick } from '@/components/pick';
 
 const SEARCH_HIDE_LIBRARY_KEY = 'bankai:search-hide-library';
 const searchPageCache = new Map<string, PagedDiscover>();
@@ -264,19 +265,16 @@ export default function Search() {
             </ToggleGroup>
           )}
           {kind === 'movie' && searchBy === 'studio' && (
-            <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={(FAMOUS_STUDIOS as readonly string[]).includes(q) ? q : ''} onChange={(event) => { if (event.target.value) { setQ(event.target.value); setPage(0); } }} aria-label='A studio'>
-              <NativeSelectOption value=''>Studios</NativeSelectOption>
-              {FAMOUS_STUDIOS.map((studio) => <NativeSelectOption key={studio} value={studio}>{studio}</NativeSelectOption>)}
-            </NativeSelect>
+            <Pick<string> label='A studio' value={(FAMOUS_STUDIOS as readonly string[]).includes(q) ? q : ''} items={[['', 'Studios'], ...FAMOUS_STUDIOS.map((studio) => [studio, studio] as const)]} onChange={(studio) => { if (studio) { setQ(studio); setPage(0); } }} />
           )}
-          <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-[13px] text-foreground-soft'>
+          <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-13 text-foreground-soft'>
             <Switch checked={hideLibrary} onCheckedChange={(checked) => setHideLibrary(checked)} aria-label='Leave out what the library has' />
             Only new to the library
           </label>
-          {typed && !loading && total != null && <span className='ml-auto font-mono text-[12.5px] text-muted-foreground'>{total.toLocaleString('en')} found</span>}
+          {typed && !loading && total != null && <span className='ml-auto font-mono text-12 text-muted-foreground'>{total.toLocaleString('en')} found</span>}
         </FindBar>
         {suggesting && (
-          <div id='person-suggestions' role='listbox' aria-label='People' className='absolute left-0 top-12 mt-px w-80 rounded-lg border border-field-edge bg-popover py-1 shadow-[0_10px_40px_rgb(0_0_0/0.3)]'>
+          <div id='person-suggestions' role='listbox' aria-label='People' className='absolute left-0 top-(--bar-h) mt-px w-80 rounded-lg border border-field-edge bg-popover py-1 shadow-overlay'>
             {personSuggesting && personSuggestions.length === 0 && <span className='flex px-3 py-1.5'><Spinner className='size-4' /></span>}
             {personSuggestions.map((suggestion, index) => (
               <button
@@ -301,9 +299,9 @@ export default function Search() {
       {!configured ? (
         <Quiet>No TMDB key. <Link to='/settings' className='text-foreground underline underline-offset-4'>Settings</Link></Quiet>
       ) : !typed ? null : loading && items.length === 0 ? (
-        <FindGrid>{Array.from({ length: 20 }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
+        <FindSkeleton count={20} />
       ) : visibleItems.length === 0 ? (
-        <Quiet>{hideLibrary && items.length > 0 ? `All ${items.length} are in the library.` : 'Nothing found.'}</Quiet>
+        <Quiet>{hideLibrary && items.length > 0 ? `All ${items.length} are in the library.` : 'Nothing found'}</Quiet>
       ) : (
         <FindGrid>
           {visibleItems.map((item, index) => (

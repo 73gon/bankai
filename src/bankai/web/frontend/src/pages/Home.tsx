@@ -3,7 +3,7 @@ import { useKept } from '@/lib/kept';
 import { Fill, toneOfLink } from '@/components/fill';
 import { Link, useLocation } from 'react-router-dom';
 import { Book, ChevronDown, Film, RotateCcw, Sparkles, TriangleAlert, Waveform } from '@/icons';
-import { Button, Input, NativeSelect, NativeSelectOption, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Skeleton, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { Button, Input, Popover, PopoverContent, PopoverTitle, PopoverTrigger, Skeleton, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { DiskUsage } from '@/components/DiskUsage';
 import { IndexerHealth } from '@/components/IndexerHealth';
@@ -15,7 +15,8 @@ import { jobParts, plainName as plain, unescaped } from '@/lib/job-title';
 import { ago, lasting, timeUntil } from '@/lib/time';
 import { INBOX, sumOf } from '@/shell/places';
 import { toast } from '@/lib/toast';
-import { formatBytes } from '@/lib/utils';
+import { formatBytes, formatSpeed, percentText } from '@/lib/utils';
+import { Pick } from '@/components/pick';
 
 /** Ask, wait for the answer, ask again: a slow server never has several asks stacked on it. */
 function useLive<T>(ask: () => Promise<T>, ms: number, first?: () => T | undefined): [T | undefined, () => void] {
@@ -73,17 +74,17 @@ function Load({ task, poster, speed, percent }: Move) {
   const body = (
     <div className='relative isolate flex h-12 items-center gap-3 overflow-hidden rounded-lg bg-raised pl-1.5 pr-3.5' title={task.started_at ? `For ${lasting(Date.now() / 1000 - task.started_at)}` : undefined}>
       <Fill percent={percent} tone={toneOfLink(task.href)} />
-      <AnimePoster url={poster} title={name} className='h-[2.4rem] w-[1.6rem] shrink-0 rounded-[4px]' />
-      <span className='flex min-w-0 flex-1 flex-col leading-snug'>
+      <AnimePoster url={poster} title={name} className='h-[2.4rem] w-[1.6rem] shrink-0 rounded-cover' />
+      <span className='flex min-w-0 flex-1 flex-col'>
         <span className='flex items-baseline gap-2'>
-          <span className='truncate font-medium'>{name}</span>
-          {year && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{year}</span>}
-          {middle && <span className='shrink-0 truncate text-[12.5px] text-foreground-soft'>{middle}</span>}
+          <span className='truncate row-name'>{name}</span>
+          {year && <span className='shrink-0 text-12 text-muted-foreground'>{year}</span>}
+          {middle && <span className='max-w-[45%] shrink-0 truncate text-13 text-foreground-soft'>{middle}</span>}
         </span>
-        {release && <span className='truncate text-[12px] text-muted-foreground' title={release}>{release}</span>}
+        {release && <span className='truncate text-12 text-muted-foreground' title={release}>{release}</span>}
       </span>
-      <span className={cn('shrink-0 text-[12.5px] max-sm:hidden', still ? 'text-muted-foreground' : 'text-foreground-soft')}>{still ? 'No data' : speed.replace('iB', 'B')}</span>
-      <span className={cn('font-display w-14 shrink-0 text-right text-[22px] leading-none', (percent ?? 0) < 0.5 && 'text-muted-foreground')}>{percent == null ? '–' : `${Math.round(percent)}%`}</span>
+      <span className={cn('shrink-0 text-13 max-sm:hidden', still ? 'text-muted-foreground' : 'text-foreground-soft')}>{still ? 'No data' : speed}</span>
+      <span className={cn('font-display w-14 shrink-0 text-right text-22 leading-none', (percent ?? 0) < 0.5 && 'text-muted-foreground')}>{percentText(percent)}</span>
     </div>
   );
   return task.href ? <Link to={task.href} className='block rounded-lg focus-ring'>{body}</Link> : body;
@@ -95,12 +96,12 @@ function Downloading({ loads, total }: { loads: Move[]; total: number }) {
   const [all, setAll] = useKept('home.downloads.all', false);
   const shown = all ? loads : loads.slice(0, FEW);
   return (
-    <Section id='moving' title='Downloading' note={loads.length ? <>{loads.length}<span className='ml-3'>{formatBytes(total)}/s</span></> : undefined}>
+    <Section id='moving' title='Downloading' note={loads.length ? <>{loads.length}<span className='ml-3'>{formatSpeed(total)}</span></> : undefined}>
       <div className='flex flex-col gap-1'>
         {shown.map((item) => <Load key={item.task.title} {...item} />)}
         {loads.length === 0 && <Nothing>Nothing right now</Nothing>}
         {loads.length > FEW && (
-          <button type='button' aria-expanded={all} onClick={() => setAll(!all)} className='press flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[13px] text-muted-foreground hover:bg-raised hover:text-foreground focus-ring'>
+          <button type='button' aria-expanded={all} onClick={() => setAll(!all)} className='press flex h-(--row-h) cursor-pointer items-center justify-center gap-1.5 rounded-lg text-13 text-muted-foreground hover:bg-raised hover:text-foreground focus-ring'>
             {all ? 'Fewer' : `${loads.length - FEW} more`}<ChevronDown className={cn('size-3.5', all && 'rotate-180')} />
           </button>
         )}
@@ -128,32 +129,33 @@ function Working({ lanes, jobs }: { lanes: DashboardLane[]; jobs: Move[] }) {
     <Section id='working' title='Working' note={made.length + passes.length || undefined}>
       <div className='flex flex-col gap-1'>
         {made.map(({ what, task, percent }, index) => {
-          const { name, year, middle } = jobParts(task.title);
+          // An encode is named by its file: without its ending, the year is found.
+          const { name, year, middle } = jobParts(task.title.replace(/\.(mkv|mp4)$/i, ''));
           const body = (
-            <div className='relative isolate flex min-h-12 items-center gap-3 overflow-hidden rounded-lg bg-raised px-3.5 py-1.5'>
+            <div className='relative isolate flex h-12 items-center gap-3 overflow-hidden rounded-lg bg-raised px-3.5'>
               <Fill percent={percent} tone='text-foreground-soft' />
-              <span className='flex min-w-0 flex-1 flex-col leading-snug'>
+              <span className='flex min-w-0 flex-1 flex-col'>
                 <span className='flex items-baseline gap-2'>
-                  <span className='truncate font-medium' title={name}>{name.replace(/\.(mkv|mp4)$/i, '')}</span>
-                  {year && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{year}</span>}
-                  {middle && <span className='truncate text-[12.5px] text-foreground-soft'>{middle}</span>}
+                  <span className='truncate row-name' title={name}>{name}</span>
+                  {year && <span className='shrink-0 text-12 text-muted-foreground'>{year}</span>}
+                  {middle && <span className='max-w-[45%] shrink-0 truncate text-13 text-foreground-soft'>{middle}</span>}
                 </span>
-                <span className='truncate text-[12px] text-muted-foreground'>{task.detail || what}{what === 'Encoding' && queued ? <span className='ml-3'>{queued}</span> : null}</span>
+                <span className='truncate text-12 text-muted-foreground'>{task.detail || what}{what === 'Encoding' && queued ? <span className='ml-3'>{queued}</span> : null}</span>
               </span>
-              {percent != null && <span className='font-display shrink-0 text-[22px] leading-none'>{Math.round(percent)}%</span>}
+              {percent != null && <span className='font-display shrink-0 text-22 leading-none'>{percentText(percent)}</span>}
             </div>
           );
           return task.href ? <Link key={what + index} to={task.href} className='block rounded-lg focus-ring'>{body}</Link> : <div key={what + index}>{body}</div>;
         })}
         {passes.length > 0 && (
-          <ul className='px-0.5'>
+          <ul>
             {passes.map((task) => (
-              <li key={task.title} className='flex items-baseline gap-3 border-b border-border py-1.5 text-[13px] last:border-0' title={task.detail ?? undefined}>
+              <li key={task.title} className='flex items-baseline gap-3 py-1.5 text-13 shadow-line last:shadow-none' title={task.detail ?? undefined}>
                 <span className='flex min-w-0 flex-1 flex-col'>
                   <span className='truncate text-foreground-soft'>{task.title}</span>
-                  {task.detail && <span className='truncate text-[12px] text-muted-foreground'>{task.detail}</span>}
+                  {task.detail && <span className='truncate text-12 text-muted-foreground'>{task.detail}</span>}
                 </span>
-                {task.started_at && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{lasting(Date.now() / 1000 - task.started_at)}</span>}
+                {task.started_at && <span className='shrink-0 text-12 text-muted-foreground'>{lasting(Date.now() / 1000 - task.started_at)}</span>}
               </li>
             ))}
           </ul>
@@ -167,7 +169,7 @@ function Working({ lanes, jobs }: { lanes: DashboardLane[]; jobs: Move[] }) {
 /** A worker that does not answer: said first, as nothing of its kind goes on until it does. */
 function Silent({ lanes }: { lanes: DashboardLane[] }) {
   return lanes.filter((item) => item.state === 'down').map((item) => (
-    <p key={item.key} className='rounded-lg bg-warning/12 px-3 py-2 text-[13px] text-warning' title={item.description}>
+    <p key={item.key} className='rounded-lg bg-warning/12 px-3 py-2 text-13 text-warning' title={item.description}>
       <span className='font-medium'>{item.label}</span> does not answer{item.note ? `: ${item.note}` : ''}
     </p>
   ));
@@ -183,12 +185,12 @@ function Waiting({ counts, failed }: { counts: Record<string, number | null | un
     ...(failed ? [{ label: 'Failed downloads', count: failed, to: '/mas/queue', icon: TriangleAlert, ink: 'text-destructive' }] : []),
   ];
   return (
-    <div className='grid gap-1.5 max-sm:grid-cols-2 sm:grid-flow-col sm:auto-cols-fr'>
+    <div className='grid gap-1.5 max-sm:grid-cols-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-flow-col sm:auto-cols-fr'>
       {tiles.map(({ label, count, to, icon: Icon, ink }) => (
-        <Link key={to} to={to} className='press flex flex-col gap-1 rounded-xl bg-raised px-3.5 pb-2.5 pt-3 outline-none hover:bg-lifted focus-visible:bg-lifted'>
-          <span className='flex items-center gap-2 text-[13px] text-foreground-soft'><Icon className={cn('size-4', ink)} /><span className='truncate'>{label}</span></span>
+        <Link key={to} to={to} className='press flex flex-col gap-1 rounded-xl bg-raised px-3.5 pb-2.5 pt-3 focus-ring hover:bg-lifted'>
+          <span className='flex items-center gap-2 text-13 text-foreground-soft'><Icon className={cn('size-4', ink)} /><span className='truncate'>{label}</span></span>
           {/* Just after a restart a count is not known yet: a dash, rather than that nothing waits. */}
-          <span className={cn('font-display text-[32px] leading-none', !count && 'text-muted-foreground')}>{count == null ? '–' : count.toLocaleString('en')}</span>
+          <span className={cn('font-display text-28 leading-none', !count && 'text-muted-foreground')}>{count == null ? '–' : count.toLocaleString('en')}</span>
         </Link>
       ))}
     </div>
@@ -234,9 +236,9 @@ function Arrivals({ recent }: { recent: Dashboard['recent'] }) {
             <ToggleGroupItem value='new'>New</ToggleGroupItem>
             <ToggleGroupItem value='changes'>All changes</ToggleGroupItem>
           </ToggleGroup>
-          <ToggleGroup aria-label='Library' value={[shelf]} onValueChange={(value) => value[0] && setShelf(value[0] as Shelf)}>
+          <ToggleGroup aria-label='Library' className='sm:ml-5' value={[shelf]} onValueChange={(value) => value[0] && setShelf(value[0] as Shelf)}>
             <ToggleGroupItem value='all'>All</ToggleGroupItem>
-            <ToggleGroupItem value='mas'>Films & Shows</ToggleGroupItem>
+            <ToggleGroupItem value='mas'>Films & shows</ToggleGroupItem>
             <ToggleGroupItem value='anime'>Anime</ToggleGroupItem>
             <ToggleGroupItem value='manga'>Manga</ToggleGroupItem>
           </ToggleGroup>
@@ -255,11 +257,11 @@ function Arrivals({ recent }: { recent: Dashboard['recent'] }) {
                 event.preventDefault();
                 setOpened(row);
               }}
-              className='group w-[7.75rem] shrink-0 rounded-md outline-none focus-ring'
+              className='group w-[7.75rem] shrink-0 poster-focus'
             >
-              <AnimePoster url={row.poster_url} title={row.title} className='w-full rounded-md' />
-              <span className='mt-1.5 block truncate text-[13px] font-semibold leading-tight group-hover:text-brand' title={row.title}>{row.title}</span>
-              <span className='flex justify-between gap-2 font-mono text-[12px] text-muted-foreground'>
+              <AnimePoster url={row.poster_url} title={row.title} className='w-full' />
+              <span className='mt-1.5 block truncate text-13 font-semibold' title={row.title}>{row.title}</span>
+              <span className='flex gap-2 font-mono text-12 text-muted-foreground'>
                 <span className='truncate'>
                   {change.label ? <span className={change.tone}>{change.label}</span> : row.kind === 'movie' ? 'Film' : row.count > 1 ? `${row.count} episodes` : row.episode_label ?? 'Episode'}
                 </span>
@@ -309,15 +311,13 @@ function PassInterval({ item, children, onChanged }: { item: DashboardDueItem; c
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type='button' className='w-full min-w-0 cursor-pointer truncate text-left hover:text-brand focus-ring' />}>{children}</PopoverTrigger>
+      <PopoverTrigger render={<button type='button' className='w-full min-w-0 cursor-pointer truncate text-left hover:underline focus-ring' />}>{children}</PopoverTrigger>
       <PopoverContent align='start' className='flex w-72 flex-col gap-3'>
         <PopoverTitle>{item.title}</PopoverTitle>
-        <form className='flex items-center gap-2' onSubmit={(event) => { event.preventDefault(); if (seconds > 0) void save(seconds); }}>
+        <form className='control-line flex items-center gap-2' onSubmit={(event) => { event.preventDefault(); if (seconds > 0) void save(seconds); }}>
           <span className='text-muted-foreground'>Every</span>
           <Input type='number' min={1} step='any' value={amount} onChange={(event) => setAmount(event.target.value)} className='w-20' aria-label='Interval' />
-          <NativeSelect value={String(unit)} onChange={(event) => setUnit(Number(event.target.value))} aria-label='Unit'>
-            {UNITS.map(([label, value]) => <NativeSelectOption key={value} value={String(value)}>{label}</NativeSelectOption>)}
-          </NativeSelect>
+          <Pick label='Unit' value={String(unit)} items={UNITS.map(([label, value]) => [String(value), label] as const)} onChange={(next) => setUnit(Number(next))} />
         </form>
         <div className='flex items-center gap-2'>
           {item.default_seconds != null && every !== item.default_seconds && (
@@ -340,11 +340,11 @@ function Next({ due }: { due: Dashboard['due'] }) {
       <ul data-keep-scroll='next' className='max-h-[21rem] overflow-y-auto'>
         {groups.flatMap((group) => group.items.map((item, index) => {
           const { name, year } = jobParts(item.title);
-          const label = <>{item.position ? <span className='mr-2.5 inline-block min-w-3 text-right text-muted-foreground'>{item.position}</span> : null}{name}{year && <span className='ml-1.5 text-[12px] text-muted-foreground'>{year}</span>}</>;
+          const label = <>{item.position ? <span className='mr-2.5 inline-block min-w-3 text-right text-muted-foreground'>{item.position}</span> : null}{name}{year && <span className='ml-1.5 text-12 text-muted-foreground'>{year}</span>}</>;
           return (
-            <li key={group.lane + index} className='flex items-center gap-3 border-b border-border py-[5px] text-[13px] last:border-0' title={item.detail ?? undefined}>
+            <li key={group.lane + index} className='flex items-center gap-3 py-[5px] text-13 shadow-line last:shadow-none' title={item.detail ?? undefined}>
               <span className='min-w-0 flex-1 truncate'>{item.href ? <Link to={item.href} className='hover:underline'>{label}</Link> : label}</span>
-              {item.since && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{ago(item.since)}</span>}
+              {item.since && <span className='shrink-0 text-12 text-muted-foreground'>{ago(item.since)}</span>}
             </li>
           );
         }))}
@@ -361,9 +361,9 @@ function Schedule({ due, onChanged }: { due: Dashboard['due']; onChanged: () => 
     <Section id='schedule' title='Schedule' note={items.length}>
       <ul className='gap-x-8 md:columns-2 2xl:columns-3'>
         {items.map((item) => (
-          <li key={item.title} className='flex break-inside-avoid items-center gap-3 border-b border-border py-[5px] text-[13px]' title={item.detail ?? undefined}>
+          <li key={item.title} className='flex break-inside-avoid items-center gap-3 py-[5px] text-13 shadow-line' title={item.detail ?? undefined}>
             <span className='min-w-0 flex-1 truncate'>{item.pass_name ? <PassInterval item={item} onChanged={onChanged}>{item.title}</PassInterval> : item.title}</span>
-            <span className={cn('shrink-0 text-[12.5px]', item.running ? 'text-success' : 'text-muted-foreground')}>{item.running ? 'now' : item.due_at ? timeUntil(item.due_at) : ''}</span>
+            <span className={cn('shrink-0 text-13', item.running ? 'text-success' : 'text-muted-foreground')}>{item.running ? 'now' : item.due_at ? timeUntil(item.due_at) : ''}</span>
           </li>
         ))}
       </ul>
@@ -399,8 +399,8 @@ function Playing({ usage }: { usage: SystemUsage | undefined }) {
         return (
           <p key={index} className='flex min-w-0 flex-wrap items-baseline gap-x-3' title={item.path ?? undefined}>
             <span className='font-semibold'>{item.title}</span>
-            <span className='font-mono text-[12.5px] text-foreground-soft'>{[item.user, item.device, item.paused ? 'paused' : null].filter(Boolean).join(', ')}</span>
-            <span className={cn('font-mono text-[12.5px]', cause.bad ? 'text-warning' : 'text-muted-foreground')}>{cause.text}</span>
+            <span className='font-mono text-13 text-foreground-soft'>{[item.user, item.device, item.paused ? 'paused' : null].filter(Boolean).join(', ')}</span>
+            <span className={cn('font-mono text-13', cause.bad ? 'text-warning' : 'text-muted-foreground')}>{cause.text}</span>
           </p>
         );
       })}
@@ -411,7 +411,7 @@ function Playing({ usage }: { usage: SystemUsage | undefined }) {
 function Machine({ usage }: { usage: SystemUsage | undefined }) {
   const network = usage?.network;
   const peak = network?.peak_per_second ?? undefined;
-  const rate = (value: number | null | undefined) => (value == null ? '–' : formatBytes(value) + '/s');
+  const rate = (value: number | null | undefined) => (value == null ? '–' : formatSpeed(value));
   const memory = usage?.memory;
   return (
     <Section id='machine' title='Machine' note={usage?.uptime_seconds ? `up ${lasting(usage.uptime_seconds)}` : undefined}>
@@ -437,10 +437,10 @@ function Machine({ usage }: { usage: SystemUsage | undefined }) {
           {(usage.disks ?? []).map((disk) => (
             <Gauge
               key={disk.name}
-              label={disk.letters.map((letter) => letter + ':').join(' ') || disk.name}
+              label={<span className='[font-kerning:none]'>{disk.letters.map((letter) => letter + ':').join(' ') || disk.name}</span>}
               value={disk.busy}
               warn={driveSlow(disk)}
-              text={<>{disk.read + disk.write < 512 * 1024 ? 'idle' : `↓${Math.round(disk.read / 1024 ** 2)} ↑${Math.round(disk.write / 1024 ** 2)} MB/s`}<span className='ml-2 inline-block w-11 text-muted-foreground'>{disk.latency_ms != null ? `${Math.round(disk.latency_ms)} ms` : ''}</span></>}
+              text={<>{disk.read + disk.write < 512 * 1024 ? <span className='text-muted-foreground'>idle</span> : `↓${Math.round(disk.read / 1024 ** 2)} ↑${Math.round(disk.write / 1024 ** 2)} MiB/s`}<span className='ml-2 inline-block w-11 text-muted-foreground'>{disk.latency_ms != null ? `${Math.round(disk.latency_ms)} ms` : ''}</span></>}
               title={disk.holds?.join(', ')}
             />
           ))}
@@ -478,7 +478,7 @@ export default function Home() {
   const inbox = sumOf(counts?.counts ?? {}, INBOX);
   if (!data) return <Skeleton className='h-80' />;
   return (
-    <div className='flex flex-col gap-7'>
+    <div className='flex flex-col gap-6'>
       <div className='flex flex-col gap-1.5'>
         <Silent lanes={data.lanes} />
         <Playing usage={usage} />

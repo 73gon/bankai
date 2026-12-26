@@ -82,17 +82,17 @@ export default function MangaSearch() {
                 <TableRow key={row.info_hash} className='data-row'>
                   <TableCell className='max-w-0 py-1.5'>
                     <span className='flex items-center gap-2'>
-                      <span className='truncate' title={row.title}>{row.title}</span>
+                      <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
                       {row.status && <StatusTag variant={row.status === 'done' ? 'success' : row.status === 'owned' || row.status === 'discarded' ? 'muted' : row.status === 'failed' ? 'destructive' : 'info'}>{KNOWN[row.status] ?? row.status}</StatusTag>}
                       {row.audiobook && <StatusTag variant='warning'>Audiobook</StatusTag>}
                     </span>
-                    <span className='block truncate font-mono text-[12.5px] text-muted-foreground md:hidden'>{[releaseSpan(row), formatBytes(row.size_bytes)].filter(Boolean).join(', ')}</span>
+                    <span className='block truncate font-mono text-12 text-muted-foreground md:hidden'>{[releaseSpan(row), formatBytes(row.size_bytes)].filter(Boolean).join(', ')}</span>
                   </TableCell>
-                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>
-                    {releaseSpan(row) || '–'}{row.kind === 'novel' && <span className='ml-2 text-muted-foreground'>novel</span>}
+                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-13 max-md:hidden'>
+                    {releaseSpan(row) || <span className='text-muted-foreground'>–</span>}{row.kind === 'novel' && <span className='ml-2 text-muted-foreground'>novel</span>}
                   </TableCell>
                   <TableCell className='max-w-56 truncate py-1.5 text-muted-foreground max-lg:hidden' title={row.match ? anilistName(row.match) : undefined}>{row.match ? anilistName(row.match) : '–'}</TableCell>
-                  <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
+                  <TableCell numeric className='whitespace-nowrap py-1.5 max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
                   <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>
                   <TableCell className='py-1'>
                     <div className='flex justify-end gap-0.5'>

@@ -1,14 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { Film, Tv } from '@/icons';
 import { cn } from '@zonsh/ui';
+import { CORNER_TAG, StatusTag } from '@/components/status-tag';
 import type { DiscoverItem } from '@/lib/api';
 import { POSTER_IMG, posterSources } from '@/lib/posters';
 
 /**
  * A title found outside, as a poster with its name under it; one the library has is dimmed and says so. `actions` lie over the poster's foot under the pointer.
  */
-export function FoundPoster({ title, poster, kind, facts, have = false, isNew = false, eager = false, priority = false, onClick, label, actions }: {
+export function FoundPoster({ title, caption = title, poster, kind, facts, have = false, isNew = false, eager = false, priority = false, onClick, label, actions }: {
   title: string;
+  /** The name under it, where it is not the whole title. */
+  caption?: string;
   poster: string | null;
   kind: string;
   /** The line under the name. */
@@ -24,8 +27,8 @@ export function FoundPoster({ title, poster, kind, facts, have = false, isNew = 
   const [gone, setGone] = useState(false);
   return (
     <div className='poster-card group relative'>
-      <button type='button' onClick={onClick} aria-label={label} className='block w-full cursor-pointer text-left focus-ring'>
-        <span className='relative block aspect-[2/3] overflow-hidden rounded-[4px] bg-raised'>
+      <button type='button' onClick={onClick} aria-label={label} className='block w-full cursor-pointer text-left poster-focus'>
+        <span className='poster-edge block aspect-[2/3] overflow-hidden rounded-cover bg-raised'>
           {poster && !gone ? (
             <img
               {...posterSources(poster)}
@@ -38,11 +41,11 @@ export function FoundPoster({ title, poster, kind, facts, have = false, isNew = 
               alt=''
             />
           ) : <span className='flex size-full items-center justify-center text-muted-foreground'>{kind === 'movie' ? <Film className='size-6' /> : <Tv className='size-6' />}</span>}
-          {isNew && <span className='absolute left-0 top-1.5 bg-card/90 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold'>New</span>}
-          {have && <span className='absolute inset-x-0 bottom-0 bg-card/90 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-foreground-soft'>Have it</span>}
+          {isNew && <StatusTag variant='outline' className={cn(CORNER_TAG, 'absolute left-1.5 top-1.5 text-foreground')}>New</StatusTag>}
+          {have && <StatusTag variant='outline' className={cn(CORNER_TAG, 'absolute bottom-1.5 left-1.5')}>Have it</StatusTag>}
         </span>
-        <span className='mt-1.5 block truncate text-[13px] font-semibold leading-tight group-hover:text-brand' title={title}>{title}</span>
-        {facts != null && <span className='block truncate font-mono text-[12px] text-muted-foreground'>{facts}</span>}
+        <span className='mt-1.5 block truncate text-13 font-semibold' title={title}>{caption}</span>
+        {facts != null && <span className='block truncate font-mono text-12 text-muted-foreground'>{facts}</span>}
       </button>
       {actions}
     </div>

@@ -7,7 +7,7 @@ import {
 } from '@zonsh/ui';
 import { api, type LibraryMove, type LibraryMovePlan, type ServerDirKind, type ServerSeason, type ServerTitle } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { formatBytes } from '@/lib/utils';
+import { episodeName, formatBytes } from '@/lib/utils';
 
 // Anime is listed here too: this page is where anything already on the server
 // is added and renamed, whichever library it belongs to.
@@ -35,11 +35,12 @@ function rootName(path: string): { drive: string; name: string } {
   return { drive: /^\/mnt\/([a-z])\//i.exec(path)?.[1].toUpperCase() ?? '', name: path.split('/').filter(Boolean).pop() ?? path };
 }
 
-const ROW = 'group flex min-h-7 w-full items-center gap-1.5 px-3 text-left text-[13.5px]';
+const ROW = 'group flex min-h-7 pointer-coarse:min-h-(--row-h) w-full items-center gap-1.5 px-(--page-gutter) text-left text-13';
 
+/** Without width until its row is pointed at (or it is tabbed to): unseen, it cut every name short. */
 function RenameButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <Button size='icon-sm' variant='ghost' onClick={onClick} aria-label={label} title={label} className='ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'><Pencil /></Button>
+    <Button size='icon-sm' variant='ghost' onClick={onClick} aria-label={label} title={label} className='-my-1 shrink-0 pointer-fine:not-focus-visible:not-group-hover:-ml-1.5 pointer-fine:not-focus-visible:not-group-hover:w-0 pointer-fine:not-focus-visible:not-group-hover:min-w-0 pointer-fine:not-focus-visible:not-group-hover:overflow-hidden pointer-fine:not-focus-visible:not-group-hover:p-0 pointer-fine:not-focus-visible:not-group-hover:opacity-0'><Pencil /></Button>
   );
 }
 
@@ -63,26 +64,26 @@ function ShowRow({ it, onRename }: { it: ServerTitle; onRename: (target: RenameT
 
   return (
     <div>
-      <button type='button' onClick={() => void toggle()} disabled={!canExpand} aria-expanded={open} title={it.location ?? undefined} className={cn(ROW, 'focus-ring enabled:cursor-pointer enabled:hover:bg-card')}>
+      <button type='button' onClick={() => void toggle()} disabled={!canExpand} aria-expanded={open} title={it.location ?? undefined} className={cn(ROW, 'focus-inset enabled:cursor-pointer enabled:hover:bg-raised')}>
         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90', !canExpand && 'invisible')} aria-hidden='true' />
         <span className='truncate'>{it.name}</span>
       </button>
       {open && (
-        <div className='pb-1 pl-5'>
-          {seasons === null ? <Spinner className='mx-3 my-2 size-3.5' />
-            : seasons.length === 0 ? <p className='px-3 py-1 text-[13px] text-muted-foreground'>No episodes</p>
+        <div className='pb-1'>
+          {seasons === null ? <Spinner className='my-2 ml-[calc(var(--page-gutter)+18px)] size-3.5' />
+            : seasons.length === 0 ? <p className='py-1 pl-[calc(var(--page-gutter)+18px)] text-13 text-muted-foreground'>No episodes</p>
             : seasons.map((season) => {
               const shown = openSeasons[season.name] ?? seasons.length === 1;
               return (
                 <div key={season.name}>
-                  <button type='button' aria-expanded={shown} onClick={() => setOpenSeasons((current) => ({ ...current, [season.name]: !shown }))} className={cn(ROW, 'cursor-pointer text-[13px] text-foreground-soft hover:bg-card focus-ring')}>
-                    <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform', shown && 'rotate-90')} aria-hidden='true' />
+                  <button type='button' aria-expanded={shown} onClick={() => setOpenSeasons((current) => ({ ...current, [season.name]: !shown }))} className={cn(ROW, 'cursor-pointer pl-[calc(var(--page-gutter)+18px)] text-foreground-soft hover:bg-raised focus-inset')}>
+                    <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', shown && 'rotate-90')} aria-hidden='true' />
                     {season.name}
-                    <span className='font-mono text-[12.5px] text-muted-foreground'>{season.episodes.length}</span>
+                    <span className='font-mono text-12 text-muted-foreground'>{season.episodes.length}</span>
                   </button>
                   {shown && season.episodes.map((episode) => (
-                    <div key={episode.path} className={cn(ROW, 'pl-8 font-mono text-[12.5px] hover:bg-card')} title={episode.path}>
-                      <span className='truncate'>{episode.name}</span>
+                    <div key={episode.path} className={cn(ROW, 'pl-[calc(var(--page-gutter)+36px)] font-mono hover:bg-raised')} title={episode.path}>
+                      <span className='min-w-0 flex-1 truncate'>{episodeName(episode.name, it.name)}</span>
                       <RenameButton label='Rename the file' onClick={() => onRename({ kind: 'episode', name: episode.name, path: episode.path })} />
                       <span className='shrink-0 text-muted-foreground'>{episode.size ? formatBytes(episode.size) : ''}</span>
                     </div>
@@ -166,15 +167,15 @@ function Folder({ directory, items, dropTarget, expandable, renamable, revision,
   const { over, handlers } = useDropTarget(directory, dropTarget, onDrop);
   return (
     <section {...handlers} className={cn('pb-3', over && DROP)}>
-      <p className='sticky top-0 z-10 flex h-7 items-center justify-between gap-3 bg-raised px-3 font-mono text-[12.5px] text-foreground-soft'>
+      <p className='sticky top-0 z-10 flex h-7 items-center justify-between gap-3 bg-raised px-(--page-gutter) font-mono text-13 text-foreground-soft'>
         <span className='truncate' title={directory}>{directory}</span>
         <span className='shrink-0 text-muted-foreground'>{over ? 'Move here' : items.length}</span>
       </p>
       {items.map((it) => (
         <DragRow key={`${it.location ?? it.name}:${expandable ? revision : ''}`} it={it} moving={moving.has(it.location ?? '')}>
           {expandable ? <ShowRow it={it} onRename={onRename} /> : (
-            <div className={cn(ROW, 'pl-[1.65rem] hover:bg-card')} title={it.location ?? undefined}>
-              <span className='truncate'>{it.name}</span>
+            <div className={cn(ROW, 'pl-[calc(var(--page-gutter)+18px)] hover:bg-raised')} title={it.location ?? undefined}>
+              <span className='min-w-0 flex-1 truncate'>{it.name}</span>
               {renamable && it.present && it.location && <RenameButton label='Rename the folder and its file' onClick={() => onRename({ kind: 'movie', name: it.name, path: it.location! })} />}
             </div>
           )}
@@ -189,8 +190,8 @@ function RootChip({ directory, onDrop }: { directory: string; onDrop: (location:
   const { over, handlers } = useDropTarget(directory, true, onDrop);
   const { drive, name } = rootName(directory);
   return (
-    <span {...handlers} title={directory} className={cn('shrink-0 rounded-item bg-foreground/8 px-1.5 py-0.5 font-mono text-[12px] text-foreground-soft', over && DROP)}>
-      {drive && <span className='mr-1 text-muted-foreground'>{drive}</span>}{name}
+    <span {...handlers} title={directory} className={cn('shrink-0 rounded-item bg-lifted px-1 py-0.5 font-mono text-12 text-foreground-soft', over && DROP)}>
+      {drive && <span className='mr-0.5 text-muted-foreground'>{drive}</span>}{name}
     </span>
   );
 }
@@ -207,7 +208,7 @@ function Roots({ title, dirs, hint, busy, onAdd, onRemove }: {
         <PopoverTitle>{title}</PopoverTitle>
         <ul>
           {dirs.map((directory) => (
-            <li key={directory} className='flex items-center gap-2 border-b border-border font-mono text-[13px]'>
+            <li key={directory} className='flex items-center gap-2 border-b border-border font-mono text-13'>
               <span className='min-w-0 flex-1 truncate' title={directory}>{directory}</span>
               <Button size='icon-sm' variant='ghost' onClick={() => onRemove(directory)} disabled={busy} aria-label={'Remove ' + directory} title='Remove from bankai; its files stay'><Trash2 /></Button>
             </li>
@@ -245,13 +246,14 @@ function Column({ title, items, filter, expandable, renamable, directories, mana
   if (loose.length > 0) groups.push({ directory: 'Elsewhere', target: false, items: loose });
   return (
     <div className={cn('flex min-h-0 min-w-0 flex-col bg-card', className)}>
-      <div className='flex h-10 shrink-0 items-center gap-2 bg-card pl-3 pr-1.5'>
-        <h2 className='text-[15px]'>{title}</h2>
-        <span className='font-mono text-[12.5px] text-muted-foreground'>{needle ? `${filtered.length} of ${items.length}` : items.length}</span>
-        <span className='no-bar flex min-w-0 gap-1 overflow-x-auto'>{directories.map((directory) => <RootChip key={directory} directory={directory} onDrop={onDrop} />)}</span>
+      <div className='flex h-10 shrink-0 items-center gap-1.5 bg-card pl-(--page-gutter) pr-2.5'>
+        <h2 className='font-display text-20'>{title}</h2>
+        <span className='shrink-0 whitespace-nowrap font-mono text-12 text-muted-foreground'>{needle ? `${filtered.length} of ${items.length}` : items.length}</span>
+        <span className='no-bar fade-end flex min-w-0 gap-0.5 overflow-x-auto'>{directories.map((directory) => <RootChip key={directory} directory={directory} onDrop={onDrop} />)}</span>
         {manage}
       </div>
       <div data-keep-scroll={title} className='page-ground min-h-0 flex-1 overflow-y-auto'>
+        {needle && filtered.length === 0 && <p className='px-(--page-gutter) py-1.5 text-13 text-muted-foreground'>Nothing matches</p>}
         {groups.filter((group) => !needle || group.items.length).map((group) => (
           <Folder key={group.directory} directory={group.directory} items={group.items} dropTarget={group.target} expandable={expandable} renamable={renamable} revision={revision} moving={moving} onRename={onRename} onDrop={onDrop} />
         ))}
@@ -437,8 +439,8 @@ export default function Server() {
   const otherKind = proposal && proposal.from_kind !== proposal.to_kind;
 
   return (
-    <div className='-mx-(--page-gutter) -mb-3.5 flex h-[calc(100%+0.875rem)] min-h-0 flex-col'>
-      <div className='flex flex-wrap items-center gap-2 px-(--page-gutter) pb-3'>
+    <div className='-mx-(--page-gutter) -mb-(--page-bottom) flex h-[calc(100%+var(--page-bottom))] min-h-0 flex-col'>
+      <div className='control-line flex flex-wrap items-center gap-2 px-(--page-gutter) pb-3'>
         <InputGroup className='w-56 max-md:w-full'>
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder='Title' aria-label='Title' />
@@ -483,8 +485,8 @@ export default function Server() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           {proposal && (
-            <div className='flex flex-col gap-3 text-sm'>
-              <div className='flex flex-col gap-1 bg-field-surface px-3 py-2 font-mono text-[12.5px]'>
+            <div className='flex flex-col gap-3 text-13'>
+              <div className='flex flex-col gap-1 bg-field-surface px-3 py-2 font-mono text-13'>
                 <span className='truncate' title={proposal.source}>{proposal.source}</span>
                 <span className='flex items-center gap-1.5 truncate text-foreground' title={proposal.target}>
                   <MoveRight className='size-3.5 shrink-0 text-muted-foreground' /> {proposal.target}

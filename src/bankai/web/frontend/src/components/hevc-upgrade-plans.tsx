@@ -5,7 +5,7 @@ import { Checkbox } from '@zonsh/ui';
 function formatSize(bytes: number) {
   if (!bytes) return '—';
   const gib = bytes / 1024 ** 3;
-  return gib >= 1 ? gib.toFixed(1) + ' GB' : (bytes / 1024 ** 2).toFixed(0) + ' MB';
+  return gib >= 1 ? gib.toFixed(1) + ' GiB' : (bytes / 1024 ** 2).toFixed(0) + ' MiB';
 }
 
 function span(first: number, last: number) {
@@ -48,7 +48,7 @@ export function HevcUpgradePlans({
               }}
             />
             <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-              <span className='text-[13.5px] font-semibold break-words'>
+              <span className='row-name break-words'>
                 {plan.title}
                 {plan.detail_url && (
                   <a href={plan.detail_url} target='_blank' rel='noreferrer' className='ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground' aria-label='Open on Nyaa'>
@@ -56,13 +56,13 @@ export function HevcUpgradePlans({
                   </a>
                 )}
               </span>
-              <span className='font-mono text-[12.5px] text-muted-foreground'>
+              <span className='font-mono text-12 text-muted-foreground'>
                 <span className='text-foreground' title='What the release is taken for'>{plan.entry}</span>, {span(plan.first, plan.last)}, {formatSize(plan.size_bytes)}
-                {plan.keeps.length > 0 && <span className='text-transfer'>, German dub kept: {plan.keeps.join(', ')}</span>}
+                {plan.keeps.length > 0 && <span className='text-foreground'>, German dub kept: {plan.keeps.join(', ')}</span>}
               </span>
             </span>
           </label>
-          <ul className='mt-1 pl-[1.6rem] font-mono text-[12.5px] text-muted-foreground'>
+          <ul className='mt-1 pl-[1.6rem] font-mono text-12 text-muted-foreground'>
             {plan.replaces.map((row) => (
               <li key={row.path} className='grid grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem] gap-3' title={row.path}>
                 <span className='text-right text-foreground-soft'>{row.episode}</span>

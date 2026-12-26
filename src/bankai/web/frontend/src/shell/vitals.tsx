@@ -33,10 +33,10 @@ export function Vitals() {
   const slow = usage?.disks?.filter(driveSlow) ?? [];
   const cpu = usage?.cpu?.percent ?? 0;
   return (
-    <div className='flex shrink-0 flex-col gap-1.5 px-3 pb-3 pt-2 text-[12.5px] text-muted-foreground'>
+    <div className='flex shrink-0 flex-col gap-1.5 pb-3 pl-5 pr-3.5 pt-2 text-12 text-muted-foreground'>
       <Link to='/dashboard#machine' className='flex items-center gap-x-3 whitespace-nowrap rounded-md hover:text-foreground focus-ring'>
-        <span className='flex items-center gap-1' title='Download, MB/s'><ArrowDown className='size-3.5' /><span className='text-foreground'>{rate(usage?.network?.received_per_second)}</span></span>
-        <span className='flex items-center gap-1' title='Upload, MB/s'><ArrowUp className='size-3.5' />{rate(usage?.network?.sent_per_second)}</span>
+        <span className='flex items-center gap-2.5' title='Download, MiB/s'><ArrowDown className='size-4' /><span className='text-foreground'>{rate(usage?.network?.received_per_second)}</span></span>
+        <span className='flex items-center gap-1.5' title='Upload, MiB/s'><ArrowUp className='size-4' />{rate(usage?.network?.sent_per_second)}</span>
         {slow.length > 0
           ? <span className='ml-auto text-warning'>{slow.map((disk) => disk.letters.join('') + ':').join(' ')} slow</span>
           : cpu >= 90 && <span className='ml-auto text-warning'>CPU {Math.round(cpu)}%</span>}
@@ -45,7 +45,7 @@ export function Vitals() {
         <Vpn />
         <span className='ml-auto' />
         <Update />
-        <button type='button' onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Light' : 'Dark'} title={theme === 'dark' ? 'Light' : 'Dark'} className='flex size-7 cursor-pointer items-center justify-center rounded-md hover:bg-raised hover:text-foreground focus-ring'>
+        <button type='button' onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Light' : 'Dark'} title={theme === 'dark' ? 'Light' : 'Dark'} className='flex size-7 cursor-pointer max-lg:-mr-[10px] max-lg:size-[36px] items-center justify-center rounded-md hover:bg-nav-hover hover:text-foreground focus-ring'>
           {theme === 'dark' ? <Sun className='size-4' /> : <Moon className='size-4' />}
         </button>
       </div>
@@ -85,9 +85,13 @@ function Vpn() {
       onClick={() => void click()}
       disabled={connecting}
       title={status?.detail || (off ? 'VPN off: click to connect' : 'VPN')}
-      className={cn('flex h-7 cursor-pointer items-center gap-1.5 rounded-md focus-ring hover:text-foreground', off && 'rounded bg-destructive px-3 font-semibold text-background hover:text-background')}
+      className={cn('flex h-7 cursor-pointer items-center gap-2.5 max-lg:h-[36px] rounded-md focus-ring hover:text-foreground', off && 'rounded bg-destructive px-3 font-semibold text-background hover:text-background')}
     >
-      {connecting ? <Spinner className='size-3' /> : !off && <span aria-hidden='true' className={cn('size-1.5', connected ? 'bg-success' : 'bg-muted-foreground')} />}
+      {(connecting || !off) && (
+        <span className='flex w-4 justify-center'>
+          {connecting ? <Spinner className='size-3' /> : <span aria-hidden='true' className={cn('state-dot', connected ? 'bg-success' : 'bg-muted-foreground')} />}
+        </span>
+      )}
       {off ? 'VPN off' : 'VPN'}
     </button>
   );
@@ -137,7 +141,7 @@ function Update() {
       disabled={Boolean(working)}
       aria-label={label ?? 'Check for updates'}
       title={status?.error || status?.unavailable_reason || label || 'Check for updates'}
-      className={cn('flex h-7 min-w-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1 focus-ring hover:bg-raised hover:text-foreground', status?.available && 'text-success', status?.phase === 'failed' && 'text-warning')}
+      className={cn('flex h-7 min-w-7 cursor-pointer max-lg:h-[36px] max-lg:min-w-[36px] items-center justify-center gap-1.5 rounded-md px-1 focus-ring hover:bg-nav-hover hover:text-foreground', status?.available && 'text-success', status?.phase === 'failed' && 'text-warning')}
     >
       {working ? <Spinner className='size-3' /> : status?.available ? <ArrowUpCircle className='size-3.5' /> : status?.phase === 'failed' ? <AlertCircle className='size-3.5' /> : <RefreshCw className='size-4' />}
       {label}

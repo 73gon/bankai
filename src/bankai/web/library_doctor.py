@@ -39,7 +39,7 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
 
 
 def _gb(size: int) -> str:
-    return f"{size / 1e9:.1f} GB"
+    return f"{size / 1024**3:.1f} GiB"
 
 
 class _Titles:

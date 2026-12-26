@@ -96,7 +96,7 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
               disabled={busy}
             />
           )}
-          {magnet.trim() && !valid && <p className='text-[13px] text-warning'>Not a magnet link</p>}
+          {magnet.trim() && !valid && <p className='text-13 text-warning'>Not a magnet link</p>}
           {preview.state !== 'idle' && (
             <PreviewPanel
               preview={preview}
@@ -107,7 +107,7 @@ export function MagnetReplaceDialog({ open, count, what, paths, missing = [], sc
               onPick={(file, pick) => setPicks((current) => ({ ...current, [file]: { ...current[file], ...pick } }))}
             />
           )}
-          {confirm && <p className='text-sm text-warning'>{confirm}</p>}
+          {confirm && <p className='text-13 text-warning'>{confirm}</p>}
         </DialogBody>
         <DialogFooter>
           <Button variant='ghost' onClick={onClose} disabled={busy}>Cancel</Button>
@@ -207,21 +207,21 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
 }) {
   if (preview.state === 'asking') {
     return (
-      <p className='flex items-center gap-2 text-sm text-muted-foreground'>
+      <p className='flex items-center gap-2 text-13 text-muted-foreground'>
         <Spinner className='size-4' /> Asking the swarm for its files{preview.name ? ': ' + preview.name : ''}
       </p>
     );
   }
-  if (preview.state === 'failed') return <p className='text-sm text-warning'>{preview.error}</p>;
+  if (preview.state === 'failed') return <p className='text-13 text-warning'>{preview.error}</p>;
   if (preview.state !== 'ready') return null;
   const data = preview.data;
   const files = data.files ?? [];
   const replacing = files.filter((file) => file.replaces);
   const erai = data.known?.erai;
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-2 text-[13px]'>
-      <p className='text-[15px] font-semibold [overflow-wrap:anywhere]'>{data.name}</p>
-      <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[12.5px] text-muted-foreground'>
+    <div className='flex min-h-0 flex-1 flex-col gap-2 text-13'>
+      <p className='text-14 font-semibold [overflow-wrap:anywhere]'>{data.name}</p>
+      <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-12 text-muted-foreground'>
         <span>{formatBytes(data.size ?? 0)}</span>
         <span>{files.length} file{files.length === 1 ? '' : 's'}</span>
         <span title={data.info_hash}>{data.info_hash.slice(0, 12)}</span>
@@ -231,7 +231,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
         {data.known?.release && <StatusTag variant='muted' title={data.known.release.title}>bankai: {data.known.release.status}</StatusTag>}
       </p>
       {data.disc_image && (
-        <p className='text-xs text-warning'>
+        <p className='text-12 text-warning'>
           Blu-ray image: {data.disc_image.discs} disc{data.disc_image.discs === 1 ? '' : 's'}, {data.disc_image.long_streams} long stream{data.disc_image.long_streams === 1 ? '' : 's'}, no episode named. It downloads whole
           ({formatBytes(data.size ?? 0)}), then the {data.ticked} ticked episode{data.ticked === 1 ? ' is' : 's are'} taken by playlist order; a long extra in between shifts the numbers.
         </p>
@@ -241,7 +241,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
       ) : (
         <>
       {!data.disc_image && (
-        <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+        <div className='flex flex-wrap items-center gap-1.5 text-12'>
           {replacing.length ? (
             <>
               {data.covered! - (data.filled ?? 0) > 0 && <StatusTag variant='success'>Replaces {data.covered! - (data.filled ?? 0)}</StatusTag>}
@@ -258,7 +258,7 @@ function PreviewPanel({ preview, adjustable = false, targets = [], picks = {}, t
           Fills the dialog (80% of the window); what it leaves out is folded away below. */}
       {replacing.length > 0 && (
         <div className='min-h-40 flex-1 overflow-y-auto border-t border-border'>
-          <table className='w-full table-fixed text-[13px]'>
+          <table className='w-full table-fixed text-13'>
             <colgroup>
               <col className='w-20' />
               <col />
@@ -313,7 +313,7 @@ function LeftOut({ files }: { files: Array<{ path: string; name: string; size: n
     reasons.set(why, [...(reasons.get(why) ?? []), file]);
   }
   return (
-    <details className='text-[12.5px] text-muted-foreground'>
+    <details className='text-12 text-muted-foreground'>
       <summary className='cursor-pointer select-none hover:text-foreground'>
         {files.length} left out:{' '}
         {[...reasons.entries()].map(([why, rows]) => `${rows.length} ${why}`).join(', ')}
@@ -401,7 +401,7 @@ export function BulkPlace({ entry, onEntry, label = 'All files' }: {
   useCatalogs([entry]);
   return (
     <div className='flex items-center gap-1.5'>
-      <span className='shrink-0 text-[12.5px] text-muted-foreground'>{label}</span>
+      <span className='shrink-0 text-12 text-muted-foreground'>{label}</span>
       <EntryPicker entry={entry} catalog={catalogOf(entry)} onPick={onEntry} label={label + ': AniList entry'} className='w-72' />
     </div>
   );
@@ -472,7 +472,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
             items.push({ value: pick.target, label: target ? 'E' + String(target.anilist_episode).padStart(2, '0') + (target.title ? '  ' + target.title : '') : pick.target, hint: target?.label ?? '' });
           }
           return (
-            <div key={file.path} className={'flex items-center gap-2.5 border-b border-border py-1 text-[13px] ' + (bare ? 'last:border-0 ' : '')}>
+            <div key={file.path} className={'flex items-center gap-2.5 border-b border-border py-1 text-13 ' + (bare ? 'last:border-0 ' : '')}>
               <RowTick id={file.path} checked={pick.on} disabled={!pick.target} label={'Take ' + file.name} onChange={(on) => onPick(file.path, { on })} />
               <div className={'flex min-w-0 flex-1 items-baseline gap-2 ' + (pick.on ? '' : 'opacity-55')} title={file.path}>
                 {tag && <span className='w-14 shrink-0 font-mono font-medium text-foreground'>{tag}</span>}
@@ -496,9 +496,9 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
                         return (
                           <SelectItem key={item.value || 'none'} value={item.value}>
                             <span className='truncate'>{item.label}</span>
-                            {item.hint && <span className='ml-auto pl-2 font-mono text-[12px] text-muted-foreground'>{item.hint}</span>}
-                            {option && !option.file && <span className='pl-2 text-[12px] text-info'>new</span>}
-                            {option?.german && <span className='pl-2 text-[12px] text-warning'>German</span>}
+                            {item.hint && <span className='ml-auto pl-2 font-mono text-12 text-muted-foreground'>{item.hint}</span>}
+                            {option && !option.file && <span className='pl-2 text-12 text-info'>new</span>}
+                            {option?.german && <span className='pl-2 text-12 text-warning'>German</span>}
                           </SelectItem>
                         );
                       })}
@@ -513,7 +513,7 @@ export function AdjustTable({ files, targets, picks, twice, onPick, bare = false
         })}
       </div>
       {(twice.size > 0 || german > 0 || taken.length < files.length) && (
-        <p className='flex gap-4 py-1 font-mono text-[12.5px] text-muted-foreground'>
+        <p className='flex gap-4 py-1 font-mono text-12 text-muted-foreground'>
           <span>{taken.length} of {files.length} taken</span>
           {german > 0 && <span className='text-warning'>{german} with German replaced</span>}
           {twice.size > 0 && <span className='text-destructive'>an episode picked twice</span>}

@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useKept, useOnChange } from '@/lib/kept';
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRightToLine, Ban, Download, ExternalLink, FolderInput, FolderTree, Link2, ListOrdered, Merge, MoreHorizontal, Network, PanelRightOpen, Pencil, Plus, RotateCcw, Scissors, Star, StarOff, Trash2 } from '@/icons';
 import { inBackground, toast } from '@/lib/toast';
@@ -11,24 +11,25 @@ import {
 } from '@/lib/api';
 import { anilistMangaUrl, anilistName, anilistUrl, formatLabel } from '@/lib/anilist';
 import { formatBytes } from '@/lib/utils';
-import { AnimePoster } from '@/components/AnimePoster';
 import { MangaGraph } from '@/components/MangaGraph';
 import { MangaPickDialog } from '@/components/MangaPickDialog';
 import { MoveMangaFiles } from '@/components/MoveMangaFiles';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
-import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
+import { nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { StatusTag, type StatusVariant } from '@/components/status-tag';
 import { TruncatedText } from '@/components/TruncatedText';
 import { releaseSpan } from '@/pages/MangaReview';
+import { LibraryRows } from '@/components/library/library-rows';
 import { LibrarySplit } from '@/components/library-split';
 import { SelectionBar } from '@/components/selection-bar';
-import { TitleHead } from '@/components/title-head';
+import { TitleHead, TitleHeadSkeleton } from '@/components/title-head';
 import { CORNER_TAG, FooterStat, LibraryFooter, LibraryHeader, PosterCard, PosterOrder, PosterGrid, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
 import { ago } from '@/lib/time';
 import { useEscape } from '@/lib/use-escape';
 import {
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, 
   Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  Empty, EmptyDescription, EmptyTitle, Input, Menu, MenuContent, MenuItem, MenuTrigger, Progress, Skeleton,
+  Empty, EmptyDescription, EmptyTitle, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Progress, Skeleton,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
 } from '@zonsh/ui';
 
@@ -37,10 +38,6 @@ type Tab = 'library' | 'followed' | 'downloads' | 'match';
 type SortKey = 'title' | 'volumes' | 'chapters' | 'size' | 'state';
 
 const FIRST_DIRECTION: Record<SortKey, SortDir> = { title: 'asc', volumes: 'desc', chapters: 'desc', size: 'desc', state: 'asc' };
-// The table's lesser columns, by the table's own width.
-const COLUMN_CHAPTERS = 'hidden @3xl:table-cell';
-const COLUMN_SIZE = 'hidden @xl:table-cell';
-const COLUMN_STATE = 'hidden @lg:table-cell';
 
 const STATUS: Record<string, { label: string; variant: StatusVariant }> = {
   review: { label: 'To review', variant: 'review' },
@@ -60,7 +57,7 @@ function FiledNote({ release }: { release: MangaRelease }) {
   const reasons = [...new Set(left.map(([, why]) => why))];
   return (
     <span
-      className='font-mono text-[12.5px] text-muted-foreground'
+      className='font-mono text-12 text-muted-foreground'
       title={[...copied.map((name) => '+ ' + name), ...left.map(([name, why]) => `− ${name}: ${why}`)].join('\n')}
     >
       {copied.length} file{copied.length === 1 ? '' : 's'} filed
@@ -109,11 +106,11 @@ const SORTERS: Record<SortKey, (series: MangaSeries) => number | string> = {
 
 /** "12/24" and a meter of it; "?" where nothing says how many there are. */
 function CountMeter({ have, total, noun }: { have: number; total: number; noun: string }) {
-  if (!have && !total) return <span className='font-mono text-[12px] text-muted-foreground'>–</span>;
+  if (!have && !total) return <span className='font-mono text-12 text-muted-foreground'>–</span>;
   return (
     <div className='flex items-center gap-2'>
       <SegmentMeter className='w-[74px]' total={total || have} title={`${have} of ${total || '?'} ${noun}`} parts={rampParts(have, total || have)} />
-      <span className='font-mono text-[12px] text-muted-foreground'>{have}/{total || '?'}</span>
+      <span className='font-mono text-12 text-muted-foreground'>{have}/{total || '?'}</span>
     </div>
   );
 }
@@ -152,10 +149,10 @@ function Shelf({ breakdown, sizes, picked, onPick }: {
   const last = useRef<number | null>(null);
   const files = useMemo(() => [...new Set(breakdown.rows.flatMap((run) => run.names))], [breakdown]);
   const ticked = files.filter((name) => picked.has(name)).length;
-  if (breakdown.rows.length === 0) return <p className='py-8 text-center text-muted-foreground'>Nothing of it in the library yet.</p>;
+  if (breakdown.rows.length === 0) return <EmptyList>Nothing of it in the library yet</EmptyList>;
   return (
     <div className='flex flex-col gap-2'>
-      <div className='flex items-center gap-3 font-mono text-[12.5px] text-muted-foreground'>
+      <div className='flex items-center gap-3 font-mono text-12 text-muted-foreground'>
         {files.length > 0 && (
           <label className='flex cursor-pointer items-center gap-2'>
             <Checkbox nativeButton render={<button type='button' />} aria-label='Tick every file' checked={ticked === files.length} indeterminate={ticked > 0 && ticked < files.length} onCheckedChange={(on) => onPick(files, on)} />
@@ -179,15 +176,15 @@ function Shelf({ breakdown, sizes, picked, onPick }: {
           ].filter(Boolean).join('\n');
           const inside = (
             <>
-              <span className={cn('truncate text-[15px] font-semibold leading-none tracking-[-0.03em]', big.startsWith('ch') && 'text-[13px]')}>{big}</span>
-              <span className='truncate font-mono text-[12px] leading-tight opacity-75'>{small || (size ? formatBytes(size) : '')}{run.guessed && ' ~'}</span>
-              {run.note && <span aria-hidden='true' className='absolute right-1.5 top-1.5 size-1.5 rounded-full bg-warning' />}
+              <span className={cn('truncate font-semibold tracking-[-0.03em]', big.startsWith('ch') ? 'text-13' : 'text-14', 'leading-[16px]')}>{big}</span>
+              <span className={cn('truncate font-mono text-12', run.names.length > 0 && 'text-foreground-soft')}>{small || (size ? formatBytes(size) : '')}{run.guessed && ' ~'}</span>
+              {run.note && <span aria-hidden='true' className='absolute right-1.5 top-1.5 state-dot bg-warning' />}
             </>
           );
           return (
             <li key={(run.names[0] ?? 'missing') + '|' + run.from + '|' + index} className={cn(wide && 'col-span-2')}>
               {run.names.length === 0 ? (
-                <span className='flex h-12 flex-col justify-center gap-1 px-2.5 text-warning outline-1 -outline-offset-1 outline-dashed outline-warning/45' title='Missing'>{inside}</span>
+                <span className='flex h-12 flex-col justify-center gap-0.5 rounded-item px-2.5 text-warning outline-1 -outline-offset-1 outline-dashed outline-warning/45' title='Missing'>{inside}</span>
               ) : (
                 <button
                   type='button'
@@ -201,8 +198,8 @@ function Shelf({ breakdown, sizes, picked, onPick }: {
                     last.current = index;
                   }}
                   className={cn(
-                    'press relative flex h-12 w-full cursor-pointer flex-col justify-center gap-1 px-2.5 text-left focus-ring',
-                    on ? 'bg-brand text-brand-ink' : run.kind === 'chapter' ? 'bg-info/16 hover:bg-info/26' : 'bg-raised hover:bg-lifted',
+                    'press relative flex h-12 w-full cursor-pointer flex-col justify-center gap-0.5 rounded-item px-2.5 text-left focus-ring',
+                    on ? 'bg-lifted shadow-[inset_0_0_0_2px_var(--foreground)]' : run.kind === 'chapter' ? 'bg-info/16 hover:bg-info/26' : 'bg-raised hover:bg-lifted',
                   )}
                 >
                   {inside}
@@ -226,7 +223,7 @@ function CollectionActions({ nodes, root, collection, armed, busy, onArm, onAct 
   onArm: (id: number | null) => void;
   onAct: (work: () => Promise<MangaLayoutPlan>, done: string) => Promise<void>;
 }) {
-  const note = (text: string) => <p className='text-[13px] text-muted-foreground'>{text}</p>;
+  const note = (text: string) => <p className='text-13 text-muted-foreground'>{text}</p>;
   const members = nodes.filter((node) => node.in_collection || (!collection && node.anilist_id === root.anilist_id));
   const related = nodes.filter((node) => !members.includes(node));
   if (members.length > 0 && related.length > 0) return note('Pick entries of the collection or related ones, not both at once.');
@@ -460,8 +457,10 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
           </Empty>
         ) : detail === null ? (
           <div className='flex flex-col gap-4'>
-            <Skeleton className='h-72 w-full' />
-            <Skeleton className='h-96 w-full' />
+            <TitleHeadSkeleton cover />
+            <div className='grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1 pt-[26px]'>
+              {Array.from({ length: 14 }, (_, index) => <Skeleton key={index} shape='item' className='h-12 w-full' />)}
+            </div>
           </div>
         ) : (
           <>
@@ -478,7 +477,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                   <span>{formatLabel(detail.format)}</span>
                   {detail.status && <span className='first-letter:uppercase inline-block'>{detail.status.toLowerCase().replace(/_/g, ' ')}</span>}
                   {detail.authors.length > 0 && <span>{detail.authors.join(', ')}</span>}
-                  <span className='text-muted-foreground'>{detail.genres.slice(0, 4).join(', ')}</span>
+                  <span className='text-muted-foreground'>{detail.genres.slice(0, 3).join(', ')}</span>
                   {(detail.size ?? 0) > 0 && <span>{formatSize(detail.size ?? 0)}</span>}
                   <StatusTag variant={state.variant} title={state.title}>{state.label}</StatusTag>
                   {blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
@@ -496,7 +495,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                   )}
                   {/* A finished series the library has whole is not looked for: no releases to see, unless some still wait. */}
                   {(state.label !== 'Complete' || (detail.waiting ?? 0) > 0) && (
-                    <Button size='sm' variant='secondary' onClick={() => setReleasesOpen(true)}><Download data-icon='inline-start' /> Releases <span className='font-mono text-[12px] text-muted-foreground'>{detail.releases.length}</span></Button>
+                    <Button size='sm' variant='secondary' onClick={() => setReleasesOpen(true)}><Download data-icon='inline-start' /> Releases <span className='font-mono text-muted-foreground'>{detail.releases.length}</span></Button>
                   )}
                   <Button size='sm' variant='secondary' onClick={() => setGraphOpen(true)}><Network data-icon='inline-start' /> Relations</Button>
                   <Menu>
@@ -505,16 +504,17 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                       <MenuItem onClick={() => window.open(anilistMangaUrl(detail.anilist_id), '_blank', 'noreferrer')}><ExternalLink /> AniList</MenuItem>
                       {collection && <MenuItem onClick={() => setRenaming(collection.custom ?? collection.name)}><Pencil /> Rename the collection</MenuItem>}
                       {/* With books on disk it takes them too; asked first. */}
+                      {!blacklisted && <MenuSeparator />}
                       {!blacklisted && (detail.files.length > 0
-                        ? <MenuItem className='text-destructive' disabled={busy} onClick={() => setConfirmRemove(true)}><Trash2 /> Delete and blacklist</MenuItem>
-                        : <MenuItem className='text-destructive' disabled={busy} onClick={() => void act(() => api.blacklistMangaSeries(detail.anilist_id), name + ' blacklisted')}><Ban /> Blacklist</MenuItem>)}
+                        ? <MenuItem variant='destructive' disabled={busy} onClick={() => setConfirmRemove(true)}><Trash2 /> Delete and blacklist</MenuItem>
+                        : <MenuItem variant='destructive' disabled={busy} onClick={() => void act(() => api.blacklistMangaSeries(detail.anilist_id), name + ' blacklisted')}><Ban /> Blacklist</MenuItem>)}
                     </MenuContent>
                   </Menu>
                 </>
               )}
             />
             {collection && (
-              <ToggleGroup aria-label='Entry of the collection' className='flex-wrap [&>*]:flex-none' value={[String(detail.anilist_id)]} onValueChange={(values) => values[0] && onOpen(Number(values[0]))}>
+              <ToggleGroup aria-label='Entry of the collection' className='flex-wrap' value={[String(detail.anilist_id)]} onValueChange={(values) => values[0] && onOpen(Number(values[0]))}>
                 {collection.members.map((member) => (
                   <ToggleGroupItem
                     key={member.anilist_id}
@@ -535,7 +535,7 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                 </DialogHeader>
                 <DialogBody>
                 {detail.releases.length === 0 ? (
-                  <p className='py-6 text-center text-muted-foreground'>None found on nyaa yet.</p>
+                  <EmptyList>None found on nyaa yet</EmptyList>
                 ) : (
                   <Table variant='plain' size='sm'>
                     <TableHeader>
@@ -551,13 +551,13 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                       {detail.releases.map((release) => (
                         <TableRow key={release.info_hash}>
                           <TableCell className='max-w-xl'>
-                            <TruncatedText text={release.title} className='line-clamp-2 break-words text-[13px]' />
-                            {releaseSpan(release) && <span className='font-mono text-[12.5px] text-muted-foreground'>{releaseSpan(release)}</span>}
+                            <TruncatedText text={release.title} className='line-clamp-2 break-words text-13' />
+                            {releaseSpan(release) && <span className='font-mono text-12 text-muted-foreground'>{releaseSpan(release)}</span>}
                             {release.status === 'done' && release.copied && <span className='block'><FiledNote release={release} /></span>}
                           </TableCell>
                           <TableCell><ReleaseStatus release={release} /></TableCell>
-                          <TableCell className='whitespace-nowrap text-right font-mono text-[12.5px]'>{formatBytes(release.size_bytes)}</TableCell>
-                          <TableCell className='whitespace-nowrap font-mono text-[12.5px] text-muted-foreground'>{ago(release.found_at)}</TableCell>
+                          <TableCell className='whitespace-nowrap text-right font-mono text-13'>{formatBytes(release.size_bytes)}</TableCell>
+                          <TableCell className='whitespace-nowrap font-mono text-13 text-muted-foreground'>{ago(release.found_at)}</TableCell>
                           <TableCell>
                             <div className='flex justify-end gap-1'>
                               {release.status === 'review' && (
@@ -615,15 +615,15 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                   )}
                   {/* What can be done with the picked entries, over the graph, as the anime library's. */}
                   {pickedNodes.length > 0 && (
-                    <div className='absolute right-3 top-3 z-20 flex max-h-[calc(100%-24px)] w-72 flex-col gap-3 overflow-y-auto rounded-lg bg-popover p-3 text-[13px] shadow-[0_10px_40px_rgb(0_0_0/0.3)]'>
+                    <div className='absolute right-3 top-3 z-20 flex max-h-[calc(100%-24px)] w-72 flex-col gap-3 overflow-y-auto rounded-lg bg-popover p-3 text-13 shadow-overlay'>
                       <ul className='flex flex-col gap-1.5'>
                         {pickedNodes.map((node) => (
                           <li key={node.anilist_id} className='min-w-0'>
                             <span className='block break-words text-foreground'>{node.title}</span>
-                            <span className='block truncate font-mono text-[12px] text-muted-foreground'>
+                            <span className='block truncate font-mono text-12 text-muted-foreground'>
                               {[formatLabel(node.format), node.year, node.on_disk ? null : 'not in the library'].filter(Boolean).join(', ')}
                             </span>
-                            {!node.in_collection && node.collection_name && <span className='block break-words text-[12px] text-brand'>In {node.collection_name}</span>}
+                            {!node.in_collection && node.collection_name && <span className='block break-words text-12 text-brand'>In {node.collection_name}</span>}
                           </li>
                         ))}
                       </ul>
@@ -670,23 +670,23 @@ function SeriesView({ id, onOpen, onChanged }: { id: number | null; onOpen: (id:
                 </form>
               </DialogContent>
             </Dialog>
-            <Dialog open={confirmRemove} onOpenChange={(open) => { if (!open) setConfirmRemove(false); }}>
-              <DialogContent size='sm'>
-                <DialogHeader>
-                  <DialogTitle>Remove {name}?</DialogTitle>
-                  <DialogDescription>
-                    {detail.files.length} book{detail.files.length === 1 ? '' : 's'}, {formatBytes(detail.files.reduce((sum, file) => sum + file.size, 0))}, deleted from disk for good.
+            <AlertDialog open={confirmRemove} onOpenChange={(open) => { if (!open) setConfirmRemove(false); }}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {detail.files.length} book{detail.files.length === 1 ? '' : 's'}, {formatBytes(detail.files.reduce((sum, file) => sum + file.size, 0))}, gone from disk for good.
                     The series is blacklisted and its downloads stop.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
                   <Button variant='secondary' onClick={() => setConfirmRemove(false)}>Cancel</Button>
                   <Button variant='destructive' onClick={() => void removeSeries()}>
                     <Trash2 data-icon='inline-start' /> Delete and blacklist
                   </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <MoveMangaFiles
               from={{ id: detail.anilist_id, name }}
               files={moving}
@@ -780,7 +780,7 @@ function SeriesGrid({ items, onOpen, current }: { items: Row[]; current: number 
           cover={series.cover}
           title={anilistName(series)}
           onOpen={() => onOpen(series.anilist_id)}
-          current={series.anilist_id === current}
+          current={isOpen(series, current)}
           year={series.collection ? undefined : series.year}
           topLeft={series.kind === 'novel' ? <StatusTag variant='outline' className={CORNER_TAG}>Light novel</StatusTag> : null}
           topRight={(series.waiting ?? 0) > 0 ? <StatusTag variant='warning' className={CORNER_TAG}>{series.waiting} to review</StatusTag> : null}
@@ -797,60 +797,46 @@ function SeriesGrid({ items, onOpen, current }: { items: Row[]; current: number 
 }
 
 function SeriesTable({ items, sort, onSort, onOpen, split = false, current = null }: { items: Row[]; sort: SortState<SortKey> | null; onSort: (key: SortKey) => void; onOpen: (id: number) => void; split?: boolean; current?: number | null }) {
+  const open = split ? items.find((series) => isOpen(series, current)) : undefined;
   return (
-    // In its own container, as the anime library's; the header stays put as it scrolls. Plain,
-    // across the page's whole width: through its gutter, the cells' padding lining up with it.
-    <Table variant='plain' size='sm' containerProps={{ className: split ? 'page-ground @container h-full overflow-auto' : 'page-ground @container min-h-0 flex-1 overflow-auto', 'data-keep-scroll': 'rows' } as object}>
-      <TableHeader className='sticky top-0 z-10 bg-card'>
-        <TableRow>
-          <SortHeader label='Series' column='title' sort={sort} onSort={onSort} className='w-full' />
-          <SortHeader label='Volumes' column='volumes' sort={sort} onSort={onSort} />
-          <SortHeader label='Chapters' column='chapters' sort={sort} onSort={onSort} className={COLUMN_CHAPTERS} />
-          <SortHeader label='Size' column='size' sort={sort} onSort={onSort} align='right' className={COLUMN_SIZE} />
-          <SortHeader label='State' column='state' sort={sort} onSort={onSort} className={COLUMN_STATE} />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((series) => {
-          const name = anilistName(series);
-          const state = seriesHolding(series);
-          return (
-            <TableRow
-              key={series.anilist_id}
-              tabIndex={0}
-              onClick={() => onOpen(series.anilist_id)}
-              aria-current={split && isOpen(series, current) ? 'true' : undefined}
-              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(series.anilist_id); } }}
-              className='data-row cursor-pointer aria-current:bg-lifted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-control-focus'
-            >
-              <TableCell className='max-w-0'>
-                <div className='flex items-center gap-2.5'>
-                  <AnimePoster url={series.cover} title={name} className='w-7 shrink-0 rounded-[4px]' />
-                  <span className='truncate font-semibold text-foreground' title={name}>{name}</span>
-                  <span className='shrink-0 font-mono text-[12px] text-muted-foreground'>{series.collection ? `${series.collection.members.length} entries, ${yearSpan(series.collection.members)}` : series.year}</span>
-                </div>
-              </TableCell>
-              <TableCell>
-                <CountMeter have={series.owned_volumes ?? 0} total={series.volumes ?? Math.max(series.owned_volumes ?? 0, series.last_volume ?? 0)} noun='volumes' />
-              </TableCell>
-              <TableCell className={COLUMN_CHAPTERS}>
-                {series.count?.unit === 'chapter'
-                  ? <CountMeter have={series.count.have} total={series.count.total} noun='chapters' />
-                  : <span className='font-mono text-[12px] text-muted-foreground'>–</span>}
-              </TableCell>
-              <TableCell numeric className={cn(COLUMN_SIZE, 'whitespace-nowrap')}>{formatSize(series.size ?? 0)}</TableCell>
-              <TableCell className={COLUMN_STATE}>
-                <div className='flex flex-wrap items-center gap-1.5 @5xl:flex-nowrap @5xl:whitespace-nowrap'>
-                  <StatusTag variant={state.variant} title={state.title}>{state.label}</StatusTag>
-                  {(series.waiting ?? 0) > 0 && <StatusTag variant='warning'>{series.waiting} to review</StatusTag>}
-                  {series.kind === 'novel' && <StatusTag variant='muted'>Light novel</StatusTag>}
-                </div>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <LibraryRows<Row, SortKey>
+      rows={items}
+      titleKey='title'
+      titleLabel='Series'
+      sort={sort}
+      onSort={onSort}
+      idOf={(series) => String(series.anilist_id)}
+      title={anilistName}
+      year={(series) => (series.collection ? [`${series.collection.members.length} entries`, yearSpan(series.collection.members)].filter(Boolean).join(', ') : series.year)}
+      poster={(series) => series.cover}
+      current={open ? String(open.anilist_id) : null}
+      onOpen={(series) => onOpen(series.anilist_id)}
+      className={split ? 'h-full' : 'bleed !px-0 min-h-0 flex-1'}
+      columns={[
+        {
+          key: 'volumes', label: 'Volumes', width: '8.5rem', from: 460, under: true,
+          cell: (series) => <CountMeter have={series.owned_volumes ?? 0} total={series.volumes ?? Math.max(series.owned_volumes ?? 0, series.last_volume ?? 0)} noun='volumes' />,
+        },
+        {
+          key: 'chapters', label: 'Chapters', width: '9.5rem', from: 760,
+          cell: (series) => (series.count?.unit === 'chapter' ? <CountMeter have={series.count.have} total={series.count.total} noun='chapters' /> : <span className='text-12 text-muted-foreground'>–</span>),
+        },
+        {
+          key: 'state', label: 'State', width: '15rem', from: 900, under: true,
+          cell: (series) => {
+            const state = seriesHolding(series);
+            return (
+              <span data-tags className='inline-flex items-center gap-1.5'>
+                <StatusTag variant={state.variant} title={state.title}>{state.label}</StatusTag>
+                {(series.waiting ?? 0) > 0 && <StatusTag variant='warning'>{series.waiting} to review</StatusTag>}
+                {series.kind === 'novel' && <StatusTag variant='muted'>Light novel</StatusTag>}
+              </span>
+            );
+          },
+        },
+        { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 430, cell: (series) => (series.size ? formatSize(series.size) : '–') },
+      ]}
+    />
   );
 }
 
@@ -924,13 +910,14 @@ export default function MangaLibrary() {
     const pick = (items: MangaSeries[]): Row[] => {
       const kept = grouped(items.filter((series) =>
         !needle || [series.name, series.romaji, series.english, series.folder].some((text) => (text ?? '').toLocaleLowerCase().includes(needle))), data?.collections ?? []);
-      if (!sort) return kept;
-      const key = SORTERS[sort.key];
+      // By title until a column is chosen, as the headings and the posters' menu say (the server's order is another).
+      const by = sort ?? { key: 'title' as const, dir: 'asc' as const };
+      const key = SORTERS[by.key];
       return [...kept].sort((a, b) => {
         const left = key(a);
         const right = key(b);
         const order = typeof left === 'string' ? left.localeCompare(String(right)) : left - (right as number);
-        return sort.dir === 'asc' ? order : -order;
+        return by.dir === 'asc' ? order : -order;
       });
     };
     return { series: pick(data?.series ?? []), followed: pick(data?.followed ?? []) };
@@ -963,12 +950,12 @@ export default function MangaLibrary() {
         <DialogHeader>
           <DialogTitle>Folders by collection</DialogTitle>
         </DialogHeader>
-        <DialogBody className='flex flex-col gap-4 text-[13px]'>
+        <DialogBody className='flex flex-col gap-4 text-13'>
           {layout && layout.folders.length > 0 && (
             <div className='flex flex-col gap-1'>
               <p className='font-semibold text-foreground'>{layout.folders.length} folder{layout.folders.length === 1 ? '' : 's'} move</p>
               {layout.folders.map((move) => (
-                <p key={move.anilist_id} className='font-mono text-[12.5px] text-muted-foreground'>{move.from} <span className='text-foreground'>→</span> {move.to}</p>
+                <p key={move.anilist_id} className='font-mono text-12 text-muted-foreground'>{move.from} <span className='text-foreground'>→</span> {move.to}</p>
               ))}
             </div>
           )}
@@ -976,7 +963,7 @@ export default function MangaLibrary() {
             <div className='flex flex-col gap-1'>
               <p className='font-semibold text-foreground'>{layout.files.length} book{layout.files.length === 1 ? '' : 's'} renamed</p>
               {layout.files.map((rename) => (
-                <p key={rename.folder + '/' + rename.from} className='font-mono text-[12.5px] text-muted-foreground'>{rename.folder}: {rename.from} <span className='text-foreground'>→</span> {rename.to}</p>
+                <p key={rename.folder + '/' + rename.from} className='font-mono text-12 text-muted-foreground'>{rename.folder}: {rename.from} <span className='text-foreground'>→</span> {rename.to}</p>
               ))}
             </div>
           )}
@@ -984,7 +971,7 @@ export default function MangaLibrary() {
             <div className='flex flex-col gap-1'>
               <p className='font-semibold text-foreground'>{layout.skipped.length} left as they are</p>
               {layout.skipped.map((skip) => (
-                <p key={skip.from + skip.to} className='font-mono text-[12.5px] text-muted-foreground'>{skip.from} → {skip.to}: {skip.why}</p>
+                <p key={skip.from + skip.to} className='font-mono text-12 text-muted-foreground'>{skip.from} → {skip.to}: {skip.why}</p>
               ))}
             </div>
           )}
@@ -1032,19 +1019,14 @@ export default function MangaLibrary() {
     ['downloads', 'Downloads', active],
     ...((data?.unmatched.length ?? 0) > 0 ? [['match', 'To match', data!.unmatched.length] as [Tab, string, number]] : []),
   ];
-  const nothing = (text: string) => (
-    <Empty>
-      <EmptyMark />
-      <EmptyTitle>{text}</EmptyTitle>
-    </Empty>
-  );
+  const nothing = (text: string) => <EmptyList>{text}</EmptyList>;
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
       <LibraryHeader
         lead={(
           <ToggleGroup aria-label='List' value={[tab]} onValueChange={(values) => values[0] && setTab(values[0] as Tab)}>
             {lists.map(([value, label, count]) => (
-              <ToggleGroupItem key={value} value={value}>{label} <span className={cn('font-mono text-[11.5px]', value === 'match' ? 'text-warning' : 'text-muted-foreground')}>{count}</span></ToggleGroupItem>
+              <ToggleGroupItem key={value} value={value}>{label} <span className={cn('font-mono', value === 'match' ? 'text-warning' : 'text-muted-foreground')}>{count}</span></ToggleGroupItem>
             ))}
           </ToggleGroup>
         )}
@@ -1062,7 +1044,7 @@ export default function MangaLibrary() {
       {data === null ? <Skeleton className='h-96 w-full' /> : tab === 'library' ? (
         data.series.length === 0 ? nothing('No series yet') : (
           <>
-            {listing(shown.series)}
+            {shown.series.length === 0 ? <div className='min-h-0 flex-1'>{nothing('Nothing matches')}</div> : listing(shown.series)}
             <LibraryFooter>
               <FooterStat value={shown.series.length}>series{shown.series.length !== data.series.length ? ` of ${data.series.length}` : ''}</FooterStat>
               <FooterStat value={totals.volumes.toLocaleString('en')}>volumes</FooterStat>
@@ -1072,7 +1054,7 @@ export default function MangaLibrary() {
           </>
         )
       ) : tab === 'followed' ? (
-        data.followed.length === 0 ? nothing('Nothing followed beyond the library') : listing(shown.followed)
+        data.followed.length === 0 ? nothing('Nothing followed beyond the library') : shown.followed.length === 0 ? nothing('Nothing matches') : listing(shown.followed)
       ) : tab === 'downloads' ? (
         data.downloads.length === 0 ? nothing('No downloads') : (
           <Table variant='plain' size='sm'>
@@ -1087,12 +1069,12 @@ export default function MangaLibrary() {
             <TableBody>
               {data.downloads.map((release) => (
                 <TableRow key={release.info_hash} className='data-row cursor-pointer' onClick={() => release.anilist_id && open(release.anilist_id)}>
-                  <TableCell className='w-[38%] max-w-0'><span className='block truncate font-semibold' title={release.name || release.title}>{release.name || release.title}</span></TableCell>
-                  <TableCell className='w-[42%] max-w-0 max-md:hidden'><span className='block truncate font-mono text-[12.5px] text-foreground-soft' title={release.title}>{release.title}</span></TableCell>
+                  <TableCell className='w-[38%] max-w-0'><span className='block truncate row-name' title={release.name || release.title}>{release.name || release.title}</span></TableCell>
+                  <TableCell className='w-[42%] max-w-0 max-md:hidden'><span className='block truncate font-mono text-13 text-foreground-soft' title={release.title}>{release.title}</span></TableCell>
                   <TableCell>
                     <span className='flex items-center gap-2 whitespace-nowrap'>
                       <ReleaseStatus release={release} />
-                      {release.status === 'downloading' && release.progress != null && <><Progress className='w-24' value={Math.round(release.progress * 100)} /><span className='font-mono text-[12.5px]'>{Math.round(release.progress * 100)}%</span></>}
+                      {release.status === 'downloading' && release.progress != null && <><Progress className='w-24' value={Math.round(release.progress * 100)} /><span className='font-mono text-13'>{Math.round(release.progress * 100)}%</span></>}
                       {release.status === 'done' && release.copied && <FiledNote release={release} />}
                       {release.status === 'failed' && (
                         <Button
@@ -1109,7 +1091,7 @@ export default function MangaLibrary() {
                         </Button>
                       )}
                     </span>
-                    {release.status === 'failed' && release.error && <span className='block max-w-96 truncate text-[12.5px] text-destructive' title={release.error}>{release.error}</span>}
+                    {release.status === 'failed' && release.error && <span className='block max-w-96 truncate text-13 text-destructive' title={release.error}>{release.error}</span>}
                   </TableCell>
                   <TableCell numeric className='whitespace-nowrap max-sm:hidden'>{formatBytes(release.size_bytes)}</TableCell>
                 </TableRow>
@@ -1120,7 +1102,7 @@ export default function MangaLibrary() {
       ) : (
         <ul className='bleed border-t border-border'>
           {data.unmatched.map((folder) => (
-            <li key={folder.kind + '/' + folder.folder} className='flex min-h-9 items-center gap-3 border-b border-border text-[13px]'>
+            <li key={folder.kind + '/' + folder.folder} className='flex min-h-9 items-center gap-3 border-b border-border text-13'>
               <span className='min-w-0 truncate font-mono'>{folder.folder}</span>
               {folder.kind === 'novel' && <StatusTag variant='muted'>Light novel</StatusTag>}
               <Button size='sm' variant='secondary' className='ml-auto' onClick={() => setMatchFolder(folder)}><Link2 data-icon='inline-start' /> Match</Button>

@@ -12,7 +12,8 @@ import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
 import {
-  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, 
+  Button, Dialog, DialogContent, DialogHeader, DialogTitle,
   InputGroup, InputGroupAddon, InputGroupInput, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
 } from '@zonsh/ui';
@@ -281,7 +282,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
                 <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>
               ))}
             </ToggleGroup>
-            {visible.length !== items.length && <span className='font-mono text-[12.5px] text-muted-foreground'>{visible.length}</span>}
+            {visible.length !== items.length && <span className='font-mono text-12 text-muted-foreground'>{visible.length}</span>}
             <ToggleGroup aria-label='View' className='ml-auto' value={[view]} onValueChange={(values) => { if (values[0]) setView(values[0] as View); }}>
               {([['grid', LayoutGrid, 'Grid'], ['table', Rows3, 'Table']] as const).map(([value, Icon, label]) => (
                 <ToggleGroupItem key={value} value={value} icon={<Icon />} aria-label={label} title={label} />
@@ -307,9 +308,9 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
           onClose={() => setSheet(false)}
           list={(
             <>
-            <div className='px-4 pb-4 [--page-gutter:1rem] empty:hidden'><UnsortedFiles onCount={setUnsorted} /></div>
+            <div className='px-(--table-edge) pb-4 [--page-gutter:var(--table-edge)] empty:hidden'><UnsortedFiles onCount={setUnsorted} /></div>
             <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-              <TableHeader className='bg-card max-md:hidden xl:sticky xl:top-12 xl:z-10'>
+              <TableHeader className='bg-card max-md:hidden xl:sticky xl:top-(--bar-h) xl:z-10'>
                 <TableRow>
                   <TableHead className='w-10 pr-0'><span className='sr-only'>Cover</span></TableHead>
                   <TableHead>Show</TableHead>
@@ -347,7 +348,7 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
         />
       ) : view === 'table' ? (
         <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-          <TableHeader className='bg-card xl:sticky xl:top-12 xl:z-10'>
+          <TableHeader className='bg-card xl:sticky xl:top-(--bar-h) xl:z-10'>
             <TableRow>
               <TableHead>Show</TableHead>
               <TableHead className='max-md:hidden'>On Erai-raws</TableHead>
@@ -360,15 +361,15 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
               <TableRow key={item.key} className='[&>td]:py-1'>
                 <TableCell className='max-w-0 w-2/5'>
                   <span className='flex min-w-0 items-center gap-2.5'>
-                    <AnimePoster url={item.poster_url} title={item.title} className='w-6 shrink-0 rounded-[4px]' />
-                    <span className='truncate font-semibold' title={item.title}>{item.title}</span>
-                    {item.year ? <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span> : null}
+                    <AnimePoster url={item.poster_url} title={item.title} className='w-6 shrink-0 rounded-cover' />
+                    <span className='truncate row-name' title={item.title}>{item.title}</span>
+                    {item.year ? <span className='shrink-0 font-mono text-12 text-muted-foreground'>{item.year}</span> : null}
                   </span>
                 </TableCell>
-                <TableCell className='w-1/3 max-w-0 truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden' title={item.source_title}>{item.source_title}</TableCell>
-                <TableCell className='max-w-0 truncate max-md:hidden'>
+                <TableCell className='w-[30%] max-w-0 truncate font-mono text-13 text-muted-foreground max-md:hidden' title={item.source_title}>{item.source_title}</TableCell>
+                <TableCell className='w-[30%] max-w-0 truncate font-mono text-13 max-md:hidden'>
                   {item.linked
-                    ? <a className='text-foreground-soft hover:text-brand' href={anilistUrl(item.anilist_id!)} target='_blank' rel='noreferrer'>{item.anilist_title || 'id ' + item.anilist_id}</a>
+                    ? <a className='text-muted-foreground hover:text-foreground hover:underline focus-ring' title={item.anilist_title ?? undefined} href={anilistUrl(item.anilist_id!)} target='_blank' rel='noreferrer'>{item.anilist_title || 'id ' + item.anilist_id}</a>
                     : <StatusTag variant='warning'>Not linked</StatusTag>}
                 </TableCell>
                 <TableCell className='w-20'>
@@ -447,22 +448,22 @@ export default function AnimeReview({ blacklist = false }: { blacklist?: boolean
         action='Choose'
       />
 
-      <Dialog open={purgeTarget !== null} onOpenChange={(open) => { if (!open) setPurgeTarget(null); }}>
-        <DialogContent data-confirm>
-          <DialogHeader>
-            <DialogTitle>Discard {purgeTarget?.title} and delete its files?</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={purgeTarget !== null} onOpenChange={(open) => { if (!open) setPurgeTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard {purgeTarget?.title} and delete its files?</AlertDialogTitle>
+            <AlertDialogDescription>
               Every season of it: no more searches, its torrents and every episode in the library deleted. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setPurgeTarget(null)}>Cancel</Button>
             <Button variant='destructive' onClick={() => void confirmPurge()}>
               <Trash2 data-icon='inline-start' /> <span className='truncate'>Discard and delete</span>
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -499,18 +500,18 @@ const HeldRow = memo(function HeldRow({ item, focused, busy, on }: { item: Anime
   const { reasons, batch } = traitsOf(item);
   return (
     <TableRow id={rowId(item.key)} className={rowClass} data-focused={focused ? '' : undefined} onClick={(event) => on.click(item.key, event)}>
-      <TableCell className='w-10 pr-0'><AnimePoster url={item.poster_url} title={item.title} className='w-6 rounded-[4px] max-md:w-9' /></TableCell>
+      <TableCell className='w-10 pr-0'><AnimePoster url={item.poster_url} title={item.title} className='w-6 rounded-cover max-md:w-9' /></TableCell>
       <TableCell className='w-[45%] max-w-0 max-md:w-full'>
         <span className='flex min-w-0 items-center gap-2'>
-          <span className='truncate text-[13.5px] font-semibold' title={item.title}>{item.title}</span>
-          {item.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{item.year}</span>}
-          {seasonsOf(item) && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{seasonsOf(item)}</span>}
+          <span className='truncate row-name' title={item.title}>{item.title}</span>
+          {item.year && <span className='shrink-0 font-mono text-12 text-muted-foreground'>{item.year}</span>}
+          {seasonsOf(item) && <span className='shrink-0 font-mono text-12 text-muted-foreground max-md:hidden'>{seasonsOf(item)}</span>}
         </span>
-        <span className='line-clamp-2 text-[12.5px] text-warning md:hidden'>{reasons.join(', ')}</span>
+        <span className='line-clamp-2 text-13 text-warning md:hidden'>{reasons.join(', ')}</span>
       </TableCell>
-      <TableCell className='w-[55%] max-w-0 truncate text-[12.5px] text-warning max-md:hidden' title={reasons.join(', ')}>{reasons.join(', ')}</TableCell>
-      <TableCell numeric className='font-mono text-[12.5px] max-md:hidden'>{item.release_count || 1}</TableCell>
-      <TableCell numeric className='font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{ago(item.updated_at)}</TableCell>
+      <TableCell className='w-[55%] max-w-0 truncate text-13 text-warning max-md:hidden' title={reasons.join(', ')}>{reasons.join(', ')}</TableCell>
+      <TableCell numeric className='font-mono text-13 max-md:hidden'>{item.release_count || 1}</TableCell>
+      <TableCell numeric className='font-mono text-13 text-muted-foreground max-md:hidden'>{ago(item.updated_at)}</TableCell>
       <TableCell className='w-24 max-md:w-auto'>
         <div className={rowActions}>
           {batch && <RowButton disabled={busy} onClick={() => on.batch(item)} label={'Download the batch of ' + item.title} title='Download the batch'><Download /></RowButton>}
@@ -578,7 +579,7 @@ function HeldPanel({ item, backdrop, busy, busyFor, onBatch, onThisBatch, onHave
         </>
       )}
     >
-      {reasons.length > 0 && <ul className='flex flex-col gap-1 text-[13px] text-warning'>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+      {reasons.length > 0 && <ul className='flex flex-col gap-1 text-13 text-warning'>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
       {releases === null ? <Spinner className='size-4' /> : releases.length > 0 && (
         <ReleaseList count={releases.length}>
           {releases.map((release) => (

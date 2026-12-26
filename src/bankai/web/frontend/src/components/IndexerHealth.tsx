@@ -58,23 +58,23 @@ export function IndexerHealth() {
       {!data ? <Skeleton className='h-24' /> : !data.reachable ? (
         <p className='border-t border-border py-3 text-destructive'>Prowlarr did not answer: {data.error}</p>
       ) : (
-        <ul className='grid gap-x-10 border-t border-border sm:grid-cols-2 xl:grid-cols-3'>
+        <ul className='grid gap-x-8 border-t border-border sm:grid-cols-2 xl:grid-cols-3'>
           {rows.map((row) => {
             const state = STATE[row.state];
             const share = row.queries - row.failed > 0 ? Math.round((row.found / (row.queries - row.failed)) * 100) : null;
             return (
-              <li key={row.id} className='flex min-w-0 flex-col border-b border-border py-1.5' title={row.advice}>
-                <span className='flex items-baseline gap-2 text-[13px]'>
-                  <span className={'size-1.5 rounded-full shrink-0 self-center ' + DOT[state.variant]} aria-hidden='true' />
+              <li key={row.id} className='flex min-w-0 flex-col py-1.5 shadow-line' title={row.advice}>
+                <span className='flex items-baseline gap-2 text-13'>
+                  <span className={'state-dot self-center ' + DOT[state.variant]} aria-hidden='true' />
                   <span className='truncate font-semibold'>{row.name}</span>
-                  <span className={'shrink-0 text-[12.5px] ' + (row.state === 'ok' ? 'sr-only' : 'text-muted-foreground')}>{state.label}</span>
-                  <span className='ml-auto shrink-0 font-mono text-[12.5px] text-muted-foreground'>
-                    {row.queries} asked, <span className={share === 0 ? 'text-destructive' : 'text-foreground'}>{share == null ? '–' : share + '%'}</span> found
+                  <span className={'shrink-0 text-12 ' + (row.state === 'ok' ? 'sr-only' : 'text-muted-foreground')}>{state.label}</span>
+                  <span className='ml-auto shrink-0 font-mono text-12 text-muted-foreground'>
+                    {(row.queries > 0 || row.state === 'ok') && <>{row.queries} asked, <span className={share === 0 ? 'text-destructive' : 'text-foreground'}>{share == null ? '–' : share + '%'}</span> found</>}
                     {row.failed > 0 && <span className='text-warning'>, {row.failed} failed</span>}
                     <span className='ml-2 inline-block w-9 text-right'>{row.avg_ms == null ? '' : (row.avg_ms / 1000).toFixed(1) + ' s'}</span>
                   </span>
                 </span>
-                {!['ok', 'idle', 'off'].includes(row.state) && row.advice && <span className='truncate pl-3.5 text-[12.5px] text-warning'>{row.advice}</span>}
+                {!['ok', 'idle', 'off'].includes(row.state) && row.advice && <span className='line-clamp-2 pl-4 text-13 text-warning'>{row.advice}</span>}
               </li>
             );
           })}

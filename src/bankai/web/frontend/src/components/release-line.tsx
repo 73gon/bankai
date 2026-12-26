@@ -3,9 +3,9 @@ export function ReleaseLine({ title, url, facts }: { title: string; url?: string
   return (
     <div className='flex min-w-0 flex-col gap-0.5 pt-0.5 md:hidden'>
       {url ? (
-        <a href={url} target='_blank' rel='noreferrer' className='truncate font-mono text-[12px] text-foreground hover:underline'>{title}</a>
-      ) : <span className='truncate font-mono text-[12px]'>{title}</span>}
-      <span className='truncate font-mono text-[12px] tabular-nums text-muted-foreground'>{facts.filter(Boolean).join(', ')}</span>
+        <a href={url} target='_blank' rel='noreferrer' className='truncate font-mono text-12 text-foreground hover:underline'>{title}</a>
+      ) : <span className='truncate font-mono text-12'>{title}</span>}
+      <span className='truncate font-mono text-12 tabular-nums text-muted-foreground'>{facts.filter(Boolean).join(', ')}</span>
     </div>
   );
 }

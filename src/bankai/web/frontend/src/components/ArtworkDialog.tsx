@@ -10,6 +10,7 @@ import { Input } from '@zonsh/ui';
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@zonsh/ui';
+import { LoadFailed } from '@/components/load-failed';
 
 /** How a slot's pictures are shaped: posters upright, backdrops and thumbs wide, banners wider, logos as they are. */
 function shape(slot: string) {
@@ -24,7 +25,7 @@ function Picture({ url, slot, alt, className }: { url: string | null; slot: stri
   useEffect(() => setFailed(false), [url]);
   const { box, fit } = shape(slot);
   return (
-    <div className={cn(box, 'w-full overflow-hidden rounded-[4px]', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
+    <div className={cn(box, 'w-full overflow-hidden rounded-cover', slot === 'logo' ? 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]' : 'bg-muted', className)}>
       {url && !failed ? (
         <img src={api.posterUrl(url)} alt={alt} loading='lazy' className={cn('h-full w-full', fit)} onError={() => setFailed(true)} />
       ) : (
@@ -56,22 +57,24 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
   onChanged: () => void;
 }) {
   const [slots, setSlots] = useState<ArtworkSlot[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [tmdbOn, setTmdbOn] = useState(true);
   const [tab, setTab] = useState('poster');
   const [pasted, setPasted] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function load(refresh = false) {
+  async function load(refresh = false, first = false) {
     if (collectionId == null && mas == null) return;
+    setFailed(null);
     try {
       const result = mas ? await api.masArtwork(mas.kind, mas.key, refresh) : await api.collectionArtwork(collectionId!, refresh);
       setSlots(result.slots);
       setTmdbOn(result.tmdb);
       if (result.tmdb_error?.error) toast.warning('TMDB: ' + result.tmdb_error.error);
     } catch (error: any) {
-      toast.error(error.message);
-      onClose();
+      if (first) setFailed(error.message);
+      else toast.error(error.message);
     }
   }
 
@@ -79,7 +82,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
     setSlots(null);
     setTab('poster');
     setPasted('');
-    void load();
+    void load(false, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collectionId, mas?.kind, mas?.key]);
 
@@ -117,7 +120,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          {slots === null ? <div className='flex h-60 items-center justify-center'><Spinner label='Loading the artwork' /></div> : (
+          {slots === null && failed ? <LoadFailed message={failed} onRetry={() => void load(false, true)} /> : slots === null ? <div className='flex h-60 items-center justify-center'><Spinner label='Loading the artwork' /></div> : (
             <Tabs value={tab} onValueChange={(value) => { setTab(String(value)); setPasted(''); }} className='gap-4'>
               <div className='flex items-center gap-2'>
                 {/* Season posters behind the menu: ZonTV shows none, so they are rarely wanted. One
@@ -159,7 +162,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                       </div>
                       <div className='flex min-w-0 flex-1 flex-col gap-3'>
                         <div className='flex flex-wrap items-center gap-2'>
-                          <span className='text-[14px] font-semibold'>Now</span>
+                          <span className='text-14 font-semibold'>Now</span>
                           {slot.url
                             ? <StatusTag variant={slot.chosen ? 'info' : 'success'}>{slot.chosen ? 'Chosen by hand' : 'Automatic'}</StatusTag>
                             : <StatusTag variant={mas ? 'muted' : 'warning'} title={mas && !slot.jellyfin_url ? 'Jellyfin could not be asked which picture it shows' : undefined}>{mas ? 'Jellyfin\'s own' : 'None'}</StatusTag>}
@@ -206,7 +209,7 @@ export function ArtworkDialog({ collectionId = null, mas = null, title, onClose,
                                 {current && <span className='absolute right-1.5 top-1.5 flex size-5 items-center justify-center bg-brand text-brand-ink'><Check className='size-3.5' /></span>}
                                 {saving === item.url && <span className='absolute inset-0 flex items-center justify-center bg-card/60'><Spinner /></span>}
                               </span>
-                              <span className='truncate font-mono text-[12px] text-muted-foreground'>{caption(item)}</span>
+                              <span className='truncate font-mono text-12 text-muted-foreground'>{caption(item)}</span>
                             </button>
                           );
                         })}

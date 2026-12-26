@@ -29,27 +29,36 @@ export function useEvery(run: () => unknown, everyMs: number, deps: DependencyLi
 /**
  * What ``fetch`` answers, asked now and every ``everyMs`` (see ``useEvery``); a failure shows as a toast and
  * keeps the last answer. An answer that arrives after a newer request was made is dropped. Returns the data,
- * its setter (for a change made on the page) and ``reload`` (after an action).
+ * its setter (for a change made on the page), ``reload`` (after an action) and, while there is no data, why not.
+ * ``quiet``: a first answer that fails is shown where the data would stand (``LoadFailed``), so no toast says it.
  */
 export function usePolled<T>(
   fetch: () => Promise<T>,
   everyMs: number,
   deps: DependencyList = [],
   enabled = true,
-): [T | null, Dispatch<SetStateAction<T | null>>, () => Promise<void>] {
+  quiet = false,
+): [T | null, Dispatch<SetStateAction<T | null>>, () => Promise<void>, string | null] {
   const [data, setData] = useState<T | null>(null);
   const latest = useRef(fetch);
   latest.current = fetch;
+  const [failed, setFailed] = useState<string | null>(null);
   const asked = useRef(0);
+  const answered = useRef(false);
   const reload = useCallback(async () => {
     const mine = ++asked.current;
+    setFailed(null);
     try {
       const answer = await latest.current();
-      if (mine === asked.current) setData(answer);
+      if (mine !== asked.current) return;
+      answered.current = true;
+      setData(answer);
     } catch (error: any) {
-      if (mine === asked.current) toast.error(error.message);
+      if (mine !== asked.current) return;
+      if (!answered.current) setFailed(error.message);
+      if (answered.current || !quiet) toast.error(error.message);
     }
   }, []);
   useEvery(reload, everyMs, deps, enabled);
-  return [data, setData, reload];
+  return [data, setData, reload, failed];
 }

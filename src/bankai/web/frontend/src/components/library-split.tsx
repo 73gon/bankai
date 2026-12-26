@@ -55,6 +55,8 @@ function useFillHeight(ref: RefObject<HTMLElement | null>, min: number) {
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     if (element.parentElement) observer.observe(element.parentElement);
+    // What stands above and below it: a toolbar going from two lines to one changes neither the page nor the split.
+    for (const beside of element.parentElement?.children ?? []) if (beside !== element) observer.observe(beside);
     return () => observer.disconnect();
   }, [ref, min]);
   return height;
@@ -123,7 +125,7 @@ export function LibrarySplit({ list, open, of, onClose, children }: {
   return (
     // Never without a height, not even before it is measured: a list that draws only the rows in view would draw all of them once.
     <div ref={box} className='-mx-(--page-gutter) flex min-h-0' style={{ height: height ?? '70dvh' }}>
-      <div className='h-full min-w-0 flex-1 [--row-pad:1.125rem]'>{list}</div>
+      <div className='h-full min-w-0 flex-1 [--row-pad:var(--table-edge)]'>{list}</div>
       {open && (
         <>
           <div

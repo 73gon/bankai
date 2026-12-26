@@ -8,6 +8,8 @@ import { Input } from '@zonsh/ui';
 import { Skeleton } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { EmptyList } from '@/components/empty-mark';
+import { LoadFailed } from '@/components/load-failed';
 
 /** An entry's arcs as rows: each arc's first episode and name; its last is the next one's first - 1. */
 function Rows({ arcs, total, first, onChange }: { arcs: AnimeArc[]; total: number; /** The season the first arc is. */ first: number; onChange: (arcs: AnimeArc[]) => void }) {
@@ -30,7 +32,7 @@ function Rows({ arcs, total, first, onChange }: { arcs: AnimeArc[]; total: numbe
           const last = index + 1 < arcs.length ? arcs[index + 1].from - 1 : total;
           return (
             <TableRow key={index}>
-              <TableCell className='font-mono text-xs text-muted-foreground'>{first + index}</TableCell>
+              <TableCell className='font-mono text-13 text-muted-foreground'>{first + index}</TableCell>
               <TableCell>
                 <Input
                   size='sm'
@@ -76,18 +78,21 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
   const [picked, setPicked] = useState<number | null>(null);
   const [draft, setDraft] = useState<AnimeArc[]>([]);
   const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
 
   useEffect(() => {
     if (collectionId === null) return;
     setSeasons(null);
+    setFailed(null);
     api.animeArcs(collectionId)
       .then((answer) => {
         setSeasons(answer.seasons);
         const first = answer.seasons.find((season) => season.arcs.length || season.suggested.length) ?? answer.seasons[0];
         setPicked(first?.anilist_id ?? null);
       })
-      .catch((error: any) => toast.error(error.message));
-  }, [collectionId]);
+      .catch((error: any) => setFailed(error.message));
+  }, [collectionId, asked]);
 
   const season = seasons?.find((row) => row.anilist_id === picked) ?? null;
   useEffect(() => {
@@ -127,8 +132,8 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
           <DialogTitle>{title}, split into arcs</DialogTitle>
         </DialogHeader>
         <DialogBody className='flex flex-col gap-3'>
-          {seasons === null ? <Skeleton className='h-48 w-full' /> : seasons.length === 0 ? (
-            <p className='text-sm text-muted-foreground'>Nothing here can be split.</p>
+          {seasons === null ? (failed ? <LoadFailed message={failed} onRetry={() => setAsked((times) => times + 1)} /> : <Skeleton className='h-48 w-full' />) : seasons.length === 0 ? (
+            <EmptyList>Nothing here can be split</EmptyList>
           ) : (
             <>
               {seasons.length > 1 && (
@@ -140,7 +145,7 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
               )}
               {season && (
                 <>
-                  <p className='font-mono text-[12.5px] text-muted-foreground'>
+                  <p className='font-mono text-12 text-muted-foreground'>
                     <span className='text-foreground'>{season.title}</span>, {season.on_disk}/{season.episodes} episodes, season {season.season}{season.arcs.length ? `, ${season.arcs.length} arcs` : ''}
                   </p>
                   <Rows arcs={draft} total={season.episodes} first={season.season} onChange={setDraft} />
@@ -153,7 +158,7 @@ export function SeasonArcsDialog({ collectionId, title, onClose, onChanged }: {
                         <Sparkles data-icon='inline-start' /> Fill in {season.suggested.length} known arcs
                       </Button>
                     )}
-                    {problem && <span className='text-[13px] text-destructive'>{problem}</span>}
+                    {problem && <span className='text-13 text-destructive'>{problem}</span>}
                   </div>
                 </>
               )}

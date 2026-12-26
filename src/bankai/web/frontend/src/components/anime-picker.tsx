@@ -73,7 +73,7 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
     >
       <ComboboxInput size='sm' placeholder={placeholder} aria-label={label} className={className} title={value?.name} />
       <ComboboxContent aria-busy={loading || undefined} className='min-w-80'>
-        <ComboboxStatus loading={loading} className={!loading && (typing ? results.length : true) ? 'text-[12px]' : undefined}>
+        <ComboboxStatus loading={loading} className={!loading && (typing ? results.length : true) ? 'text-12' : undefined}>
           {loading ? 'Searching AniList…' : !typing ? (suggestions.length ? 'Or a title, AniList id or link' : 'A title, AniList id or link') : null}
         </ComboboxStatus>
         <ComboboxEmpty>{!loading && typing ? 'Nothing on AniList by that name' : null}</ComboboxEmpty>
@@ -82,7 +82,7 @@ export function AnimePicker({ value, onPick, placeholder = 'Anime', className, l
             <ComboboxItem key={one.anilist_id} value={one}>
               <span className='flex min-w-0 flex-col'>
                 <span className='truncate'>{one.name}</span>
-                {one.facts && <span className='font-mono text-[12px] text-muted-foreground'>{one.facts}</span>}
+                {one.facts && <span className='font-mono text-12 text-muted-foreground'>{one.facts}</span>}
               </span>
             </ComboboxItem>
           )}

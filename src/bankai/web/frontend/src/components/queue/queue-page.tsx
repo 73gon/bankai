@@ -3,7 +3,7 @@
  * (running, needing the user, waiting, failed, done), the bar at the bottom while rows are ticked, the delete
  * question and the pager. Each page says what its jobs are (`QueueEntry`) and what can be done with them.
  */
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Fill, kindTone } from '@/components/fill';
 import type { Kind } from '@/shell/places';
@@ -19,26 +19,29 @@ import {
   AlertDialogTitle,
   Button,
   Checkbox,
-  Empty,
-  EmptyActions,
-  EmptyTitle,
+  
+  
+  
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  NativeSelect,
-  NativeSelectOption,
+  
+  
   Spinner,
   Switch,
   ToggleGroup,
   ToggleGroupItem,
   cn,
 } from '@zonsh/ui';
-import { formatBytes } from '@/lib/utils';
+import { SelectionBar } from '@/components/selection-bar';
+import { formatSpeed, percentText } from '@/lib/utils';
+import { useEscape } from '@/lib/use-escape';
 import type { SwarmVerdict } from '@/lib/api';
 import { AnimePoster } from '@/components/AnimePoster';
 import { SwarmNote } from '@/components/swarm-seeds';
 import { ago, lasting } from '@/lib/time';
+import { Pick } from '@/components/pick';
 
 export function titleCase(value: string) {
   return value ? value[0].toUpperCase() + value.slice(1) : value;
@@ -150,7 +153,6 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
   const { group } = entry;
   const running = group === 'running';
   const percent = Math.max(0, Math.min(100, entry.percent ?? 0));
-  const small = group === 'waiting';
   const quiet = group === 'done' || group === 'waiting';
   // A magnet without a name leaves its hash: nothing to read.
   const release = entry.release && !/^[0-9a-f]{40}$/i.test(entry.release) ? entry.release : null;
@@ -158,41 +160,41 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
     <li
       data-selected={picked ? '' : undefined}
       className={cn(
-        'group/row relative isolate grid grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 overflow-hidden rounded-lg px-2.5 transition-colors data-selected:bg-fill/60',
+        'group/row relative isolate grid grid-cols-[1.25rem_auto_minmax(0,1fr)_auto] items-center gap-x-3 overflow-hidden rounded-lg px-2.5 transition-colors data-selected:bg-lifted',
         running ? 'min-h-14 bg-raised' : quiet ? 'min-h-11 hover:bg-raised' : 'min-h-13 bg-raised',
       )}
     >
       {running && (
         <Fill percent={percent} tone={entry.fill && entry.fill !== 'job' ? FILL[entry.fill] : kindTone(entry.kind)} />
       )}
-      <span className='flex'>{entry.tickable && <QueueTick label={'Select ' + entry.name} checked={picked} onChange={onPick} />}</span>
+      <span className='flex [--touch-target:44px]'>{entry.tickable && <QueueTick label={'Select ' + entry.name} checked={picked} onChange={onPick} />}</span>
 
-      <span className='flex items-center gap-3'>
-        {small && <span className='font-display w-6 text-right text-[20px]'>{entry.position ?? ''}</span>}
-        <AnimePoster url={entry.poster} title={entry.name} className={cn('shrink-0 rounded-[4px]', quiet ? 'w-6' : 'w-[1.85rem]')} />
+      {/* One width in every group, so the names share an edge. */}
+      <span className='flex w-[1.85rem] justify-center'>
+        <AnimePoster url={entry.poster} title={entry.name} className={cn('shrink-0 rounded-cover', quiet ? 'w-6' : 'w-[1.85rem]')} />
       </span>
 
       <span className='flex min-w-0 flex-col py-1.5'>
         <span className='flex min-w-0 items-baseline gap-2'>
-          <span className={cn('truncate text-[14px] font-medium')} title={entry.name}>{entry.name}</span>
-          {entry.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{entry.year}</span>}
-          {entry.part && <span className='shrink-0 font-mono text-[12.5px] text-foreground-soft'>{entry.part}</span>}
+          <span className='truncate row-name' title={entry.name}>{entry.name}</span>
+          {entry.year && <span className='shrink-0 font-mono text-12 text-muted-foreground'>{entry.year}</span>}
+          {entry.part && <span className='shrink-0 font-mono text-13 text-foreground-soft'>{entry.part}</span>}
         </span>
-        <span className='flex min-w-0 items-baseline gap-2 font-mono text-[12px] text-muted-foreground'>
+        <span className='flex min-w-0 items-baseline gap-2 font-mono text-12 text-muted-foreground'>
           {entry.reason && <span className={cn('max-w-[60%] shrink-0 truncate', group === 'failed' ? 'text-destructive' : 'text-warning')} title={entry.reasonDetail || entry.reason}>{entry.reason}</span>}
           {(release || entry.step) && <span className='truncate' title={release ?? undefined}>{release || entry.step}</span>}
-          {entry.extra && <span className='flex shrink-0 items-baseline gap-1.5'>{entry.extra}</span>}
+          {entry.extra && <span className='flex h-[16px] shrink-0 items-center gap-1.5 empty:hidden'>{entry.extra}</span>}
         </span>
       </span>
 
       {/* What it does and how fast; on a phone under the title, beside its buttons. */}
-      {running && <Percent percent={entry.percent} className='text-[22px] md:hidden' />}
+      {running && <Percent percent={entry.percent} className='md:hidden' />}
 
-      <span className='relative flex shrink-0 items-center justify-end gap-3 self-stretch max-md:gap-0.5 max-md:col-span-full max-md:pb-1.5 max-md:pl-8'>
-        {/* Beside the facts, over the end of a long release: a row's facts stand in line whatever it can do. */}
-        <span className='flex items-center gap-0.5 md:pointer-fine:absolute md:pointer-fine:inset-y-0 md:pointer-fine:right-full md:pointer-fine:bg-raised md:pointer-fine:px-3 md:pointer-fine:opacity-0 md:pointer-fine:group-hover/row:opacity-100 md:pointer-fine:group-focus-within/row:opacity-100'>{actions}</span>
+      <span className='relative flex shrink-0 items-center justify-end gap-3 self-stretch max-md:gap-0.5 max-md:col-span-full max-md:pb-0.5 max-md:pl-[30px] md:[&>button]:min-w-[88px]'>
+        {/* Without room until pointed at: then the release is cut short for them, and the facts stay in line. */}
+        <span className='flex items-center gap-0.5 md:pointer-fine:not-group-hover/row:not-group-focus-within/row:-mr-3 md:pointer-fine:not-group-hover/row:not-group-focus-within/row:w-0 md:pointer-fine:not-group-hover/row:not-group-focus-within/row:overflow-hidden'>{actions}</span>
         <span className='max-md:order-first max-md:mr-auto'><Facts entry={entry} /></span>
-        {running && <Percent percent={entry.percent} className='w-14 text-[24px] max-md:hidden' />}
+        {running && <Percent percent={entry.percent} className='w-14 max-md:hidden' />}
         {main}
       </span>
     </li>
@@ -201,8 +203,8 @@ export function QueueRow({ entry, picked, onPick, main, actions }: {
 
 function Percent({ percent, className }: { percent?: number | null; className?: string }) {
   return (
-    <span className={cn('font-display shrink-0 text-right leading-none', className)}>
-      {percent == null ? '–' : Math.round(percent)}%
+    <span className={cn('font-display shrink-0 text-right text-22 leading-none', (percent ?? 0) < 0.5 && 'text-muted-foreground', className)}>
+      {percentText(percent)}
     </span>
   );
 }
@@ -212,17 +214,19 @@ function Facts({ entry }: { entry: QueueEntry }) {
   const when = <span className='text-muted-foreground' title={`Added ${moment(entry.added)}, changed ${moment(entry.updated)}`}>{ago(entry.updated)}</span>;
   if (group !== 'running') {
     return (
-      <span className='flex items-baseline gap-3 whitespace-nowrap font-mono text-[12.5px]'>
-        {group !== 'waiting' && entry.state.toLowerCase() !== group && <span className={entry.tone}>{entry.state}</span>}
+      <span className='flex items-baseline gap-3 whitespace-nowrap font-mono text-13'>
+        {group === 'waiting' && entry.position ? <span className='text-foreground-soft' title='Its place in the queue'>#{entry.position}</span> : null}
+        {/* Not what the heading or the button beside it says already. */}
+        {group !== 'waiting' && entry.state.toLowerCase() !== group && !(group === 'asks' && entry.state === 'Review') && <span className={entry.tone}>{entry.state}</span>}
         {when}
       </span>
     );
   }
   return (
-    <span className='flex flex-col whitespace-nowrap font-mono text-[12.5px] leading-tight md:items-end max-md:flex-row max-md:items-baseline max-md:gap-2'>
-      <span className={entry.tone}>{entry.state}</span>
+    <span className='flex flex-col whitespace-nowrap font-mono text-12 md:items-end max-md:flex-row max-md:items-baseline max-md:gap-2'>
+      <span className={cn('text-13 leading-[20px]', entry.tone)}>{entry.state}</span>
       {entry.speed
-        ? <span><span className='text-foreground'>{formatBytes(entry.speed)}/s</span>{entry.secondsLeft && entry.secondsLeft < 8_640_000 ? <span className='ml-2 text-muted-foreground'>{lasting(entry.secondsLeft)} left</span> : null}</span>
+        ? <span><span className='text-foreground-soft'>{formatSpeed(entry.speed)}</span>{entry.secondsLeft && entry.secondsLeft < 8_640_000 ? <span className='ml-2 text-muted-foreground'>{lasting(entry.secondsLeft)} left</span> : null}</span>
         : entry.swarm && entry.swarm.state !== 'unchecked' ? <SwarmNote swarm={entry.swarm} /> : when}
     </span>
   );
@@ -247,19 +251,20 @@ export function QueueList({ entries, counts, picked, onPicked, row }: {
         return (
           <section key={key}>
             <div className='flex h-9 items-center gap-3 px-2.5'>
-              <QueueTick
+              {tickable.length === 0 ? <span className='w-[16px] shrink-0' /> : <QueueTick
                 label={'Select all: ' + label}
                 checked={ticked > 0 && ticked === tickable.length}
                 indeterminate={ticked > 0 && ticked < tickable.length}
-                disabled={tickable.length === 0}
                 onChange={(on) => {
                   const next = new Set(picked);
                   for (const entry of tickable) { if (on) next.add(entry.id); else next.delete(entry.id); }
                   onPicked(next);
                 }}
-              />
-              <h2 className='font-display text-[19px]'>{label}</h2>
-              <span className='font-mono text-[12.5px] text-muted-foreground'>{counts[key] ?? rows.length}</span>
+              />}
+              <span className='flex items-baseline gap-3'>
+                <h2 className='font-display text-20'>{label}</h2>
+                <span className='font-mono text-12 text-muted-foreground'>{counts[key] ?? rows.length}</span>
+              </span>
             </div>
             <ul className='flex flex-col gap-1'>
               {rows.map((entry) => (
@@ -294,10 +299,7 @@ export function QueueOrder<K extends string>({ value, dir, options, onChange }: 
 }) {
   return (
     <span className='flex items-center'>
-      <NativeSelect size='sm' aria-label='Order' value={value ?? ''} onChange={(event) => onChange((event.target.value || null) as K | null, dir)}>
-        <NativeSelectOption value=''>As it runs</NativeSelectOption>
-        {options.map(([key, label]) => <NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}
-      </NativeSelect>
+      <Pick<string> label='Order' value={value ?? ''} items={[['', 'As it runs'], ...options]} onChange={(key) => onChange((key || null) as K | null, dir)} />
       {value !== null && (
         <Button size='icon-sm' variant='ghost' aria-label='Turn the order round' title={dir === 'asc' ? 'Smallest first' : 'Largest first'} onClick={() => onChange(value, dir === 'asc' ? 'desc' : 'asc')}>
           {dir === 'asc' ? <ArrowUp /> : <ArrowDown />}
@@ -319,15 +321,15 @@ export function QueueHeader({ filters, showCompleted, onShowCompleted, completed
   children?: ReactNode;
 }) {
   return (
-    <div className='flex flex-wrap items-center justify-between gap-2'>
+    <div className='control-line flex flex-wrap items-center justify-between gap-2'>
       {filters}
-      <div className='flex items-center gap-2'>
+      <div className='flex items-center gap-2 max-sm:w-full'>
         {children}
-        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap text-[13px] text-foreground-soft'>
+        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap text-13 text-foreground-soft'>
           <Switch checked={showCompleted} onCheckedChange={onShowCompleted} aria-label={`Show completed ${completedLabel}`} />
           Done too
         </label>
-        <Button size='icon-sm' variant='ghost' onClick={onRefresh} disabled={loading} aria-label='Refresh' title='Refresh'>
+        <Button size='icon-sm' variant='ghost' className='max-sm:ml-auto' onClick={onRefresh} disabled={loading} aria-label='Refresh' title='Refresh'>
           <RefreshCw className={loading ? 'animate-spin' : ''} />
         </Button>
       </div>
@@ -405,7 +407,7 @@ export function QueueFilters({ query, onQuery, chips, status, onStatus, what }: 
         {chips.map((chip) => (
           <ToggleGroupItem key={chip.value} value={chip.value} aria-label={chip.label}>
             <span>{chip.label}</span>
-            <span className='font-mono text-[11.5px] text-muted-foreground'>{chip.count}</span>
+            <span className='font-mono text-muted-foreground'>{chip.count}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -427,15 +429,9 @@ export function QueueBody({ loading, empty, what, filtered, onClearFilters, chil
   }
   if (empty) {
     return (
-      <Empty>
-        <EmptyMark />
-        <EmptyTitle>{filtered ? 'Nothing matches' : 'Nothing queued'}</EmptyTitle>
-        {filtered && (
-          <EmptyActions>
-            <Button variant='secondary' onClick={onClearFilters}>Clear filters</Button>
-          </EmptyActions>
-        )}
-      </Empty>
+      <EmptyList action={filtered && <Button size='sm' variant='secondary' onClick={onClearFilters}>Clear filters</Button>}>
+        {filtered ? 'Nothing matches' : 'Nothing queued'}
+      </EmptyList>
     );
   }
   return (
@@ -445,7 +441,7 @@ export function QueueBody({ loading, empty, what, filtered, onClearFilters, chil
   );
 }
 
-/** Sticks to the bottom of the view while rows are ticked; it sits below the table, so ticking never moves a row. */
+/** The selection bar with what a queue does to its ticked jobs. */
 export function QueueSelectionBar({ count, noun = 'job', onDelete, onClear, retryable = 0, onRetry, children }: {
   count: number;
   noun?: string;
@@ -456,12 +452,9 @@ export function QueueSelectionBar({ count, noun = 'job', onDelete, onClear, retr
   onRetry?: () => void;
   children?: ReactNode;
 }) {
-  if (count === 0) return null;
+  useEscape(count > 0, onClear);
   return (
-    <div className='sticky bottom-6 z-10 mx-auto flex flex-wrap items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.3)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
-      <span className='mr-2 text-[13px] text-foreground-soft'>
-        <span className='mr-1 text-[17px] font-semibold text-brand'>{count}</span> {noun}{count === 1 ? '' : 's'}
-      </span>
+    <SelectionBar count={count} noun={noun} onClear={onClear}>
       {children}
       {onRetry && retryable > 0 && (
         <Button size='sm' variant='secondary' onClick={onRetry} title='Run every ticked failed job again'>
@@ -471,10 +464,7 @@ export function QueueSelectionBar({ count, noun = 'job', onDelete, onClear, retr
       <Button size='sm' variant='destructive' onClick={onDelete}>
         <Trash2 data-icon='inline-start' /> Delete
       </Button>
-      <Button size='sm' variant='ghost' onClick={onClear}>
-        <X data-icon='inline-start' /> Clear
-      </Button>
-    </div>
+    </SelectionBar>
   );
 }
 
@@ -496,7 +486,7 @@ export function QueueDeleteDialog({ open, titles, running, description, onCancel
             {running > 0 && ` ${running} running ${running === 1 ? 'one stops' : 'ones stop'}.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className='max-h-60 overflow-y-auto border-y border-border py-1.5 text-[13px] text-foreground'>
+        <ul className='max-h-60 overflow-y-auto border-y border-border py-1.5 text-13 text-foreground'>
           {titles.map((title, index) => (
             <li key={index} className='truncate' title={title}>{title}</li>
           ))}
@@ -523,7 +513,7 @@ export function QueuePager({ page, pageSize, total, loading, onPage }: {
 }) {
   if (total <= pageSize) return null;
   return (
-    <footer className='flex shrink-0 items-center justify-end gap-1 font-mono text-[12.5px] text-muted-foreground'>
+    <footer className='flex shrink-0 items-center justify-end gap-1 font-mono text-12 text-muted-foreground'>
       <span className='mr-1'>{page + 1} of {Math.ceil(total / pageSize)}</span>
       <Button size='icon-sm' variant='ghost' aria-label='Previous page' title='Previous page' disabled={page === 0 || loading} onClick={() => onPage(Math.max(0, page - 1))}><ChevronLeft /></Button>
       <Button size='icon-sm' variant='ghost' aria-label='Next page' title='Next page' disabled={(page + 1) * pageSize >= total || loading} onClick={() => onPage(page + 1)}><ChevronRight /></Button>

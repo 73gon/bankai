@@ -1,24 +1,27 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKept } from '@/lib/kept';
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { ChevronRight, Download, ExternalLink, HardDriveDownload, Lock, Radar, Save, Search, Upload } from '@/icons';
 import { api, type ArchiveEntry, type ArchiveKind, type ArchiveTitle, type ArchiveView } from '@/lib/api';
 import { usePolled } from '@/lib/polling';
 import { useProgressive } from '@/lib/progressive';
 import { inBatches } from '@/lib/row-picks';
 import { inBackground, toast } from '@/lib/toast';
-import { cn, timeAgo } from '@/lib/utils';
+import { cn, dateText, timeAgo } from '@/lib/utils';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
 import { formatSize } from '@/components/library/library-page';
 import { QueueTick } from '@/components/queue/queue-page';
 import {
-  Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-  Empty, EmptyTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner,
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, 
+  Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  InputGroup, InputGroupAddon, InputGroupInput, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
 } from '@zonsh/ui';
 import { Gauge } from '@/components/section';
+import { LoadFailed } from '@/components/load-failed';
+import { PathText } from '@/components/path-text';
 
 const KINDS: Array<{ value: ArchiveKind; label: string }> = [
   { value: 'movie', label: 'Films' },
@@ -28,7 +31,7 @@ const KINDS: Array<{ value: ArchiveKind; label: string }> = [
 ];
 // Under an opened title: what the library uses first, then what it could go back to.
 const STATE_ORDER: Array<ArchiveEntry['state']> = ['in_use', 'earlier', 'gone', 'substitute'];
-const day = (at: number | null | undefined) => (at ? new Date(at * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–');
+const day = (at: number | null | undefined) => (at ? dateText(at) : '–');
 type Only = 'all' | 'earlier' | 'gone' | 'dead' | 'substitute';
 const ONLY: Array<{ value: Only; label: string; title: string; has: (entry: ArchiveEntry) => boolean }> = [
   { value: 'all', label: 'Everything', title: 'Every torrent downloaded', has: () => true },
@@ -96,7 +99,7 @@ export default function Archive() {
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='control-line flex flex-wrap items-center gap-2'>
         <ToggleGroup aria-label='Library' value={[kind]} onValueChange={(values) => { if (values[0]) { setKind(values[0] as ArchiveKind | 'all'); setOnly('all'); } }}>
           <ToggleGroupItem value='all'>All</ToggleGroupItem>
           {KINDS.map(({ value, label }) => <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}
@@ -105,10 +108,10 @@ export default function Archive() {
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput placeholder='Title, year or release' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter the archive' />
         </InputGroup>
-        <ToggleGroup aria-label='Which torrents' className='flex-wrap [&>*]:flex-none' value={[only]} onValueChange={(values) => values[0] && setOnly(values[0] as Only)}>
+        <ToggleGroup aria-label='Which torrents' className='flex-wrap' value={[only]} onValueChange={(values) => values[0] && setOnly(values[0] as Only)}>
           {ONLY.filter((row) => row.value === 'all' || counts[row.value] > 0 || only === row.value).map((row) => (
             <ToggleGroupItem key={row.value} value={row.value} title={row.title}>
-              {row.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{counts[row.value]}</span>
+              {row.label} <span className='font-mono text-muted-foreground'>{counts[row.value]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -118,7 +121,7 @@ export default function Archive() {
           </Button>
           <Button variant='ghost' size='sm' onClick={() => setBackupOpen(true)} title={data?.backup.problem ?? undefined}>
             <Save data-icon='inline-start' /> Backup
-            {data && <span className={cn('font-mono text-[12px]', data.backup.problem ? 'text-warning' : 'text-muted-foreground')}>{data.backup.problem ? 'problem' : data.backup.at ? timeAgo(data.backup.at) : 'none yet'}</span>}
+            {data && <span className={cn('font-mono text-12', data.backup.problem ? 'text-warning' : 'text-muted-foreground')}>{data.backup.problem ? 'problem' : data.backup.at ? timeAgo(data.backup.at) : 'none yet'}</span>}
           </Button>
         </div>
       </div>
@@ -135,7 +138,7 @@ export default function Archive() {
                 value={covered}
                 max={held}
                 warn={false}
-                className='grid-cols-[3rem_minmax(2rem,1fr)_auto]'
+                className='grid-cols-[3rem_minmax(2rem,1fr)_minmax(8rem,auto)]'
                 text={<>{covered.toLocaleString('en')} <span className='text-muted-foreground'>of {held.toLocaleString('en')}</span></>}
                 title={`${value === 'movie' ? 'Films' : 'Episodes'} in the library whose torrent is kept`}
               />
@@ -147,10 +150,7 @@ export default function Archive() {
       {data === null ? (
         <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
       ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyMark />
-          <EmptyTitle>{query ? 'Nothing matches' : 'Nothing kept yet'}</EmptyTitle>
-        </Empty>
+        <EmptyList>{query ? 'Nothing matches' : 'Nothing kept yet'}</EmptyList>
       ) : (
         <Table variant='plain' size='sm' className='page-ground' containerProps={{ className: 'min-h-0 flex-1 overflow-auto', 'data-keep-scroll': 'rows' } as object}>
           <TableHeader className='sticky top-0 z-10 bg-card'>
@@ -183,18 +183,18 @@ export default function Archive() {
 
       <BackupDialog open={backupOpen} onOpenChange={setBackupOpen} backup={data?.backup ?? null} onChanged={() => void load()} />
       <RebuildDialog open={rebuildOpen} onOpenChange={setRebuildOpen} titles={data?.titles ?? []} />
-      <Dialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null); }}>
-        <DialogContent size='sm'>
-          <DialogHeader>
-            <DialogTitle>Replace them anyway?</DialogTitle>
-            <DialogDescription>{asking?.why}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className='flex justify-end gap-2'>
-            <Button variant='ghost' onClick={() => setAsking(null)}>Cancel</Button>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace them anyway?</AlertDialogTitle>
+            <AlertDialogDescription>{asking?.why}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant='secondary' onClick={() => setAsking(null)}>Cancel</Button>
             <Button onClick={() => { asking?.go(); setAsking(null); }}>Replace</Button>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -211,8 +211,8 @@ function Seeds({ entry }: { entry: ArchiveEntry }) {
   const tone = { alive: 'bg-success', unsure: 'bg-warning', dead: 'bg-destructive' }[entry.seeds_state ?? 'unsure'];
   if (!entry.seeds_state) return <span className='text-muted-foreground' title='Asked about once a month, a few an hour'>not checked</span>;
   return (
-    <span className='inline-flex items-center gap-1.5 tabular-nums' title={entry.checked_at ? `Checked ${timeAgo(entry.checked_at)}` : undefined}>
-      <span aria-hidden='true' className={cn('size-1.5 rounded-full', tone)} />
+    <span className='inline-flex items-baseline gap-1.5 tabular-nums' title={entry.checked_at ? `Checked ${timeAgo(entry.checked_at)}` : undefined}>
+      <span aria-hidden='true' className={cn('state-dot self-center', tone)} />
       {entry.seeds_state === 'dead' ? 'dead' : entry.seeds_state === 'unsure' ? 'no answer' : `${entry.seeds} seed${entry.seeds === 1 ? '' : 's'}`}
     </span>
   );
@@ -234,6 +234,7 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
   const dead = current.filter((entry) => entry.seeds_state === 'dead').length;
   const askable = entries.filter((entry) => !entry.private);
   const ordered = [...entries].sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || (b.at ?? 0) - (a.at ?? 0));
+  const lost = !title.in_library && title.kind !== 'manga';
   const rest = title.entries.length - current.length;
   const more = [
     rest > 0 ? `${rest} kept` : null,
@@ -241,27 +242,27 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
   ].filter(Boolean).join(', ');
   return (
     <>
-      <TableRow className={cn('data-row cursor-pointer', open && 'bg-raised')} onClick={onOpen}>
+      <TableRow className={cn('data-row cursor-pointer', open && 'bg-lifted hover:bg-lifted')} onClick={onOpen}>
         <TableCell className='w-[34%] max-w-0 py-1 max-md:w-full'>
-          <button type='button' aria-expanded={open} className='flex max-w-full items-center gap-2 text-left focus-ring' onClick={(event) => { event.stopPropagation(); onOpen(); }}>
+          <button type='button' aria-expanded={open} className='hit-touch flex max-w-full items-center gap-2 text-left focus-ring' onClick={(event) => { event.stopPropagation(); onOpen(); }}>
             <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-            <AnimePoster url={title.cover} title={title.name} className='w-6 shrink-0 rounded-[4px]' />
-            <span className='truncate font-semibold text-foreground' title={title.name}>{title.name}</span>
-            <span className='shrink-0 font-mono text-[12px] text-muted-foreground md:hidden'>{title.year ?? ''}</span>
-            {!title.in_library && title.kind !== 'manga' && <StatusTag variant='warning'>Not in library</StatusTag>}
+            <AnimePoster url={title.cover} title={title.name} className='w-6 shrink-0 rounded-cover' />
+            <span className='truncate row-name' title={title.name}>{title.name}</span>
+            <span className='shrink-0 font-mono text-12 text-muted-foreground md:hidden'>{title.year ?? ''}</span>
+            {lost && <span className='flex shrink-0 md:hidden'><StatusTag variant='warning'>Not in library</StatusTag></span>}
           </button>
         </TableCell>
-        <TableCell className='font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{title.year ?? '–'}</TableCell>
-        <TableCell className='whitespace-nowrap font-mono text-[12.5px] max-lg:hidden'>
+        <TableCell className='font-mono text-13 text-muted-foreground max-md:hidden'>{title.year ?? '–'}</TableCell>
+        <TableCell className='whitespace-nowrap font-mono text-13 max-lg:hidden'>
           {title.held > 1 ? <span className={title.covered < title.held ? 'text-foreground-soft' : 'text-success'}>{title.covered}<span className='text-muted-foreground'>/{title.held}</span></span> : <span className='text-muted-foreground'>–</span>}
         </TableCell>
         <TableCell className='w-[34%] max-w-0 max-md:hidden'>
-          <span className='block truncate font-mono text-[12.5px] text-foreground-soft' title={current[0]?.release}>
-            {current.length === 1 ? current[0].release : current.length ? `${current.length} torrents` : '–'}
+          <span className='block truncate font-mono text-13 text-foreground-soft' title={current[0]?.release}>
+            {current.length === 1 ? current[0].release : current.length ? `${current.length} torrents` : lost ? <StatusTag variant='warning'>Not in library</StatusTag> : '–'}
           </span>
         </TableCell>
-        <TableCell className='whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-xl:hidden'>{more || '–'}</TableCell>
-        <TableCell className='whitespace-nowrap font-mono text-[12.5px] max-md:hidden'>
+        <TableCell className='whitespace-nowrap font-mono text-13 text-muted-foreground max-xl:hidden'>{more || '–'}</TableCell>
+        <TableCell className='whitespace-nowrap font-mono text-13 max-md:hidden'>
           {current.length === 1 ? <Seeds entry={current[0]} /> : current.length ? (
             <span className={dead ? 'text-warning' : 'text-muted-foreground'}>{alive || dead ? `${alive} seeded${dead ? `, ${dead} dead` : ''}` : 'not checked'}</span>
           ) : '–'}
@@ -283,7 +284,8 @@ function TitleRows({ title, only, open, onOpen, onFetch, onChecked }: {
                     <>
                       {entry.no_german && <span className='text-warning'>no German</span>}
                       {entry.covers && <span className='truncate'>{entry.covers}</span>}
-                      <Seeds entry={entry} />
+                      {/* A slot of its own: the dots stand in one line, and what comes before them ends in one. */}
+                      <span className='md:w-[5.5rem] md:shrink-0'><Seeds entry={entry} /></span>
                     </>
                   )}
                   size={entry.size}
@@ -344,12 +346,12 @@ function Version({ state, release, facts, size, at, url, action, hint, onGet }: 
     <li className='grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-border py-0.5 first:border-t-0 md:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,14rem)_5rem_5.5rem_7.5rem]'>
       <span className='max-md:col-span-2'>{state && <StatusTag variant={state.variant} title={state.title}>{state.label}</StatusTag>}</span>
       <span className='flex min-w-0 items-center gap-1.5 max-md:col-span-2'>
-        <span className='truncate font-mono text-[12.5px] text-foreground' title={release}>{release}</span>
-        {url && <a href={url} target='_blank' rel='noreferrer' aria-label={'Page of ' + release} title='Its page' className='shrink-0 text-muted-foreground hover:text-foreground focus-ring'><ExternalLink className='size-3.5' /></a>}
+        <span className='truncate font-mono text-13 text-foreground' title={release}>{release}</span>
+        {url && <a href={url} target='_blank' rel='noreferrer' aria-label={'Page of ' + release} title='Its page' className='hit-touch shrink-0 text-muted-foreground hover:text-foreground focus-ring'><ExternalLink className='size-3.5' /></a>}
       </span>
-      <span className='flex min-w-0 items-center justify-end gap-3 whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-md:justify-start'>{facts}</span>
-      <span className='text-right font-mono text-[12.5px] max-md:hidden'>{size ? formatSize(size) : '–'}</span>
-      <span className='text-right font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{day(at)}</span>
+      <span className='flex min-w-0 items-center justify-end gap-3 whitespace-nowrap font-mono text-13 text-muted-foreground max-md:justify-start'>{facts}</span>
+      <span className='text-right font-mono text-13 max-md:hidden'>{size ? formatSize(size) : '–'}</span>
+      <span className='text-right font-mono text-13 text-muted-foreground max-md:hidden'>{day(at)}</span>
       <span className='text-right'>{action && <Button size='sm' variant='ghost' onClick={onGet} title={hint}><Download data-icon='inline-start' /> {action}</Button>}</span>
     </li>
   );
@@ -368,27 +370,27 @@ function BackupDialog({ open, onOpenChange, backup, onChanged }: {
         <DialogBody className='flex flex-col gap-3'>
           {backup?.at ? (
             <div>
-              <p className='text-foreground'>Saved {new Date(backup.at * 1000).toLocaleString()}</p>
-              <ul className='mt-1 font-mono text-[12.5px] text-muted-foreground'>{backup.places.map((place) => <li key={place} className='break-all'>{place}</li>)}</ul>
+              <p className='text-foreground'>Saved {dateText(backup.at, true)}</p>
+              <ul className='mt-1 font-mono text-12 text-muted-foreground'>{backup.places.map((place) => <li key={place}><PathText path={place} /></li>)}</ul>
             </div>
           ) : <p className='text-muted-foreground'>Not saved yet.</p>}
           {backup?.problem && <p className='text-warning'>{backup.problem}</p>}
-          <div className='flex flex-wrap gap-2'>
-            <Button nativeButton={false} render={<a href='/api/archive/backup' download />}><Download data-icon='inline-start' /> Download</Button>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant='ghost' className='sm:mr-auto sm:-ml-4.5' onClick={() => file.current?.click()}><Upload data-icon='inline-start' /> Restore</Button>
             <Button variant='secondary' onClick={() => void inBackground(api.archiveBackup(), {
               loading: 'Saving…', success: (result) => (result.saved ? `Saved in ${result.saved} place${result.saved === 1 ? '' : 's'}` : result.problem ?? 'No drive to save it on'),
             }).then(onChanged, () => undefined)}>
-              <Save data-icon='inline-start' /> Save to the drives
+              <Save data-icon='inline-start' /> Save now
             </Button>
-            <Button variant='ghost' onClick={() => file.current?.click()}><Upload data-icon='inline-start' /> Restore</Button>
+            <Button nativeButton={false} render={<a href='/api/archive/backup' download />}><Download data-icon='inline-start' /> Download</Button>
             <input ref={file} type='file' accept='.zip,application/zip' className='hidden' aria-label='Backup file' onChange={(event) => {
               const chosen = event.target.files?.[0];
               event.target.value = '';
               if (!chosen) return;
-              void inBackground(api.archiveRestore(chosen), { loading: 'Reading the backup…', success: (result) => `${result.added.toLocaleString()} torrents added` }).then(onChanged, () => undefined);
+              void inBackground(api.archiveRestore(chosen), { loading: 'Reading the backup…', success: (result) => `${result.added.toLocaleString('en')} torrents added` }).then(onChanged, () => undefined);
             }} />
-          </div>
-        </DialogBody>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -396,7 +398,7 @@ function BackupDialog({ open, onOpenChange, backup, onChanged }: {
 
 /** What was downloaded once and is not in the library: ticked and fetched again, a few at a time by the queue. */
 function RebuildDialog({ open, onOpenChange, titles }: { open: boolean; onOpenChange: (open: boolean) => void; titles: ArchiveTitle[] }) {
-  const [lost] = usePolled(() => api.archiveLost(), 600_000, [], open);
+  const [lost, , again, failed] = usePolled(() => api.archiveLost(), 600_000, [], open, true);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const names = useMemo(() => new Map(titles.map((title) => [title.key, title])), [titles]);
   const groups = useMemo(() => {
@@ -426,7 +428,7 @@ function RebuildDialog({ open, onOpenChange, titles }: { open: boolean; onOpenCh
           <DialogTitle>Not in the library any more</DialogTitle>
         </DialogHeader>
         <DialogBody className='flex min-h-0 flex-col gap-3'>
-          {lost === null ? <Spinner /> : groups.length === 0 ? <p className='text-muted-foreground'>The library has everything.</p> : (
+          {lost === null ? (failed ? <LoadFailed message={failed} onRetry={() => void again()} /> : <div className='flex min-h-60 items-center justify-center'><Spinner /></div>) : groups.length === 0 ? <EmptyList>The library has everything</EmptyList> : (
             <>
               <div className='flex items-center gap-3'>
                 <QueueTick label='Select all' checked={ticked.size === groups.length} indeterminate={ticked.size > 0 && ticked.size < groups.length}
@@ -436,10 +438,10 @@ function RebuildDialog({ open, onOpenChange, titles }: { open: boolean; onOpenCh
               </div>
               <ul className='min-h-0 flex-1 divide-y divide-border overflow-auto border-t border-border'>
                 {groups.map((group) => (
-                  <li key={group.key} className='flex min-h-8 items-center gap-3 py-0.5 text-[13px]'>
+                  <li key={group.key} className='flex min-h-8 items-center gap-3 py-0.5 text-13'>
                     <QueueTick label={'Select ' + group.name} checked={ticked.has(group.key)} onChange={(on) => setTicked((current) => { const next = new Set(current); if (on) next.add(group.key); else next.delete(group.key); return next; })} />
                     <span className='min-w-0 flex-1 truncate' title={group.entries.map((entry) => entry.release).join('\n')}>{group.name}</span>
-                    <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>
+                    <span className='shrink-0 font-mono text-12 text-muted-foreground'>
                       {[group.whole ? null : 'some episodes', `${group.entries.length} torrent${group.entries.length === 1 ? '' : 's'}`, group.size ? formatSize(group.size) : null, group.dead ? `${group.dead} dead` : null].filter(Boolean).join(', ')}
                     </span>
                   </li>

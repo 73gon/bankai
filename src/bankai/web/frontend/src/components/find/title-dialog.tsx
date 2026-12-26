@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CornerDownLeft, Plus, Search } from '@/icons';
+import { Plus } from '@/icons';
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { FollowPanel, MovieTorrentPanel } from '@/components/EnglishTorrent';
 import { GermanRelease } from '@/components/GermanRelease';
 import { isFilm, linkAsResult, queueGermanMovie, rankSources, siteLabel, validStreamUrl } from '@/components/german-movie-source';
+import { Mark, Tick } from '@/components/find/mark';
 import { StatusTag } from '@/components/status-tag';
 import { api, type DiscoverItem, type EpisodeItem, type SearchResult } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { DialogSearch } from '@/components/find/dialog-search';
 
 /**
  * A film or show found on Discover or Search, on its way into the library: as the German dub of a stream site put on
@@ -54,18 +56,18 @@ function TitleSteps({ item, onClose }: { item: DiscoverItem; onClose: () => void
       <DialogHeader className='sr-only'><DialogTitle>{title.name}</DialogTitle></DialogHeader>
       <div className='flex min-h-0 flex-1 flex-col'>
         <div className='flex flex-wrap items-end gap-4 border-b border-border pb-3'>
-          <AnimePoster url={item.poster_url} title={item.name} className='w-20 shrink-0 rounded-[4px] max-sm:w-14' />
+          <AnimePoster url={item.poster_url} title={item.name} className='w-20 shrink-0 rounded-cover max-sm:w-14' />
           <div className='flex min-w-0 flex-1 flex-col gap-1'>
-            <h2 className='font-display truncate pr-8 text-[22px]' title={title.name}>{title.name}</h2>
-            <p className='flex flex-wrap gap-x-3 font-mono text-[13px] text-foreground-soft'>
+            <h2 className='font-display truncate pr-8 text-22 max-sm:line-clamp-2 max-sm:whitespace-normal' title={title.name}>{title.name}</h2>
+            <p className='flex flex-wrap gap-x-3 font-mono text-13 text-foreground-soft'>
               {title.year && <span>{title.year}</span>}
               <span>{film ? 'Film' : 'Show'}</span>
               {german && german !== title.name && <span className='text-foreground'>{german}</span>}
               {(item.in_library || item.added) && <span className='text-success'>Have it</span>}
             </p>
-            {item.overview && <p className='line-clamp-2 max-w-[90ch] text-[13px] leading-snug text-muted-foreground max-sm:hidden' title={item.overview}>{item.overview}</p>}
+            {item.overview && <p className='line-clamp-2 max-w-[90ch] text-13 text-muted-foreground max-sm:hidden' title={item.overview}>{item.overview}</p>}
           </div>
-          <ToggleGroup aria-label='Get it as' value={[way]} onValueChange={(values) => {
+          <ToggleGroup aria-label='Get it as' className='max-sm:basis-full' value={[way]} onValueChange={(values) => {
             if (!values[0]) return;
             setWay(values[0] as typeof way);
             if (values[0] === 'torrent') setTorrents(true);
@@ -88,23 +90,17 @@ function TitleSteps({ item, onClose }: { item: DiscoverItem; onClose: () => void
 }
 
 function Waiting({ children }: { children: ReactNode }) {
-  return <p className='flex items-center gap-2 py-6 text-[13px] text-muted-foreground'><Spinner className='size-4' /> {children}</p>;
+  return <p className='flex items-center gap-2 py-6 text-13 text-muted-foreground'><Spinner className='size-4' /> {children}</p>;
 }
 
 /** The German title the stream sites are asked for, or a stream link taken as it is. */
 function SourceField({ value, onChange, onSearch, busy, link }: { value: string; onChange: (value: string) => void; onSearch: () => void; busy: boolean; link: boolean }) {
   return (
-    <form className='flex items-center gap-2.5 border-b border-border' onSubmit={(event) => { event.preventDefault(); onSearch(); }}>
-      <Search className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={link ? 'German title, or a stream link (VOE, Vidmoly, Vinovo, Filmpalast)' : 'German title'}
-        aria-label={link ? 'German title or stream link' : 'German title'}
-        className='h-10 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground'
-      />
-      <Button type='submit' size='sm' variant='ghost' disabled={busy || !value.trim()}>{busy ? <Spinner className='size-3.5' /> : <CornerDownLeft data-icon='inline-start' />} Search</Button>
-    </form>
+    <DialogSearch
+      label={link ? 'German title or stream link' : 'German title'}
+      placeholder={link ? 'German title, or a stream link (VOE, Vidmoly, Vinovo, Filmpalast)' : 'German title'}
+      value={value} onChange={onChange} busy={busy} onSearch={() => { if (value.trim()) onSearch(); }}
+    />
   );
 }
 
@@ -167,9 +163,9 @@ function FilmDub({ title, german, first, onDone }: { title: DiscoverItem; german
   return (
     <>
       <SourceField link value={term} onChange={setTerm} onSearch={() => void search(term, false)} busy={loading} />
-      <DialogBody className='min-h-0 flex-1 overflow-y-auto py-0'>
+      <DialogBody className='dialog-list min-h-0 flex-1 overflow-y-auto py-0'>
         {loading && results.length === 0 ? <Waiting>Asking the stream sites</Waiting> : results.length === 0 ? (
-          <p className='py-6 text-[13px] text-muted-foreground'>No German stream. Another title, or a link of your own.</p>
+          <p className='py-6 text-13 text-muted-foreground'>No German stream. Another title, or a link of your own.</p>
         ) : (
           <div role='radiogroup' aria-label='German source'>
             {results.map((result) => {
@@ -181,18 +177,18 @@ function FilmDub({ title, german, first, onDone }: { title: DiscoverItem; german
                   role='radio'
                   aria-checked={on}
                   onClick={() => setChosen(result.url)}
-                  className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-2 text-left focus-ring', on ? 'bg-raised' : 'hover:bg-raised/60')}
+                  className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-2 text-left last:border-b-0 focus-inset', on ? 'bg-lifted' : 'hover:bg-raised')}
                 >
                   <Mark on={on} />
                   <span className='flex min-w-0 flex-1 flex-col'>
                     <span className='flex items-baseline gap-2'>
-                      <span className='truncate font-semibold'>{result.title}</span>
-                      {result.year && <span className='font-mono text-[12.5px] text-muted-foreground'>{result.year}</span>}
+                      <span className='truncate row-name'>{result.title}</span>
+                      {result.year && <span className='font-mono text-12 text-muted-foreground'>{result.year}</span>}
                       {result.url === title.filmpalast_url && <StatusTag variant='success'>Checked</StatusTag>}
                     </span>
-                    {result.release_name ? <GermanRelease value={result.release_name} /> : result.site === 'unknown' && <span className='truncate font-mono text-[12.5px] text-muted-foreground'>{result.url}</span>}
+                    {result.release_name ? <GermanRelease value={result.release_name} /> : result.site === 'unknown' && <span className='truncate font-mono text-12 text-muted-foreground'>{result.url}</span>}
                   </span>
-                  <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{siteLabel(result.site)}</span>
+                  <span className='shrink-0 font-mono text-12 text-muted-foreground'>{siteLabel(result.site)}</span>
                 </button>
               );
             })}
@@ -206,10 +202,6 @@ function FilmDub({ title, german, first, onDone }: { title: DiscoverItem; german
       </DialogFooter>
     </>
   );
-}
-
-function Mark({ on }: { on: boolean }) {
-  return <span aria-hidden='true' className={cn('size-3.5 shrink-0 rounded-full border', on ? 'border-[4px] border-brand' : 'border-foreground/30')} />;
 }
 
 // "S02E01", "Staffel 2", "Season 2" in a source's title or address.
@@ -377,14 +369,14 @@ function ShowDub({ title, first, onDone }: { title: DiscoverItem; first: string;
   return (
     <>
       <SourceField link={false} value={term} onChange={setTerm} onSearch={() => void search(term)} busy={loading} />
-      <DialogBody className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3'>
+      <DialogBody className='dialog-list flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3'>
         {loading || !searched ? <Waiting>Asking the stream sites</Waiting> : sources.length === 0 ? (
           <div className='flex flex-col gap-3'>
-            <p className='text-[13px] text-muted-foreground'>No site lists it under that title. Another title, or queue it unseen:</p>
+            <p className='text-13 text-muted-foreground'>No site lists it under that title. Another title, or queue it unseen:</p>
             <div className='flex flex-wrap items-center gap-2'>
-              <span className='text-[13px]'>Season</span>
+              <span className='text-13'>Season</span>
               <Input value={season} onChange={(event) => setSeason(event.target.value)} type='number' min={1} className='w-20' aria-label='Season' />
-              <span className='ml-2 text-[13px]'>Episodes</span>
+              <span className='ml-2 text-13'>Episodes</span>
               <Input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder='All, or 1-9, 12' className='w-44' aria-label='Episodes' />
             </div>
           </div>
@@ -400,12 +392,12 @@ function ShowDub({ title, first, onDone }: { title: DiscoverItem; first: string;
                   {seasons.map((number) => <ToggleGroupItem key={number} value={String(number)}>S{two(number)}</ToggleGroupItem>)}
                 </ToggleGroup>
               ) : (
-                <label className='flex items-center gap-2 text-[13px]'>Season
+                <label className='flex items-center gap-2 text-13'>Season
                   <Input type='number' min={1} size='sm' value={season} onChange={(event) => setSeason(event.target.value)} onBlur={() => chooseSeason(season)} className='w-16' />
                 </label>
               )}
               {episodes.length > 0 && (
-                <span className='ml-auto flex items-center gap-1 font-mono text-[12.5px] text-muted-foreground'>
+                <span className='ml-auto flex items-center gap-1 font-mono text-12 text-muted-foreground'>
                   <span className='text-foreground'>{count}</span> of {episodes.length}
                   {!own && <Button size='sm' variant='ghost' onClick={() => setPicked(new Set(episodes.map((episode) => episode.episode)))}>All</Button>}
                   <Button size='sm' variant='ghost' onClick={() => { setPicked(new Set()); if (own) setLinks({}); }}>None</Button>
@@ -413,13 +405,13 @@ function ShowDub({ title, first, onDone }: { title: DiscoverItem; first: string;
               )}
             </div>
             {loadingEpisodes ? <Waiting>Reading the episodes</Waiting> : episodes.length === 0 ? (
-              <p className='text-[13px] text-muted-foreground'>No episodes in this season.</p>
+              <p className='text-13 text-muted-foreground'>No episodes in this season.</p>
             ) : (
               <div className={cn('grid gap-x-6 border-t border-border', !own && 'sm:grid-cols-2 lg:grid-cols-3')}>
                 {episodes.map((episode) => {
                   const on = picked.has(episode.episode);
                   return (
-                    <div key={episode.episode} className='flex items-center gap-3 border-b border-border'>
+                    <div key={episode.episode} className='flex items-center gap-3 border-b border-border hover:bg-raised'>
                       <button
                         type='button'
                         role='checkbox'
@@ -430,9 +422,9 @@ function ShowDub({ title, first, onDone }: { title: DiscoverItem; first: string;
                           else next.add(episode.episode);
                           return next;
                         })}
-                        className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-left text-[13px] focus-ring', !on && 'text-muted-foreground')}
+                        className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-left text-13 focus-inset', !on && 'text-muted-foreground')}
                       >
-                        <Mark on={on} />
+                        <Tick on={on} />
                         <span className='w-7 shrink-0 font-mono'>E{two(episode.episode)}</span>
                         <span className='truncate' title={episode.title ?? undefined}>{episodeName(episode.title) ?? `Episode ${episode.episode}`}</span>
                       </button>

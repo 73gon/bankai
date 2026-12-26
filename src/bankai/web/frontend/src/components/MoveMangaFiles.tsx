@@ -187,7 +187,7 @@ export function MoveMangaFiles({
                   return (
                     <li key={file.name} className='flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-1'>
                       <div className='flex flex-wrap items-center gap-2'>
-                        <span className='w-44 shrink-0 truncate font-mono text-[12.5px]' title={file.name}>{file.name}</span>
+                        <span className='w-44 shrink-0 truncate font-mono text-13' title={file.name}>{file.name}</span>
                         <ArrowRight className='size-3.5 shrink-0 text-muted-foreground' />
                         <Select items={CHOICES} value={row.kind} onValueChange={(value) => value && set({ kind: value as Choice })}>
                           <SelectTrigger size='sm' className='w-32' aria-label={'Volume or chapter for ' + file.name}><SelectValue /></SelectTrigger>
@@ -212,7 +212,7 @@ export function MoveMangaFiles({
                         )}
                       </div>
                       {verdict && (
-                        <p className='font-mono text-[12.5px]'>
+                        <p className='font-mono text-13'>
                           {verdict.name && <span className='font-mono text-foreground'>{verdict.name}</span>}
                           {verdict.text && (
                             <span className={cn(

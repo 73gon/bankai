@@ -8,13 +8,14 @@ import { api, pagePaths, recall, type MangaBlacklistRow, type MangaEntry, type M
 import { anilistMangaUrl, anilistName, formatLabel } from '@/lib/anilist';
 import { rowId, useRowKeys, useStable } from '@/lib/row-keys';
 import { ago } from '@/lib/time';
-import { formatBytes } from '@/lib/utils';
-import { Act, BANNED_GRID, BannedCard, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, rowActions } from '@/components/decide';
+import { formatSize } from '@/components/library/library-page';
+import { Act, BANNED_GRID, BannedCard, DecideBar, DecideEmpty, DecidePanel, DecideSplit, RareAct, ReleaseChoice, ReleaseList, rowActions } from '@/components/decide';
+import { Seeds } from '@/components/find/find-bar';
 import { AnimePoster } from '@/components/AnimePoster';
 import { MangaPickDialog, mangaFacts } from '@/components/MangaPickDialog';
 import { QueueTick } from '@/components/queue/queue-page';
 import { StatusTag } from '@/components/status-tag';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, InputGroup, InputGroupAddon, InputGroupInput, Spinner, cn } from '@zonsh/ui';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, InputGroup, InputGroupAddon, InputGroupInput, Spinner, cn } from '@zonsh/ui';
 
 /** "Vol 1–14, Ch 138–147" for what a release says it holds. */
 export function releaseSpan(release: Pick<MangaRelease, 'volumes' | 'chapters'>): string {
@@ -55,35 +56,35 @@ const SeriesRow = memo(function SeriesRow({ card, focused, busy, on }: { card: M
   const plan = planOf(card);
   const adds = addsOf(plan);
   const guess = plan.some((release) => release.guess);
-  const fact = 'font-mono text-[12.5px]';
+  const fact = 'font-mono text-13 text-foreground-soft';
   return (
     <div
       id={rowId(String(card.anilist_id))}
       data-focused={focused ? '' : undefined}
       onClick={(event) => on.click(String(card.anilist_id), event)}
-      className={cn('group/row grid h-[40px] scroll-mb-4 scroll-mt-14 cursor-pointer items-center gap-x-3 border-b border-border px-(--row-pad) hover:bg-card data-[focused]:bg-raised data-[focused]:shadow-[inset_3px_0_0_var(--mark)]', MANGA_COLUMNS)}
+      className={cn('group/row grid h-[40px] scroll-mb-4 scroll-mt-24 cursor-pointer items-center gap-x-3 px-(--row-pad) shadow-line hover:bg-raised data-[focused]:bg-lifted data-[focused]:shadow-[inset_3px_0_0_var(--mark),inset_0_-1px_0_var(--border)]', MANGA_COLUMNS)}
     >
-      <AnimePoster url={card.cover} title={name} className='w-6 rounded-[4px]' />
-      <span className='flex min-w-0 flex-col md:flex-row md:items-center md:gap-2'>
-        <span className='truncate text-[13.5px] font-semibold' title={name}>{name}</span>
-        <span className={cn(fact, 'truncate text-muted-foreground md:shrink-0')}>
+      <AnimePoster url={card.cover} title={name} className='w-6 rounded-cover' />
+      <span className='flex min-w-0 flex-col md:pr-2 md:flex-row md:items-center md:gap-2'>
+        <span className='truncate row-name' title={name}>{name}</span>
+        <span className={cn(fact, 'truncate text-muted-foreground md:shrink-0 md:max-2xl:hidden')}>
           {formatLabel(card.format)}<span className='md:hidden'>{adds && `, adds ${adds}`}</span>
         </span>
         {guess && <StatusTag variant='warning' className='max-md:hidden' title='Only the start of the name fits'>Check</StatusTag>}
       </span>
-      <span className={cn(fact, 'truncate text-muted-foreground max-md:hidden')}>{card.owned ? card.owned.replace(/ · /g, ', ') : '–'}</span>
-      <span className={cn(fact, 'truncate text-success max-md:hidden')}>{adds || '–'}</span>
-      <span className={cn(fact, 'text-right max-md:hidden')}>{card.releases.length}</span>
-      <span className={cn(fact, 'whitespace-nowrap text-right max-md:hidden')}>{formatBytes(plan.reduce((sum, release) => sum + release.size_bytes, 0))}</span>
-      <span className={cn(fact, 'text-right max-md:hidden')}>{Math.min(...plan.map((release) => release.seeders))}</span>
-      <span className={cn(fact, 'text-right text-muted-foreground max-md:hidden')}>{ago(Math.max(...card.releases.map((release) => release.found_at)))}</span>
+      <span className={cn(fact, 'truncate text-muted-foreground max-md:hidden')} title={card.owned?.replace(/ · /g, ', ')}>{card.owned ? card.owned.replace(/ · /g, ', ') : '–'}</span>
+      <span className={cn(fact, 'truncate text-success max-md:hidden')} title={adds}>{adds || '–'}</span>
+      <span className={cn(fact, 'text-right', 'max-2xl:hidden')}>{card.releases.length}</span>
+      <span className={cn(fact, 'whitespace-nowrap text-right max-md:hidden')}>{formatSize(plan.reduce((sum, release) => sum + release.size_bytes, 0))}</span>
+      <span className={cn(fact, 'text-right max-md:hidden')}><Seeds count={Math.min(...plan.map((release) => release.seeders))} /></span>
+      <span className={cn(fact, 'text-right text-muted-foreground', 'max-2xl:hidden')}>{ago(Math.max(...card.releases.map((release) => release.found_at)))}</span>
       <span className={rowActions}>
         <Button size='icon-sm' variant='ghost' disabled={busy} onClick={() => on.take(card)} aria-label={'Download ' + name} title={plan.length > 1 ? `Download its ${plan.length} releases` : 'Download'}><Download /></Button>
       </span>
     </div>
   );
 });
-const MANGA_COLUMNS = 'grid-cols-[1.5rem_minmax(0,1fr)_2rem] [--row-pad:0.875rem] md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,9rem)_minmax(0,9rem)_4rem_5rem_3.5rem_3rem_2rem] md:[--row-pad:1rem]';
+const MANGA_COLUMNS = 'grid-cols-[1.5rem_minmax(0,1fr)_2rem] [--row-pad:var(--table-edge)] md:grid-cols-[1.5rem_minmax(10rem,1fr)_minmax(0,6rem)_minmax(0,6rem)_5rem_3.5rem_2rem] 2xl:grid-cols-[1.5rem_minmax(10rem,1fr)_minmax(0,7rem)_minmax(0,7rem)_4rem_5rem_3.5rem_3rem_2rem]';
 
 /**
  * The series, only the rows in or near view drawn. The page's scrolling area is the app's, shared by every page,
@@ -119,8 +120,8 @@ function SeriesList({ cards, focused, busy, on }: { cards: MangaReviewCard[]; fo
   });
   return (
     <>
-      <div className={cn('eyebrow grid h-8 items-center gap-x-3 border-b border-border bg-card px-(--row-pad) max-md:hidden xl:sticky xl:top-12 xl:z-10', MANGA_COLUMNS)}>
-        <span /><span>Series</span><span>Library</span><span>Adds</span><span className='text-right'>Releases</span><span className='text-right'>Size</span><span className='text-right'>Seeds</span><span className='text-right'>Found</span><span />
+      <div className={cn('eyebrow grid h-8 items-center gap-x-3 border-b border-border bg-card px-(--row-pad) max-md:hidden xl:sticky xl:top-(--bar-h) xl:z-10', MANGA_COLUMNS)}>
+        <span /><span>Series</span><span>Library</span><span>Adds</span><span className={cn('text-right', 'max-2xl:hidden')}>Releases</span><span className='text-right'>Size</span><span className='text-right'>Seeds</span><span className={cn('text-right', 'max-2xl:hidden')}>Found</span><span />
       </div>
       <div ref={listRef} className='relative' style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => {
@@ -168,8 +169,8 @@ function SeriesPanel({ card, chosen, onChoose, picked, busy, onTick, onAct, onTa
         facts={(
           <>
             {releaseSpan(release) && <span className='text-foreground-soft'>{releaseSpan(release)}</span>}
-            <span className='text-foreground-soft'>{formatBytes(release.size_bytes)}</span>
-            <span>{release.seeders} seeds</span>
+            <span className='text-foreground-soft'>{formatSize(release.size_bytes)}</span>
+            <span className='text-foreground-soft'><Seeds count={release.seeders} /></span>
             <span>{ago(release.found_at)}</span>
             {release.kind === 'novel' && <span>Light novel</span>}
             {release.adds === null ? <span>does not say what it adds</span>
@@ -209,19 +210,19 @@ function SeriesPanel({ card, chosen, onChoose, picked, busy, onTick, onAct, onTa
           </Act>
           <Act hint='X' disabled={seriesBusy || !chosen} onClick={() => chosen && void onAct(chosen.info_hash, () => api.discardMangaRelease(chosen.info_hash))} title='Discard the chosen release'><X data-icon='inline-start' /> Discard</Act>
           <Act variant='ghost' hint='M' disabled={seriesBusy} onClick={onMatch} title='They are another series'><Link2 data-icon='inline-start' /> {picked.size ? `Relink ${picked.size}` : 'Relink'}</Act>
-          <Act variant='ghost' className='ml-auto text-destructive' disabled={seriesBusy} onClick={() => void onAct('series:' + card.anilist_id, () => api.blacklistMangaSeries(card.anilist_id), name + ' blacklisted')} title='Never look for this series again'><Ban data-icon='inline-start' /> Blacklist</Act>
+          <RareAct label='Blacklist' icon={<Ban />} className='text-destructive' disabled={seriesBusy} onClick={() => void onAct('series:' + card.anilist_id, () => api.blacklistMangaSeries(card.anilist_id), name + ' blacklisted')} title='Blacklist: never look for this series again' />
         </>
       )}
     >
-      <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[12.5px] text-muted-foreground'>
+      <p className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-12 text-muted-foreground'>
         <span className='text-foreground-soft'>{card.owned ? `Library has ${card.owned.replace(/ · /g, ', ')}` : 'Not in the library'}</span>
         {whyLabels(card).filter((label) => label !== 'In library').map((label) => <span key={label}>{label}</span>)}
       </p>
       <ReleaseList count={card.releases.length - others.length}>{card.releases.filter((release) => release.role !== 'covered').map(choice)}</ReleaseList>
       {others.length > 0 && (
         <section>
-          <h3 className='pb-1 text-[13px]'>Same books, other uploads</h3>
-          <ul className='-ml-3 flex flex-col gap-px'>{others.map(choice)}</ul>
+          <h3 className='pb-1 text-13'>Same books, other uploads</h3>
+          <ul className='-mx-5 flex flex-col gap-px'>{others.map(choice)}</ul>
         </section>
       )}
     </DecidePanel>
@@ -377,7 +378,7 @@ export default function MangaReview({ blacklist = false }: { blacklist?: boolean
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput aria-label='Filter' placeholder={blacklist ? 'Title' : 'Series or release'} value={query} onChange={(event) => setQuery(event.target.value)} />
         </InputGroup>
-        {blacklist && <span className='font-mono text-[12.5px] text-muted-foreground'>{shownBlacklist.length}</span>}
+        {blacklist && <span className='font-mono text-12 text-muted-foreground'>{shownBlacklist.length}</span>}
         {!blacklist && (
           <div className='ml-auto flex items-center gap-1'>
             {planned.length > 1 && (
@@ -391,20 +392,20 @@ export default function MangaReview({ blacklist = false }: { blacklist?: boolean
           </div>
         )}
       </DecideBar>
-      <Dialog open={allPlans} onOpenChange={(open) => { if (!open) setAllPlans(false); }}>
-        <DialogContent size='sm'>
-          <DialogHeader>
-            <DialogTitle>Download {plannedReleases} release{plannedReleases === 1 ? '' : 's'}?</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={allPlans} onOpenChange={(open) => { if (!open) setAllPlans(false); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Download {plannedReleases} release{plannedReleases === 1 ? '' : 's'}?</AlertDialogTitle>
+            <AlertDialogDescription>
               Of {planned.length} series{needle ? ', those shown' : ''}: the fewest that bring everything new, only the files the library lacks.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant='ghost' onClick={() => setAllPlans(false)}>Cancel</Button>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant='secondary' onClick={() => setAllPlans(false)}>Cancel</Button>
             <Button onClick={() => void takeAllPlans(planned)}><Download data-icon='inline-start' /> Download {plannedReleases}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {loading ? (
         <div className='flex min-h-40 items-center justify-center'><Spinner /></div>

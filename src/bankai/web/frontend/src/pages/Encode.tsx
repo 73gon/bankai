@@ -10,6 +10,8 @@ import { api, type EncodeCandidate, type EncodeOverview, type EncodeScope, type 
 import { usePolled } from '@/lib/polling';
 import { lasting } from '@/lib/time';
 import { toast } from '@/lib/toast';
+import { episodeName, sizeText } from '@/lib/utils';
+import { EmptyList } from '@/components/empty-mark';
 
 const SCOPES: Array<{ key: TrackScopeName; label: string }> = [
   { key: 'anime', label: 'Anime' },
@@ -24,13 +26,6 @@ const STEPS: Record<string, string> = {
   mux: 'Tracks',
   check: 'Checking',
 };
-
-function formatBytes(value: number | null | undefined) {
-  if (!value || !Number.isFinite(value) || value <= 0) return '–';
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
-  return `${(value / 1024 ** index).toFixed(index > 2 ? 1 : 0)} ${units[index]}`;
-}
 
 function fileName(path: string) {
   return path.split(/[\\/]/).pop() ?? path;
@@ -130,33 +125,34 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
   const [all, setAll] = useState(false);
   const shown = all ? waiting : waiting.slice(0, 6);
   return (
-    <div className='-mx-(--page-gutter) -mt-3.5 flex flex-col gap-px'>
+    <div className='-mx-(--page-gutter) -mt-(--page-top) flex flex-col'>
       {current && (
-        <div className='relative isolate flex h-[4.25rem] items-center gap-4 overflow-hidden bg-card px-(--page-gutter)'>
+        <div className='relative isolate flex h-[4.25rem] items-center gap-4 overflow-hidden bg-card px-(--page-gutter) shadow-line'>
           <Fill percent={percent} tone='text-foreground-soft' />
           <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-            <span className='truncate text-[16px] font-semibold' title={current.path}>{fileName(current.path)}</span>
-            <span className='font-mono text-[12.5px] text-muted-foreground'>{formatBytes(current.size)} to {codecName(current.codec)}</span>
+            <span className='truncate row-name' title={current.path}>{fileName(current.path)}</span>
+            <span className='font-mono text-12 text-muted-foreground'>{sizeText(current.size)} to {codecName(current.codec)}</span>
           </span>
-          <span className='flex shrink-0 flex-col items-end font-mono text-[12.5px] leading-tight max-sm:hidden'>
+          <span className='flex shrink-0 flex-col items-end font-mono text-13 max-sm:hidden'>
             <span>{STEPS[current.step] ?? 'Encoding'}</span>
             <span className='text-muted-foreground'>{current.eta != null ? lasting(current.eta) + ' left' : lasting(Date.now() / 1000 - current.started)}</span>
           </span>
-          <span className='font-display w-[4.6rem] shrink-0 text-right text-[30px] leading-none tabular-nums'>
-            {percent == null ? <Spinner className='ml-auto size-5' /> : <>{percent}<span className='ml-0.5 text-[14px] text-muted-foreground'>%</span></>}
+          {/* As wide as the buttons of the rows below, so the words before it end where theirs do. */}
+          <span className='font-display -ml-1 min-w-[calc(2*var(--control-h-sm))] shrink-0 text-right text-28 leading-none tabular-nums'>
+            {percent == null ? <Spinner className='ml-auto size-5' /> : <>{percent}<span className='ml-0.5 text-14 text-muted-foreground'>%</span></>}
           </span>
         </div>
       )}
       {waiting.length > 0 && (
-        <ol className='max-h-[24rem] overflow-y-auto bg-card text-[13px]'>
+        <ol className='max-h-[24rem] overflow-y-auto bg-card text-13'>
           {shown.map((row, index) => (
-            <li key={row.path} className='flex h-8 items-center gap-3 border-b border-border px-(--page-gutter) last:border-0'>
+            <li key={row.path} className='flex h-(--row-h) items-center gap-3 px-(--page-gutter) shadow-line'>
               <span className='w-5 shrink-0 font-mono text-brand'>{index + 1}</span>
-              <span className='min-w-0 truncate font-mono' title={row.path}>{fileName(row.path)}</span>
-              {row.waiting && <span className='shrink-0 truncate text-[12.5px] text-warning'>{row.waiting}</span>}
-              <span className='ml-auto shrink-0 font-mono text-muted-foreground max-sm:hidden'>{formatBytes(row.size)}</span>
-              <span className='w-20 shrink-0 text-right font-mono' title='Frees about'>−{formatBytes(row.estimate)}</span>
-              <span className='flex w-14 shrink-0 justify-end'>
+              <span className='mr-auto min-w-0 truncate font-mono' title={row.path}>{fileName(row.path)}</span>
+              {row.waiting && <span className='shrink-0 truncate text-13 text-warning'>{row.waiting}</span>}
+              <span className='shrink-0 font-mono text-muted-foreground max-sm:hidden'>{sizeText(row.size)}</span>
+              <span className='w-20 shrink-0 text-right font-mono' title='Frees about'>−{sizeText(row.estimate)}</span>
+              <span className='flex w-[calc(2*var(--control-h-sm))] shrink-0 justify-end'>
                 {index > 0 && (
                   <Button size='icon-sm' variant='ghost' aria-label={'Encode ' + fileName(row.path) + ' next'} title='Next' onClick={() => void toFront(row.path)} disabled={busy}><ArrowUpToLine /></Button>
                 )}
@@ -166,22 +162,22 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
           ))}
         </ol>
       )}
-      <div className='flex min-h-11 flex-wrap items-center gap-x-6 gap-y-1 bg-card px-(--page-gutter) py-2 text-[13px]'>
+      <div className='flex min-h-11 flex-wrap items-baseline gap-x-6 gap-y-1 bg-card px-(--page-gutter) py-2 text-13 shadow-line'>
         {!current && waiting.length === 0 && <span className='text-muted-foreground'>Nothing queued</span>}
-        {waiting.length > shown.length || all ? <button type='button' className='cursor-pointer hover:text-brand focus-ring' onClick={() => setAll((on) => !on)}>{all ? 'Fewer' : `${waiting.length - shown.length} more waiting`}</button> : null}
+        {waiting.length > shown.length || all ? <button type='button' className='hit-touch cursor-pointer hover:underline focus-ring' onClick={() => setAll((on) => !on)}>{all ? 'Fewer' : `${waiting.length - shown.length} more waiting`}</button> : null}
         {data.done.files > 0 && (
-          <span title={data.last ? `Last: ${fileName(data.last.path)}, ${formatBytes(data.last.before)} to ${formatBytes(data.last.after)}, SSIM ${data.last.ssim.toFixed(3)}` : undefined}>
-            <span className='text-[15px] font-semibold'>{formatBytes(data.done.bytes)}</span> <span className='text-muted-foreground'>freed from {data.done.files.toLocaleString('en-US')} files</span>
+          <span title={data.last ? `Last: ${fileName(data.last.path)}, ${sizeText(data.last.before)} to ${sizeText(data.last.after)}, SSIM ${data.last.ssim.toFixed(3)}` : undefined}>
+            <span className='font-display text-22 leading-none'>{sizeText(data.done.bytes)}</span> <span className='ml-1 text-muted-foreground'>freed from {data.done.files.toLocaleString('en-US')} files</span>
           </span>
         )}
-        {data.last && <span className='min-w-0 truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden'>last {fileName(data.last.path)}, {formatBytes(data.last.before)} to {formatBytes(data.last.after)}</span>}
+        {data.last && <span className='min-w-0 truncate font-mono text-12 text-muted-foreground max-md:hidden'>last {fileName(data.last.path)}, {sizeText(data.last.before)} to {sizeText(data.last.after)}</span>}
         {data.failed.length > 0 && (
-          <button type='button' className='cursor-pointer text-warning hover:underline focus-ring' aria-expanded={failures} onClick={() => setFailures((on) => !on)}>{data.failed.length} failed</button>
+          <button type='button' className='hit-touch cursor-pointer text-warning hover:underline focus-ring' aria-expanded={failures} onClick={() => setFailures((on) => !on)}>{data.failed.length} failed</button>
         )}
         {waiting.length > 0 && <Button size='sm' variant='ghost' className='ml-auto' onClick={() => void remove(null)} disabled={busy}>Clear the queue</Button>}
       </div>
       {failures && (
-        <ul className='bg-card px-(--page-gutter) py-2 font-mono text-[12.5px]'>
+        <ul className='bg-card px-(--page-gutter) py-2 font-mono text-13 shadow-line'>
           {data.failed.map((row) => (
             <li key={row.path} className='grid gap-x-4 py-0.5 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]'>
               <span className='truncate' title={row.path}>{fileName(row.path)}</span><span className='break-words text-muted-foreground'>{row.error}</span>
@@ -193,18 +189,20 @@ function Running({ data, onChanged }: { data: EncodeOverview; onChanged: () => v
   );
 }
 
-function Status({ row, current }: { row: EncodeCandidate; current: string | null }) {
+function Status({ row, current, place }: { row: EncodeCandidate; current: string | null; place: number | undefined }) {
   if (row.path === current) return <StatusTag variant='info'>Encoding</StatusTag>;
-  if (row.queued) return <StatusTag variant='secondary'>Queued #{row.queued}</StatusTag>;
-  if (row.failed) return <span title={row.failed}><StatusTag variant='warning'>Failed</StatusTag></span>;
+  if (row.queued) return <StatusTag variant='secondary'>Queued{place ? ' #' + place : ''}</StatusTag>;
+  if (row.failed) return <span title={row.failed}><StatusTag variant='destructive'>Failed</StatusTag></span>;
   return null;
 }
 
 /** One library's files worth encoding, ticked to be queued; shows by show, films as a list. */
-function Candidates({ library, scope, current, onQueued }: {
+function Candidates({ library, scope, current, places, onQueued }: {
   library: TrackScopeName;
   scope: EncodeScope;
   current: string | null;
+  /** Each waiting file's number in the list above. */
+  places: Map<string, number>;
   onQueued: () => void;
 }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -271,13 +269,13 @@ function Candidates({ library, scope, current, onQueued }: {
           <Tick checked={picked.has(item.path)} disabled={!takeable} label={'Encode ' + fileName(item.path)} onChange={(on) => tick([item.path], on)} />
         </TableCell>
         <TableCell className='max-w-0'>
-          <p className={cn('truncate font-mono text-[13px]', nested && 'pl-5')} title={item.path}>{fileName(item.path)}</p>
+          <p className={cn('truncate font-mono text-13', nested && 'pl-5')} title={item.path}>{nested ? episodeName(fileName(item.path), item.group) : fileName(item.path)}</p>
         </TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] font-semibold'>{formatBytes(item.estimate)}</TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(item.size)}</TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{item.mbps} Mbps</TableCell>
-        <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{codecName(item.source)}</TableCell>
-        <TableCell numeric className='max-md:hidden'><Status row={item} current={current} /></TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-13 font-semibold text-foreground'>{sizeText(item.estimate)}</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-13'>{sizeText(item.size)}</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-13 text-muted-foreground max-md:hidden'>{item.mbps.toFixed(1)} Mbit/s</TableCell>
+        <TableCell numeric className='whitespace-nowrap font-mono text-13 text-muted-foreground max-md:hidden'>{codecName(item.source)}</TableCell>
+        <TableCell numeric className='max-md:hidden'><Status row={item} current={current} place={places.get(item.path)} /></TableCell>
       </TableRow>
     );
   };
@@ -289,10 +287,11 @@ function Candidates({ library, scope, current, onQueued }: {
   return (
     <div className='flex flex-col'>
       {scope.read < scope.files && (
-        <p className='flex items-center gap-2 pb-2 text-[13px] text-muted-foreground'><Spinner className='size-3.5' /> {scope.read.toLocaleString('en-US')} of {scope.files.toLocaleString('en-US')} files read</p>
+        <p className='flex items-center gap-2 pb-2 text-13 text-muted-foreground'><Spinner className='size-3.5' /> {scope.read.toLocaleString('en-US')} of {scope.files.toLocaleString('en-US')} files read</p>
       )}
-      {scope.candidates.length === 0 ? <p className='py-10 text-center text-muted-foreground'>Nothing bigger than it needs to be</p> : (
+      {scope.candidates.length === 0 ? <EmptyList>Nothing bigger than it needs to be</EmptyList> : (
           <Table variant='plain' size='sm'>
+            {/* Fixed columns: a show opened or another library must not move them. */}
             <TableHeader>
               <TableRow>
                 <TableHead className='w-7 pr-2'>
@@ -305,11 +304,11 @@ function Candidates({ library, scope, current, onQueued }: {
                   />
                 </TableHead>
                 <SortHeader label={flat ? 'File' : 'Show'} column='name' sort={sort} onSort={onSort} className='w-full' />
-                <SortHeader label='Frees' column='estimate' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Size' column='size' sort={sort} onSort={onSort} align='right' />
-                <SortHeader label='Picture' column='mbps' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
-                <SortHeader label='Now' column='source' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
-                <SortHeader label='State' column='status' sort={sort} onSort={onSort} align='right' className='max-md:hidden' />
+                <SortHeader label='Frees' column='estimate' sort={sort} onSort={onSort} align='right' className='min-w-[84px] md:min-w-[90px]' />
+                <SortHeader label='Size' column='size' sort={sort} onSort={onSort} align='right' className='min-w-[90px]' />
+                <SortHeader label='Picture' column='mbps' sort={sort} onSort={onSort} align='right' className='min-w-[98px] max-md:hidden' />
+                <SortHeader label='Now' column='source' sort={sort} onSort={onSort} align='right' className='min-w-[106px] max-md:hidden' />
+                <SortHeader label='State' column='status' sort={sort} onSort={onSort} align='right' className='min-w-[116px] max-md:hidden' />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -332,7 +331,7 @@ function Candidates({ library, scope, current, onQueued }: {
                     <TableCell className='max-w-0'>
                       <button
                         type='button'
-                        className='flex w-full min-w-0 cursor-pointer items-center gap-1.5 text-left focus-ring'
+                        className='hit-touch flex w-full min-w-0 cursor-pointer items-center gap-1.5 text-left focus-ring'
                         aria-expanded={expanded}
                         onClick={() => setOpen((before) => {
                           const next = new Set(before);
@@ -342,14 +341,14 @@ function Candidates({ library, scope, current, onQueued }: {
                         })}
                       >
                         <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-[rotate]', expanded && 'rotate-90')} aria-hidden='true' />
-                        <span className='truncate text-[13.5px] font-semibold'>{group || 'Other'}</span>
-                        <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{items.length}</span>
+                        <span className='truncate row-name'>{group || 'Other'}</span>
+                        <span className='shrink-0 font-mono text-12 text-muted-foreground'>{items.length}</span>
                       </button>
                     </TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[14px] font-semibold'>{formatBytes(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(items.reduce((sum, item) => sum + item.size, 0))}</TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden' title='On average'>{Math.round(items.reduce((sum, item) => sum + item.mbps, 0) / items.length)} Mbps</TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground max-md:hidden'>{[...new Set(items.map((item) => codecName(item.source)))].join(', ')}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-13 font-semibold text-foreground'>{sizeText(items.reduce((sum, item) => sum + item.estimate, 0))}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-13'>{sizeText(items.reduce((sum, item) => sum + item.size, 0))}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-13 text-muted-foreground max-md:hidden' title='On average'>{(items.reduce((sum, item) => sum + item.mbps, 0) / items.length).toFixed(1)} Mbit/s</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-13 text-muted-foreground max-md:hidden'>{[...new Set(items.map((item) => codecName(item.source)))].join(', ')}</TableCell>
                     <TableCell numeric className='max-md:hidden'>{queued > 0 && <StatusTag variant='secondary'>{queued} queued</StatusTag>}</TableCell>
                   </TableRow>,
                   ...(expanded ? items.map((item) => row(item, true)) : []),
@@ -358,9 +357,9 @@ function Candidates({ library, scope, current, onQueued }: {
             </TableBody>
           </Table>
       )}
-      {left.length > 0 && <p className='pt-3 font-mono text-[12.5px] text-muted-foreground'>Left out: {left.map(([reason, value]) => `${value} ${reason}`).join(', ')}</p>}
+      {left.length > 0 && <p className='pt-3 font-mono text-12 text-muted-foreground'>Left out: {left.map(([reason, value]) => `${value.toLocaleString('en')} ${reason}`).join(', ')}</p>}
       <SelectionBar count={chosen.length} noun='file' onClear={() => setPicked(new Set())}>
-        <span className='mr-2 font-mono text-[13px]'>frees {formatBytes(chosen.reduce((sum, item) => sum + item.estimate, 0))}</span>
+        <span className='mr-2 font-mono text-13'>frees {sizeText(chosen.reduce((sum, item) => sum + item.estimate, 0))}</span>
         <Button size='sm' onClick={() => void encode()} disabled={busy}>{busy ? <Spinner /> : <Shrink data-icon='inline-start' />} Encode</Button>
       </SelectionBar>
     </div>
@@ -369,31 +368,32 @@ function Candidates({ library, scope, current, onQueued }: {
 
 /** Videos far bigger than anyone can see: ticked, queued, and encoded again one at a time.
  *
- *  Listed: HEVC of 30 Mbps and more in 4K, 15 for 1080p, 10 below; and every file that is not HEVC. Left out: Dolby
+ *  Listed: HEVC of 30 Mbit/s and more in 4K, 15 for 1080p, 10 below; and every file that is not HEVC. Left out: Dolby
  *  Vision profile 5, interlaced pictures, AV1. A result less than a fifth smaller is thrown away. */
 export default function Encode() {
   const [tab, setTab] = useKept<TrackScopeName>('encode.tab', 'shows');
   const [data, , load] = usePolled<EncodeOverview>(() => api.encode(), 10000);
   if (data === null) return <Skeleton className='h-96 w-full' />;
   const scope = data.scopes[tab];
+  const waiting = data.queue.filter((row) => row.path !== data.current?.path);
   return (
     <div className='flex flex-col gap-4'>
       <Running data={data} onChanged={() => void load()} />
       <div className='flex flex-col gap-2'>
         <div className='flex flex-wrap items-baseline gap-x-5 gap-y-2'>
-          <ToggleGroup aria-label='Library' className='self-center' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
+          <ToggleGroup aria-label='Library' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
             {SCOPES.map((item) => (
-              <ToggleGroupItem key={item.key} value={item.key}>{item.label} <span className='font-mono text-[11.5px] text-muted-foreground'>{data.scopes[item.key].totals.files || ''}</span></ToggleGroupItem>
+              <ToggleGroupItem key={item.key} value={item.key}>{item.label} <span className='font-mono text-muted-foreground'>{data.scopes[item.key].totals.files || ''}</span></ToggleGroupItem>
             ))}
           </ToggleGroup>
           {scope.totals.files > 0 && (
-            <p className='ml-auto flex items-baseline gap-2 text-[13px] text-muted-foreground'>
-              <span className='font-display text-[26px] leading-none text-foreground'>{formatBytes(scope.totals.saving)}</span> to free of {formatBytes(scope.totals.bytes)}
+            <p className='ml-auto flex items-baseline gap-2 text-13 text-muted-foreground'>
+              <span className='font-display text-22 leading-none text-foreground'>{sizeText(scope.totals.saving)}</span> to free of {sizeText(scope.totals.bytes)}
             </p>
           )}
         </div>
         {/* Keyed: ticks and opened shows belong to one library. */}
-        <Candidates key={tab} library={tab} scope={scope} current={data.current?.path ?? null} onQueued={() => void load()} />
+        <Candidates key={tab} library={tab} scope={scope} current={data.current?.path ?? null} places={new Map(waiting.map((row, index) => [row.path, index + 1]))} onQueued={() => void load()} />
       </div>
     </div>
   );

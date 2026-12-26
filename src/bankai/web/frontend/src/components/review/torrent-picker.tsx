@@ -1,5 +1,5 @@
 /** Choosing the HQ torrent a dub is laid under: the candidates and their filters; the queue and the studio both use it. */
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { TorrentLinkField } from '@/components/torrent-link-field';
 import { useState } from 'react';
 import { Download, ExternalLink, Magnet, Search, Sparkles } from '@/icons';
@@ -70,9 +70,9 @@ export function TorrentPicker({ filters, onChange, onSearch, onMagnet, onSelect,
   );
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-2.5'>
-      <form className='flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground' onSubmit={(event) => { event.preventDefault(); void onSearch(); }}>
+      <form className='flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 text-13 text-muted-foreground' onSubmit={(event) => { event.preventDefault(); void onSearch(); }}>
         <span className='flex items-center gap-1.5'>Seeds {field('minSeeders', 'Least seeders', 'from')} {field('maxSeeders', 'Most seeders', 'to')}</span>
-        <span className='flex items-center gap-1.5'>GB {field('minSizeGib', 'Least size in GB', 'from')} {field('maxSizeGib', 'Most size in GB', 'to')}</span>
+        <span className='flex items-center gap-1.5'>GiB {field('minSizeGib', 'Least size in GiB', 'from')} {field('maxSizeGib', 'Most size in GiB', 'to')}</span>
         <Button size='sm' variant='secondary' type='submit' disabled={locked}>
           {searching ? <Spinner className='size-3.5' /> : <Search data-icon='inline-start' />} Search
         </Button>
@@ -90,9 +90,7 @@ export function TorrentPicker({ filters, onChange, onSearch, onMagnet, onSelect,
       {searching && candidates.length === 0 ? (
         <div className='flex flex-1 items-center justify-center py-10'><Spinner /></div>
       ) : candidates.length === 0 ? (
-        <div className='flex flex-1 flex-col items-center justify-center gap-2 py-10 text-muted-foreground'>
-          <EmptyMark />No release
-        </div>
+        <EmptyList>No release</EmptyList>
       ) : (
         <Table variant='plain' size='sm' containerProps={{ className: 'min-h-0 flex-1 overflow-auto' }} className='min-w-[46rem] table-fixed'>
           <TableHeader className='sticky top-0 z-10 bg-popover'>

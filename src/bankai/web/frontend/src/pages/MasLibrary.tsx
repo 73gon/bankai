@@ -1,10 +1,10 @@
 import { Fragment, useContext, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useKept, useOnChange } from '@/lib/kept';
 import { isShows } from '@/shell/places';
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { usePolled } from '@/lib/polling';
-import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Search, Trash2, Undo2 } from '@/icons';
+import { ChevronRight, ExternalLink, Image, Link2, Magnet, MoreHorizontal, Trash2, Undo2 } from '@/icons';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@zonsh/ui';
 import { inBackground, toast } from '@/lib/toast';
 import { api, pagePaths, recall, type AnimeLibraryEpisode, type DiscoverItem, type FollowOverview, type MasMovie, type MasShow } from '@/lib/api';
@@ -15,13 +15,10 @@ import { nextSort, type SortState } from '@/components/sort-header';
 import { SegmentMeter, rampParts } from '@/components/segment-meter';
 import { EpisodeBar, airedCount, airedStrip, describeStrip, type StripTier } from '@/components/episode-bar';
 import { CORNER_TAG, FooterStat, LibraryAddressContext, LibraryBody, LibraryFooter, LibraryHeader, PosterCard, PosterOrder, TitlePage, formatSize, shortSize, useLibraryAddress, useLibraryView } from '@/components/library/library-page';
-import { Empty, EmptyTitle } from '@zonsh/ui';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@zonsh/ui';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@zonsh/ui';
 import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
-import { AnimePoster } from '@/components/AnimePoster';
 import { FollowPanel, FollowedShowView } from '@/components/EnglishTorrent';
 import { ArtworkDialog, type MasArtworkTarget } from '@/components/ArtworkDialog';
 import { TextArtTag, missingTextArt } from '@/components/library/text-art';
@@ -34,7 +31,8 @@ import { useTitleArt } from '@/lib/title-art';
 import { useEscape } from '@/lib/use-escape';
 import { MagnetReplaceDialog } from '@/components/MagnetReplaceDialog';
 import { Checkbox } from '@zonsh/ui';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
+import { DialogSearch, TitleAnswer, titleAnswer } from '@/components/find/dialog-search';
 
 
 type Row = MasMovie | MasShow;
@@ -45,7 +43,7 @@ function isShow(row: Row): row is MasShow {
 
 const COMPLETION: Record<string, { label: string; className: string }> = {
   complete: { label: 'Complete', className: 'bg-success' },
-  upcoming: { label: 'Airing', className: 'bg-transfer' },
+  upcoming: { label: 'Airing', className: 'bg-info' },
   partial: { label: 'Partial', className: 'bg-warning' },
   empty: { label: 'Empty', className: 'bg-destructive' },
   unknown: { label: 'Unknown', className: 'bg-muted-foreground' },
@@ -78,7 +76,7 @@ function followCard(row: FollowOverview): MasShow {
 
 // What each letter of a show's strip is on the bar: the language of its episodes.
 const LANGUAGE_TIERS: Record<string, StripTier> = {
-  g: { label: 'German dub', className: 'bg-transfer' },
+  g: { label: 'German dub', className: 'bg-success' },
   e: { label: 'English', className: 'bg-info' },
   n: { label: 'English without English subtitles', className: 'bg-warning' },
   u: { label: 'tracks not read yet', className: 'bg-muted-foreground/50' },
@@ -86,18 +84,23 @@ const LANGUAGE_TIERS: Record<string, StripTier> = {
 
 /** Episodes and their languages as one bar, as the anime library has it: where in
  *  the show the library has episodes, each stretch coloured by what can be heard and
- *  read (purple German dub, blue English, yellow English without English subtitles).
+ *  read (green German dub, blue English, amber English without English subtitles).
  *  The number is the episodes on disk. */
-function ShowEpisodes({ show, className }: { show: MasShow; className?: string }) {
+function ShowEpisodes({ show, className, fill = false }: { show: MasShow; className?: string; fill?: boolean }) {
+  // `fill`: the bar takes what its row leaves (a poster's caption), not a fixed width.
+  const bar = fill ? 'w-auto min-w-6 flex-1 shrink' : className;
+  const row = cn('flex items-center gap-2', fill && 'min-w-0 flex-1');
+  // Among an open title's facts (the only place with a `className`) it is one of them.
+  const ink = cn('shrink-0 font-mono', className ? 'text-13 text-foreground-soft' : 'text-12 text-muted-foreground');
   const count = (
-    <span className='font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{show.total_count}</span>
+    <span className={ink}>{show.downloaded_count}/{show.total_count}</span>
   );
   if (!show.strip?.length) {
     // A followed show with nothing on disk yet, or an answer from before the strip: the plain ratio.
     const total = show.total_count || show.downloaded_count || 1;
     return (
-      <div className='flex items-center gap-2'>
-        <SegmentMeter className={cn('w-[110px]', className)} total={total} title={`${show.downloaded_count} of ${show.total_count} episodes`} parts={rampParts(show.downloaded_count, total)} />
+      <div className={row}>
+        <SegmentMeter className={cn('w-[110px]', bar)} total={total} title={`${show.downloaded_count} of ${show.total_count} episodes`} parts={rampParts(show.downloaded_count, total)} />
         {count}
       </div>
     );
@@ -110,9 +113,9 @@ function ShowEpisodes({ show, className }: { show: MasShow; className?: string }
     ...aired.map((season) => `${season.label}: ${describeStrip(season.states, LANGUAGE_TIERS)}`),
   ].join('\n');
   return (
-    <div className='flex items-center gap-2'>
-      <EpisodeBar strip={show.strip} tiers={LANGUAGE_TIERS} className={className} label={label} />
-      <span className='font-mono text-[12px] text-muted-foreground'>{show.downloaded_count}/{total}</span>
+    <div className={row}>
+      <EpisodeBar strip={show.strip} tiers={LANGUAGE_TIERS} className={bar} label={label} />
+      <span className={ink}>{show.downloaded_count}/{total}</span>
     </div>
   );
 }
@@ -123,7 +126,7 @@ function ShowEpisodes({ show, className }: { show: MasShow; className?: string }
 function Dub({ german, short = false }: { german: boolean | null | undefined; short?: boolean }) {
   if (german == null) return <span className='text-muted-foreground' title='Its tracks are not read yet'>–</span>;
   // Nearly everything is German: on a card and in a list of episodes only what is not stands out.
-  if (german && short) return <span className='font-mono text-[12px] text-muted-foreground' title='Carries a German dub'>DE</span>;
+  if (german && short) return <span className='font-mono text-12 text-muted-foreground' title='Carries a German dub'>DE</span>;
   return (
     <StatusTag variant={german ? 'success' : 'info'} title={german ? 'Carries a German dub' : 'No German audio'}>
       {short ? (german ? 'DE' : 'EN') : german ? 'German' : 'English'}
@@ -131,8 +134,8 @@ function Dub({ german, short = false }: { german: boolean | null | undefined; sh
   );
 }
 
-function Quality({ value }: { value: string | null | undefined }) {
-  return <span className='font-mono text-[12.5px] text-muted-foreground'>{value ?? '–'}</span>;
+function Quality({ value, className = 'text-13 text-foreground-soft' }: { value: string | null | undefined; className?: string }) {
+  return <span className={cn('font-mono', className)}>{value ?? '–'}</span>;
 }
 
 /**
@@ -196,51 +199,33 @@ function MatchDialog({ row, onClose, onMatched }: { row: Row | null; onClose: ()
 
   return (
     <Dialog open={row !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size='lg' className='max-h-[90vh] max-w-3xl overflow-y-auto'>
+      <DialogContent size='lg' className='max-h-[85dvh]'>
         <DialogHeader><DialogTitle>Match {row?.folders[0] ?? row?.title}</DialogTitle></DialogHeader>
-        <DialogBody className='flex flex-col gap-3'>
-          <form className='flex gap-2' onSubmit={(event) => { event.preventDefault(); void search(query); }}>
-            <InputGroup className='flex-1'>
-              <InputGroupAddon><Search /></InputGroupAddon>
-              <InputGroupInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder='Title' />
-            </InputGroup>
-            <Button type='submit' variant='secondary'>Search</Button>
-          </form>
-          {results === null ? (
-            <div className='flex min-h-32 items-center justify-center'><Spinner /></div>
-          ) : results.length === 0 ? (
-            <p className='py-6 text-center text-muted-foreground'>Nothing by that name.</p>
-          ) : (
-            <ul className='grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]'>
-              {results.map((item) => {
+        <div className='flex min-h-0 flex-1 flex-col'>
+          <DialogSearch label='Title on TMDB' placeholder='Title' value={query} onChange={setQuery} busy={results === null} onSearch={() => void search(query)} />
+          <DialogBody className='dialog-list py-0'>
+            {results?.length === 0 && <EmptyList>Nothing by that name</EmptyList>}
+            <ul>
+              {results?.map((item) => {
                 const current = row?.tmdb_id === item.tmdb_id;
                 return (
                   <li key={item.tmdb_id}>
-                    <button
-                      type='button'
-                      onClick={() => void choose(item)}
-                      className={cn(
-                        'group flex w-full cursor-pointer flex-col text-left focus-ring',
-                        current && 'outline-2 outline-offset-2 outline-brand',
-                      )}
-                    >
-                      <AnimePoster url={item.poster_url} title={item.name} className='w-full rounded-[4px]' />
-                      <span className='mt-1.5 text-[13px] font-semibold leading-tight group-hover:text-brand'>{item.name}</span>
-                      <span className='font-mono text-[12px] text-muted-foreground'>{item.year ?? '–'}{current && <span className='ml-2 text-brand'>now</span>}</span>
+                    <button type='button' aria-current={current || undefined} onClick={() => void choose(item)} className={cn(titleAnswer, current ? 'bg-lifted' : 'hover:bg-raised')}>
+                      <TitleAnswer poster={item.poster_url} name={item.name} year={item.year} overview={item.overview} end={current && <span className='text-12 text-muted-foreground'>now</span>} />
                     </button>
                   </li>
                 );
               })}
             </ul>
-          )}
+          </DialogBody>
           {row?.matched_by_hand && (
-            <div>
-              <Button variant='ghost' size='sm' onClick={() => void choose(null)}>
+            <DialogFooter>
+              <Button variant='ghost' className='sm:mr-auto sm:-ml-4.5' onClick={() => void choose(null)}>
                 <Undo2 data-icon='inline-start' /> Back to the automatic match
               </Button>
-            </div>
+            </DialogFooter>
           )}
-        </DialogBody>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -293,7 +278,8 @@ function TitleCard({ row, onOpen, following, current }: { row: Row; current: boo
       year={row.year}
       onOpen={onOpen}
       current={current}
-      rule={tone}
+      // What is not whole, as in the anime library: a green line under every cover hid the amber ones.
+      rule={show && show.completion_state !== 'complete' ? tone : null}
       topLeft={following
         ? <StatusTag variant='torrent' className={CORNER_TAG}>Following</StatusTag>
         : !row.tmdb_id ? <StatusTag variant='muted' className={CORNER_TAG}>Not matched</StatusTag>
@@ -301,16 +287,16 @@ function TitleCard({ row, onOpen, following, current }: { row: Row; current: boo
       // More than one file of the film, or of an episode (a followed show keeps German and English apart).
       topRight={copiesText(row) && !following ? <StatusTag variant='warning' className={CORNER_TAG}>{copiesText(row)}</StatusTag> : null}
     >
-      <div className='flex w-full items-center justify-between gap-2'>
+      <div className='flex h-[16px] w-full items-center justify-between gap-2'>
         {show ? (
-          <ShowEpisodes show={show} className='w-14' />
+          <ShowEpisodes show={show} fill />
         ) : (
           <div className='flex min-w-0 items-center gap-2'>
-            <Quality value={(row as MasMovie).quality} />
+            <Quality value={(row as MasMovie).quality} className='text-12 text-muted-foreground' />
             <Dub german={(row as MasMovie).german} short />
           </div>
         )}
-        <span className='shrink-0 whitespace-nowrap font-mono text-[12px] text-muted-foreground'>{shortSize(row.size)}</span>
+        {row.size > 0 && <span className='shrink-0 whitespace-nowrap font-mono text-12 text-muted-foreground'>{shortSize(row.size)}</span>}
       </div>
     </PosterCard>
   );
@@ -497,7 +483,7 @@ export default function MasLibrary() {
       <LibraryBody
         loading={loading}
         count={rows.length}
-        empty={{ title: empty, icon: <EmptyMark /> }}
+        empty={empty}
         view={view}
         split={split}
         grid={() => rows.map((row) => <TitleCard key={row.key} row={row} current={row.key === openKey} following={isShow(row) && !!row.tmdb_id && followed.has(row.tmdb_id)} onOpen={() => goRow(row)} />)}
@@ -560,7 +546,7 @@ export default function MasLibrary() {
         {
           key: 'german', label: 'Audio', width: 'minmax(13rem, 24rem)', from: 760, under: true,
           cell: (row) => (
-            <span className='inline-flex items-center gap-1.5'>
+            <span data-tags className='inline-flex items-center gap-1.5'>
               <Dub german={row.german} />
               {copiesText(row) && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
               <LowTag row={row} />
@@ -570,7 +556,7 @@ export default function MasLibrary() {
             </span>
           ),
         },
-        { key: 'quality', label: 'Quality', width: '4rem', from: 380, under: true, cell: (row) => <Quality value={row.quality} /> },
+        { key: 'quality', label: 'Quality', width: '4rem', from: 380, under: true, cell: (row) => row.quality ?? '–' },
         { key: 'size', label: 'Size', width: '5.5rem', end: true, from: 300, under: true, cell: (row) => formatSize(row.size) },
       ]}
     />
@@ -594,14 +580,13 @@ export default function MasLibrary() {
         { key: 'seasons', label: 'Seasons', width: '4rem', end: true, from: 960, cell: (row) => row.season_count || '–' },
         { key: 'episodes', label: 'Episodes', width: '12rem', from: 700, under: true, cell: (row) => <ShowEpisodes show={row} /> },
         {
-          key: 'state', label: 'State', width: 'minmax(12rem, 22rem)', from: 1000,
+          key: 'state', label: 'State', width: 'minmax(12rem, 17.5rem)', from: 1000,
           cell: (row) => {
             const tone = COMPLETION[row.completion_state] ?? COMPLETION.unknown;
             const isFollowed = !!row.tmdb_id && followed.has(row.tmdb_id);
             return (
-              <span className='inline-flex items-center gap-1.5'>
-                <span className={cn('size-1.5 rounded-full', tone.className)} />
-                <span className='text-muted-foreground'>{tone.label}</span>
+              <span data-tags className='inline-flex items-center gap-1.5'>
+                <span className='flex items-center gap-1.5'><span className={cn('state-dot', tone.className)} />{tone.label}</span>
                 {isFollowed && <StatusTag variant='torrent'>Following</StatusTag>}
                 {copiesText(row) && !isFollowed && <StatusTag variant='warning'>{copiesText(row)}</StatusTag>}
                 <BetterTag row={row} better={betterOf(row)} />
@@ -709,7 +694,8 @@ export default function MasLibrary() {
             {row.folders.length > 1 && !isFollowedShow && row.folders.map((folder) => (
               <MenuItem key={folder} onClick={() => setMatching({ ...row, key: folder, folders: [folder], tmdb_id: null, matched_by_hand: false } as Row)}><Link2 /> Match only {folder}</MenuItem>
             ))}
-            {onDisk && <MenuItem className='text-destructive' onClick={() => setDeleting(row)}><Trash2 /> Delete from disk</MenuItem>}
+            {onDisk && <MenuSeparator />}
+            {onDisk && <MenuItem variant='destructive' onClick={() => setDeleting(row)}><Trash2 /> Delete from disk</MenuItem>}
           </MenuContent>
         </Menu>
       </>
@@ -726,6 +712,7 @@ export default function MasLibrary() {
           <TitleHead
             art={art.tmdb(activeShow ? 'show' : 'movie', active.tmdb_id)}
             title={active.title}
+            year={active.year}
             poster={active.poster_url}
             facts={(
               <>
@@ -745,42 +732,43 @@ export default function MasLibrary() {
             <FollowedShowView tmdbId={activeShow.tmdb_id!} onChanged={() => void loadFollows()} actions={headerActions} cardKey={activeShow.key.startsWith('follow:') ? null : activeShow.key} />
           ) : activeShow ? (
             <div className='@container flex flex-col'>
-              <div className='flex flex-wrap items-center gap-x-3 gap-y-1 pb-1.5'>
-                {seasonFiles.length > 0 && tick(seasonFiles, 'Select every episode of this season')}
-                <ToggleGroup aria-label='Season' className='flex-wrap [&>*]:flex-none' value={[String(season)]} onValueChange={(values) => values[0] && setSeasonOpen({ key: activeShow.key, season: values[0] === 'null' ? null : Number(values[0]) })}>
+              <div className='flex items-start gap-x-3 pb-1.5'>
+                {/* On the first line of the seasons, however many they take. */}
+                {seasonFiles.length > 0 && <span className='flex h-(--control-h) shrink-0 items-center'>{tick(seasonFiles, 'Select every episode of this season')}</span>}
+                <ToggleGroup aria-label='Season' className='min-w-0 flex-1 flex-wrap' value={[String(season)]} onValueChange={(values) => values[0] && setSeasonOpen({ key: activeShow.key, season: values[0] === 'null' ? null : Number(values[0]) })}>
                   {seasons.map((number) => {
                     const lacking = activeShow.episodes.filter((entry) => entry.season_number === number && entry.missing && !entry.tba).length;
                     return (
                       <ToggleGroupItem key={String(number)} value={String(number)} title={lacking ? `${lacking} missing` : undefined}>
                         {seasons.length > 8 && number ? number : seasonName(number)}
-                        {lacking > 0 && <span className='font-mono text-[11.5px] text-warning'>{lacking}</span>}
+                        {lacking > 0 && <span className='font-mono text-13 text-warning'>{lacking}</span>}
                       </ToggleGroupItem>
                     );
                   })}
                 </ToggleGroup>
               </div>
-              <ul className='gap-x-12 border-t border-border @5xl:columns-2'>
+              <ul className='-mx-(--page-gutter) gap-x-0 border-t border-border @5xl:columns-2'>
                 {inSeason.map((entry) => {
                   const key = entry.path ? entry.path + ':' + entry.episode : String(entry.season_number) + ':' + entry.episode;
                   const id = entry.missing ? (!entry.tba && entry.episode != null ? missingKey(entry) : null) : entry.path;
                   return (
-                    <li key={key} className={cn('grid min-h-8 break-inside-avoid grid-cols-[1.25rem_1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border py-1 text-[13px]', id && pickedKeys.has(id) && 'bg-raised')}>
-                      <span>{id && tick([id], entry.missing ? `Select missing episode ${entry.episode}` : 'Select ' + entry.name)}</span>
-                      <span className='text-right font-mono text-[13px] text-foreground-soft'>{entry.episode ?? '–'}</span>
+                    <li key={key} className={cn('grid min-h-(--row-h) break-inside-avoid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-(--page-gutter) text-13 shadow-line', id && pickedKeys.has(id) ? 'bg-lifted' : 'hover:bg-raised')}>
+                      <span className='flex'>{id && tick([id], entry.missing ? `Select missing episode ${entry.episode}` : 'Select ' + entry.name)}</span>
+                      <span className='text-right font-mono text-13 text-foreground-soft'>{entry.episode ?? '–'}</span>
                       <span className='flex min-w-0 items-baseline gap-3' title={entry.path || undefined}>
                         <span className={cn('truncate', entry.missing && 'text-muted-foreground')}>{entry.episode_title || entry.name || 'Episode ' + entry.episode}</span>
                         {/* One file can hold several episodes. */}
-                        {!entry.missing && (entry.part_of || entry.episode_title) && <span className='hidden min-w-0 truncate font-mono text-[12px] text-muted-foreground @3xl:inline @5xl:hidden @7xl:inline'>{entry.part_of ? 'in ' + entry.part_of : entry.name}</span>}
+                        {!entry.missing && (entry.part_of || entry.episode_title) && <span className='hidden min-w-0 truncate font-mono text-12 text-muted-foreground @3xl:inline @5xl:hidden @7xl:inline'>{entry.part_of ? 'in ' + entry.part_of : entry.name}</span>}
                       </span>
-                      <span className='flex items-center gap-3 font-mono text-[12.5px]'>
+                      <span className='flex items-center gap-3 font-mono text-13'>
                         {entry.missing ? (
                           <span className={entry.tba ? 'text-muted-foreground' : 'text-warning'}>{entry.tba ? 'Not aired' : 'Missing'}{entry.aired ? <span className='ml-2 text-muted-foreground'>{entry.aired}</span> : null}</span>
                         ) : (
                           <>
                             {!entry.german_dub && entry.english_subs === false && <StatusTag variant='warning' title='English audio without English subtitles, in the file or beside it'>No subtitles</StatusTag>}
                             <Dub german={entry.german_dub} short />
-                            <span className='w-11 text-right text-muted-foreground max-sm:hidden'>{entry.quality ?? '–'}</span>
-                            <span className='w-16 text-right max-sm:hidden'>{entry.part_of ? '' : formatSize(entry.size)}</span>
+                            <span className='w-11 text-right text-foreground-soft max-sm:hidden'>{entry.quality ?? '–'}</span>
+                            <span className='w-[4.5rem] text-right text-foreground-soft max-sm:hidden'>{entry.part_of ? '' : formatSize(entry.size)}</span>
                           </>
                         )}
                       </span>
@@ -817,9 +805,9 @@ export default function MasLibrary() {
                           </button>
                         </TableCell>
                         <TableCell><Quality value={facts.quality} /></TableCell>
-                        <TableCell className='whitespace-nowrap font-mono text-[12.5px] text-muted-foreground max-sm:hidden'>{index === 0 && (active as MasMovie).bitrate ? `${(active as MasMovie).bitrate} Mbit/s` : '–'}</TableCell>
+                        <TableCell className='whitespace-nowrap font-mono text-13 text-foreground-soft max-sm:hidden'>{index === 0 && (active as MasMovie).bitrate ? `${(active as MasMovie).bitrate} Mbit/s` : '–'}</TableCell>
                         <TableCell><Dub german={facts.german} /></TableCell>
-                        <TableCell className='font-mono text-[12.5px] text-muted-foreground max-sm:hidden'>{facts.english_subs == null ? '–' : facts.english_subs ? 'yes' : 'no'}</TableCell>
+                        <TableCell className='font-mono text-13 text-foreground-soft max-sm:hidden'>{facts.english_subs == null ? '–' : facts.english_subs ? 'yes' : 'no'}</TableCell>
                         <TableCell numeric className='whitespace-nowrap'>{formatSize(file.size)}</TableCell>
                       </TableRow>
                       {open && <TableRow className='hover:bg-transparent'><TableCell colSpan={6} className='whitespace-normal bg-card py-3 pl-9'><FileTracks titleId={art.tmdb('movie', active.tmdb_id)?.id} path={file.path} /></TableCell></TableRow>}
@@ -928,10 +916,7 @@ export default function MasLibrary() {
         {active ? showDetail : loading ? (
           <div className='flex min-h-40 items-center justify-center'><Spinner /></div>
         ) : (
-          <Empty>
-            <EmptyMark />
-            <EmptyTitle>Not in the library</EmptyTitle>
-          </Empty>
+          <EmptyList>Not in the library</EmptyList>
         )}
         {dialogs}
       </TitlePage>
@@ -973,8 +958,8 @@ export default function MasLibrary() {
       />
       <div className='flex min-h-0 flex-1 flex-col'>
         {tab === 'movies'
-          ? panel(onlyRows(visibleMovies), 'No films', moviesTable)
-          : panel(onlyRows(visibleShows), 'No shows', showsTable)}
+          ? panel(onlyRows(visibleMovies), movies.length ? 'Nothing matches' : 'No films', moviesTable)
+          : panel(onlyRows(visibleShows), allShows.length ? 'Nothing matches' : 'No shows', showsTable)}
       </div>
 
       {!loading && (
@@ -982,8 +967,8 @@ export default function MasLibrary() {
           <FooterStat value={totals.movies}>films</FooterStat>
           <FooterStat value={totals.shows}>shows</FooterStat>
           <FooterStat value={formatSize(totals.size)}>stored</FooterStat>
-          <FooterStat value={totals.germanMovies} dot='bg-transfer'>
-            films, <span className='text-foreground'>{totals.germanEpisodes.toLocaleString()}</span> episodes in German
+          <FooterStat value={totals.germanMovies} dot='bg-success'>
+            films, <span className='text-foreground'>{totals.germanEpisodes.toLocaleString('en')}</span> episodes in German
           </FooterStat>
         </LibraryFooter>
       )}

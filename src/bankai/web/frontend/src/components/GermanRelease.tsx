@@ -18,7 +18,7 @@ export function GermanRelease({ value, className }: { value?: string | null; cla
   const tier = releaseTier(value);
   return (
     <span className={cn('flex min-w-0 items-baseline gap-2', className)}>
-      <span className='min-w-0 truncate font-mono text-[12.5px] text-muted-foreground' title={value}>{value}</span>
+      <span className='min-w-0 truncate font-mono text-12 text-muted-foreground' title={value}>{value}</span>
       {tier && <StatusTag variant={tier.risky ? 'destructive' : 'success'} title={tier.risky ? 'Filmed in a cinema' : undefined}>{tier.label}</StatusTag>}
     </span>
   );

@@ -7,7 +7,7 @@ import { AniListPickDialog } from '@/components/AniListPickDialog';
 import { AnimePoster } from '@/components/AnimePoster';
 import { StatusTag } from '@/components/status-tag';
 import { Section } from '@/components/section';
-import { cn } from '@zonsh/ui';
+import { AlertDialog, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@zonsh/ui';
@@ -211,10 +211,10 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
           <div key={group.key} className='border-t border-border pb-4'>
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5'>
               <div className='min-w-0'>
-                <p className='break-words font-mono text-[13px] font-semibold'>{group.release_title}</p>
-                <p className='font-mono text-[12.5px] text-muted-foreground'>
+                <p className='break-words font-mono text-13 font-semibold'>{group.release_title}</p>
+                <p className='font-mono text-12 text-muted-foreground'>
                   {group.files.length} file{group.files.length === 1 ? '' : 's'}, {formatBytes(group.size)}{group.anilist_title ? `, downloaded as ${group.anilist_title}` : ''}
-                  {group.film && <span className='ml-2 text-warning' title='Match it into its show’s specials, or send it to Films & Shows'>a film</span>}
+                  {group.film && <span className='ml-2 text-warning' title='Match it into its show’s specials, or send it to Films & shows'>a film</span>}
                 </p>
               </div>
               <div className='flex flex-wrap items-center gap-1.5'>
@@ -258,8 +258,8 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                     />
                   </TableHead>
                   <TableHead className='w-full'>File</TableHead>
-                  <TableHead>Episode</TableHead>
-                  <TableHead>Why</TableHead>
+                  <TableHead className='max-md:hidden'>Episode</TableHead>
+                  <TableHead className='max-md:hidden'>Why</TableHead>
                   <TableHead numeric>Size</TableHead>
                 </TableRow>
               </TableHeader>
@@ -277,11 +277,12 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                       />
                     </TableCell>
                     <TableCell className='max-w-0'>
-                      <p className='truncate font-mono text-[12.5px]' title={(file.folder ? file.folder + '/' : '') + file.name}>{file.folder && <span className='text-muted-foreground'>{file.folder}/</span>}{file.name}</p>
+                      <p className='font-mono text-13 max-md:line-clamp-2 max-md:[overflow-wrap:anywhere] md:truncate' title={(file.folder ? file.folder + '/' : '') + file.name}>{file.folder && <span className='text-muted-foreground'>{file.folder}/</span>}{file.name}</p>
+                      <p className='truncate text-12 text-muted-foreground md:hidden'>{[marker(file), file.reason].filter(Boolean).join(', ')}</p>
                     </TableCell>
-                    <TableCell className='font-mono text-[12.5px] text-muted-foreground'>{marker(file) ?? '–'}</TableCell>
-                    <TableCell className='whitespace-nowrap text-[12.5px] text-muted-foreground'>{file.reason}</TableCell>
-                    <TableCell numeric className='whitespace-nowrap font-mono text-[12.5px]'>{formatBytes(file.size)}</TableCell>
+                    <TableCell className='max-md:hidden font-mono text-13 text-muted-foreground'>{marker(file) ?? '–'}</TableCell>
+                    <TableCell className='max-md:hidden whitespace-nowrap text-13 text-muted-foreground'>{file.reason}</TableCell>
+                    <TableCell numeric className='whitespace-nowrap font-mono text-13'>{formatBytes(file.size)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -298,7 +299,7 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
           {matching && (
             <DialogBody className='grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]'>
               <section className='flex min-w-0 flex-col gap-2'>
-                <h3 className='flex min-h-7 items-center text-[14px]'>Entry</h3>
+                <h3 className='flex min-h-7 items-center text-14'>Entry</h3>
                 {entries.length ? (
                   <ul className='flex flex-col gap-px' role='radiogroup' aria-label='AniList entry'>
                     {entries.map((item) => {
@@ -311,21 +312,21 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                             aria-checked={on}
                             onClick={() => pickEntry(item)}
                             className={cn(
-                              'flex w-full cursor-pointer items-center gap-2.5 px-2 py-1.5 text-left text-[13px] transition-colors focus-ring',
+                              'flex w-full cursor-pointer items-center gap-2.5 px-2 py-1.5 text-left text-13 transition-colors focus-ring',
                               on ? 'bg-brand text-brand-ink [&_*]:text-brand-ink' : 'bg-card hover:bg-lifted',
                             )}
                           >
-                            <AnimePoster url={item.cover} title={item.title} className='w-8 shrink-0 rounded-[4px]' />
+                            <AnimePoster url={item.cover} title={item.title} className='w-8 shrink-0 rounded-cover' />
                             <span className='min-w-0 flex-1'>
                               <span className='block break-words'>{item.title}</span>
-                              <span className='block font-mono text-[12px] text-muted-foreground'>
+                              <span className='block font-mono text-12 text-muted-foreground'>
                                 {[formatLabel(item.format), item.episodes ? item.episodes + ' ep' : null, item.year].filter(Boolean).join(', ')}
                               </span>
                             </span>
                             <span className='flex shrink-0 flex-col items-end gap-1'>
                               <StatusTag variant={item.relation === 'This release' ? 'info' : 'secondary'}>{item.relation}</StatusTag>
                               <a
-                                className='font-mono text-[12px] text-muted-foreground hover:underline'
+                                className='font-mono text-12 text-muted-foreground hover:underline'
                                 href={anilistUrl(item.anilist_id)}
                                 target='_blank'
                                 rel='noreferrer'
@@ -351,8 +352,8 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
               </section>
               <section className='flex min-w-0 flex-col gap-2'>
                 <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <h3 className='text-[14px]'>Episodes</h3>
-                  <label className='flex items-center gap-2 text-[13px] text-muted-foreground' title='Numbers them all on from it'>
+                  <h3 className='text-14'>Episodes</h3>
+                  <label className='flex items-center gap-2 text-13 text-muted-foreground' title='Numbers them all on from it'>
                     From
                     <Input
                       type='number'
@@ -373,8 +374,8 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                     return (
                       <li key={file.id} className='flex items-center gap-3 py-1'>
                         <div className='min-w-0 flex-1'>
-                          <p className='break-all font-mono text-[12.5px]'>{file.name}</p>
-                          <p className='font-mono text-[12px] text-muted-foreground'>
+                          <p className='break-all font-mono text-13'>{file.name}</p>
+                          <p className='font-mono text-12 text-muted-foreground'>
                             {[file.folder ? file.folder + '/' : null, marker(file) ? 'name says ' + marker(file) : null].filter(Boolean).join(', ')}
                             {over ? <span className='ml-2 text-warning'>past the entry&apos;s {entry!.episodes}</span> : null}
                             {taken?.includes(number) ? <span className='ml-2 text-warning'>replaces the library&apos;s file</span> : null}
@@ -399,7 +400,7 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
                   })}
                 </ul>
                 {taken?.length ? (
-                  <p className='text-[13px] text-warning'>
+                  <p className='text-13 text-warning'>
                     Already in the library: {taken.join(', ')}.
                   </p>
                 ) : null}
@@ -416,28 +417,28 @@ export function UnsortedFiles({ onChanged, onCount }: { onChanged?: () => void; 
         </DialogContent>
       </Dialog>
 
-      <Dialog open={discarding !== null} onOpenChange={(open) => { if (!open && !busy) setDiscarding(null); }}>
-        <DialogContent data-confirm>
-          <DialogHeader>
-            <DialogTitle>Delete {discarding?.files.length} file{discarding?.files.length === 1 ? '' : 's'}?</DialogTitle>
-                      </DialogHeader>
+      <AlertDialog open={discarding !== null} onOpenChange={(open) => { if (!open && !busy) setDiscarding(null); }}>
+        <AlertDialogContent size='default'>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {discarding?.files.length} file{discarding?.files.length === 1 ? '' : 's'}?</AlertDialogTitle>
+                      </AlertDialogHeader>
           <DialogBody>
             <ul className='flex max-h-60 flex-col gap-1 overflow-auto'>
               {discarding?.files.map((file) => (
-                <li key={file.id} className='break-all font-mono text-[12.5px]'>
+                <li key={file.id} className='break-all font-mono text-13'>
                   {file.name}
                 </li>
               ))}
             </ul>
           </DialogBody>
-          <DialogFooter>
+          <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setDiscarding(null)} disabled={busy}>Cancel</Button>
             <Button variant='destructive' onClick={() => void discard()} disabled={busy}>
               <Trash2 data-icon='inline-start' /> {busy ? 'Deleting…' : 'Delete'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AniListPickDialog
         query={searchFor}

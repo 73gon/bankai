@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unescaped } from '@/lib/job-title';
-import { EmptyMark } from '@/components/empty-mark';
+import { EmptyList } from '@/components/empty-mark';
 import { ArrowDown, ArrowUp, Check, Columns3, ListRestart, MoreHorizontal, Pause, Play, Radar, RefreshCw, RotateCcw, Search, Trash2 } from '@/icons';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, InputGroup, InputGroupAddon,
@@ -13,6 +13,8 @@ import { api, pagePaths, recall, type QBittorrentItem } from '@/lib/api';
 import { useEvery } from '@/lib/polling';
 import { lasting } from '@/lib/time';
 import { inBackground, toast } from '@/lib/toast';
+import { formatSpeed, percentText } from '@/lib/utils';
+import { LoadFailed } from '@/components/load-failed';
 
 function formatBytes(value: number) {
   if (!Number.isFinite(value) || value <= 0) return '0 B';
@@ -22,34 +24,37 @@ function formatBytes(value: number) {
 }
 
 /** A speed, or nothing where nothing moves: a column of "0 B/s" hides the ones that do. */
-const formatSpeed = (value: number) => (value > 0 ? `${formatBytes(value)}/s` : '–');
+const speedOf = (value: number) => (value > 0 ? formatSpeed(value) : '–');
 
 function formatEta(value: number, progress: number) {
   if (progress >= 1) return '';
   return !Number.isFinite(value) || value <= 0 || value >= 8_640_000 ? '∞' : lasting(value);
 }
 
-const formatAdded = (value: number) => (value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+const formatAdded = (value: number) => (value ? new Date(value * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '–');
 
 /** A torrent's state in a word and its ink: the only colour of its row. */
 type Status = { label: (typeof STATUSES)[number]; tone: string };
-const COMPLETED: Status = { label: 'Completed', tone: 'text-transfer' };
+const COMPLETED: Status = { label: 'Completed', tone: 'text-foreground-soft' };
 
 function torrentStatus(item: QBittorrentItem): Status {
   const state = item.state.toLowerCase();
   // qBittorrent suffixes its states with DL or UP; the UP variants mean the download already finished.
   const finished = state.endsWith('up') || item.progress >= 1;
   if (state.includes('error') || state.includes('missing')) return { label: 'Error', tone: 'text-destructive' };
-  if (state.includes('queued')) return finished ? COMPLETED : { label: 'Queued', tone: 'text-warning' };
+  if (state.includes('queued')) return finished ? COMPLETED : { label: 'Queued', tone: 'text-foreground-soft' };
   if (state.includes('stalledup')) return { label: 'Seeding', tone: 'text-success' };
   if (state.includes('stalled')) return finished ? COMPLETED : { label: 'Stalled', tone: 'text-warning' };
   if (state.includes('downloading') || state.includes('forceddl') || state.includes('metadl')) return finished ? COMPLETED : { label: 'Downloading', tone: 'text-info' };
   if (state.includes('uploading') || state.includes('forcedup')) return { label: 'Seeding', tone: 'text-success' };
-  if (state.includes('checking') || state.includes('moving') || state.includes('allocating')) return { label: 'Checking', tone: 'text-warning' };
+  if (state.includes('checking') || state.includes('moving') || state.includes('allocating')) return { label: 'Checking', tone: 'text-info' };
   if (finished) return COMPLETED;
   if (state.includes('paused') || state.includes('stopped')) return { label: 'Paused', tone: 'text-muted-foreground' };
   return { label: 'Unknown', tone: 'text-muted-foreground' };
 }
+
+/** The colour its row fills in: the state's own, as a dead torrent must not look worked on. */
+const fillOf = (status: Status) => `var(--${status.tone === 'text-foreground-soft' ? 'muted-foreground' : status.tone.slice(5)})`;
 
 /** qBittorrent's error and missing-files states: stuck until checked again and started. */
 const isErrored = (torrent: QBittorrentItem) => /error|missing/.test(torrent.state.toLowerCase());
@@ -99,23 +104,26 @@ const FIRST_DIRECTION: Record<SortKey, 'asc' | 'desc'> = {
 
 /** The columns that can be switched off (Name always shows), and how wide each needs the table to be. */
 const COLUMNS = [
-  { key: 'status', label: 'State', width: 104 },
+  { key: 'status', label: 'State', width: 102 },
   { key: 'size', label: 'Size', width: 90 },
-  { key: 'progress', label: 'Done', width: 64 },
-  { key: 'seeds', label: 'Seeds', width: 80 },
-  { key: 'peers', label: 'Peers', width: 80 },
-  { key: 'dlspeed', label: 'Down', width: 95 },
-  { key: 'upspeed', label: 'Up', width: 95 },
-  { key: 'eta', label: 'Left', width: 96 },
-  { key: 'added_on', label: 'Added', width: 110 },
+  { key: 'progress', label: 'Done', width: 58 },
+  { key: 'seeds', label: 'Seeds', width: 96 },
+  { key: 'peers', label: 'Peers', width: 78 },
+  { key: 'dlspeed', label: 'Down', width: 88 },
+  { key: 'upspeed', label: 'Up', width: 88 },
+  { key: 'eta', label: 'Left', width: 92 },
+  { key: 'added_on', label: 'Added', width: 96 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
-const NAME_WIDTH = 380;
+const NAME_WIDTH = 280;
+const ACTIONS_WIDTH = 76;
 const HIDDEN_KEY = 'bankai.qbittorrent.hiddenColumns';
+/** Those of ONLY_ROOMY wanted in a narrow window all the same: the table scrolls sideways then. */
+const EXTRA_KEY = 'bankai.qbittorrent.extraColumns';
 
-function storedHidden(): Set<ColumnKey> {
+function storedColumns(store: string): Set<ColumnKey> {
   try {
-    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]');
+    const raw = JSON.parse(localStorage.getItem(store) ?? '[]');
     return new Set(Array.isArray(raw) ? raw.filter((key) => COLUMNS.some((column) => column.key === key)) : []);
   } catch {
     // Private windows and blocked site data throw here: every column shows.
@@ -143,10 +151,16 @@ function storedFilters(): StoredFilters {
 
 // On a phone a torrent's facts stand under its name instead of in columns.
 const PHONE = window.matchMedia('(max-width: 47.99rem)');
-const watchPhone = (changed: () => void) => { PHONE.addEventListener('change', changed); return () => PHONE.removeEventListener('change', changed); };
+// Under this the table would be wider than its page with all of them, its buttons out of sight.
+const ROOMY = window.matchMedia('(min-width: 96rem)');
+const ONLY_ROOMY: ReadonlySet<ColumnKey> = new Set(['peers', 'added_on']);
+const watch = (query: MediaQueryList) => (changed: () => void) => { query.addEventListener('change', changed); return () => query.removeEventListener('change', changed); };
+const watchPhone = watch(PHONE);
+const watchRoomy = watch(ROOMY);
 
 export default function QBittorrent() {
   const phone = useSyncExternalStore(watchPhone, () => PHONE.matches);
+  const roomy = useSyncExternalStore(watchRoomy, () => ROOMY.matches);
   // Started from the last answer this browser saw, refreshed straight after.
   const [items, setItems] = useState<QBittorrentItem[]>(() => recall<{ items: QBittorrentItem[] }>(pagePaths.qbittorrent)?.items ?? []);
   const [stored] = useState(storedFilters);
@@ -161,18 +175,22 @@ export default function QBittorrent() {
     }
   }, [query, statuses, sort]);
   // The columns switched off, remembered in this browser.
-  const [hidden, setHidden] = useState<Set<ColumnKey>>(storedHidden);
-  const chosen = (key: ColumnKey) => !hidden.has(key);
-  const shown = (key: ColumnKey) => !phone && chosen(key);
-  const tableWidth = phone ? 0 : NAME_WIDTH + COLUMNS.reduce((sum, column) => sum + (hidden.has(column.key) ? 0 : column.width), 0);
+  const [hidden, setHidden] = useState<Set<ColumnKey>>(() => storedColumns(HIDDEN_KEY));
+  const [extra, setExtra] = useState<Set<ColumnKey>>(() => storedColumns(EXTRA_KEY));
+  const asked = (key: ColumnKey) => !roomy && ONLY_ROOMY.has(key);
+  const chosen = (key: ColumnKey) => (asked(key) ? extra.has(key) : !hidden.has(key));
+  const columns = phone ? [] : COLUMNS.filter((column) => chosen(column.key));
+  const shown = (key: ColumnKey) => columns.some((column) => column.key === key);
+  const tableWidth = phone ? 0 : NAME_WIDTH + ACTIONS_WIDTH + columns.reduce((sum, column) => sum + column.width, 0);
 
   function toggleColumn(key: ColumnKey) {
-    setHidden((current) => {
+    const [set, store] = asked(key) ? [setExtra, EXTRA_KEY] : [setHidden, HIDDEN_KEY];
+    set((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       try {
-        localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
+        localStorage.setItem(store, JSON.stringify([...next]));
       } catch {
         /* remembering the choice is a convenience, not a requirement */
       }
@@ -325,64 +343,66 @@ export default function QBittorrent() {
   return (
     // A column that fills the page: the table scrolls inside it, under its line of controls.
     <div className='flex h-full min-h-0 flex-col gap-3'>
-      <div className='flex shrink-0 flex-wrap items-center gap-2'>
-        <InputGroup className='w-56 max-sm:flex-1'>
+      <div className='control-line flex shrink-0 flex-wrap items-center gap-2'>
+        <InputGroup className='w-56 max-sm:w-full'>
           <InputGroupAddon><Search aria-hidden='true' /></InputGroupAddon>
           <InputGroupInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder='Name' aria-label='Filter downloads' />
         </InputGroup>
         <ToggleGroup multiple aria-label='Filter by state' className='no-bar max-w-full overflow-x-auto' value={[...statuses]} onValueChange={(values) => setStatuses(new Set(values as string[]))}>
           {STATUSES.filter((label) => statusCounts.has(label) || statuses.has(label)).map((label) => (
             <ToggleGroupItem key={label} value={label}>
-              {label}<span className='font-mono text-[11.5px] text-muted-foreground'>{statusCounts.get(label) ?? 0}</span>
+              {label}<span className='font-mono text-muted-foreground'>{statusCounts.get(label) ?? 0}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className='ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[12.5px] text-muted-foreground'>
-          {visible.length !== items.length && total(`${visible.length} of ${items.length}`, 'shown')}
-          {total(formatSpeed(totalDown), `Download, ${downloading} at once`, <ArrowDown className='size-3' />)}
-          {total(formatSpeed(totalUp), 'Upload', <ArrowUp className='size-3' />)}
-          {total(totalPeers.toLocaleString('en'), 'peers')}
-          {total(formatBytes(totalSize), 'in all')}
-        </div>
-        <div className='flex items-center'>
-          {errored.length > 0 && (
-            <Button size='sm' variant='secondary' disabled={actioning !== null} title='Checked on disk again, then started' onClick={() => void retry(errored)}>
-              <RotateCcw data-icon='inline-start' /> Retry {errored.length} errored
-            </Button>
-          )}
-          {sort && <Button size='icon-sm' variant='ghost' aria-label='Back to qBittorrent’s order' title='Back to qBittorrent’s order' onClick={() => setSort(null)}><ListRestart /></Button>}
-          <Popover>
-            <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label='Columns' title='Columns' className='max-md:hidden' />}><Columns3 className={cn(hidden.size > 0 && 'text-brand')} /></PopoverTrigger>
-            <PopoverContent align='end' className='w-44 gap-0 p-1'>
-              {COLUMNS.map((column) => (
-                <button key={column.key} type='button' role='menuitemcheckbox' aria-checked={chosen(column.key)} onClick={() => toggleColumn(column.key)} className='flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-left text-[13px] outline-none hover:bg-lifted focus-visible:bg-lifted'>
-                  <Check className={cn('size-3.5 text-brand', !chosen(column.key) && 'invisible')} aria-hidden='true' /> {column.label}
-                </button>
-              ))}
-            </PopoverContent>
-          </Popover>
-          <Button size='icon-sm' variant='ghost' aria-label='Refresh' title='Refresh' disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw className={cn(refreshing && 'animate-spin')} /></Button>
+        {/* One block at the right: where the line is full, figures and buttons go to the next together. */}
+        <div className='ml-auto flex flex-wrap items-center justify-end gap-2'>
+          <div className='flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-12 text-muted-foreground'>
+            {visible.length !== items.length && total(`${visible.length} of ${items.length}`, 'shown')}
+            {total(speedOf(totalDown), `Download, ${downloading} at once`, <ArrowDown className='size-3' />)}
+            {total(speedOf(totalUp), 'Upload', <ArrowUp className='size-3' />)}
+            {total(totalPeers.toLocaleString('en'), 'peers')}
+            {total(formatBytes(totalSize), 'in all')}
+          </div>
+          <div className='flex items-center'>
+            {errored.length > 0 && (
+              <Button size='sm' variant='secondary' disabled={actioning !== null} title='Checked on disk again, then started' onClick={() => void retry(errored)}>
+                <RotateCcw data-icon='inline-start' /> Retry {errored.length} errored
+              </Button>
+            )}
+            {sort && <Button size='icon-sm' variant='ghost' aria-label='Back to qBittorrent’s order' title='Back to qBittorrent’s order' onClick={() => setSort(null)}><ListRestart /></Button>}
+            <Popover>
+              <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label='Columns' title='Columns' className='max-md:hidden' />}><Columns3 className={cn(hidden.size > 0 && 'text-brand')} /></PopoverTrigger>
+              <PopoverContent align='end' className='w-44 gap-0 p-1'>
+                {COLUMNS.map((column) => (
+                  <button key={column.key} type='button' role='menuitemcheckbox' aria-checked={chosen(column.key)} onClick={() => toggleColumn(column.key)} className='menu-row'>
+                    <Check className={cn(!chosen(column.key) && 'invisible')} aria-hidden='true' /> {column.label}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
+            <Button size='icon-sm' variant='ghost' aria-label='Refresh' title='Refresh' disabled={refreshing} onClick={() => void refresh(true)}><RefreshCw className={cn(refreshing && 'animate-spin')} /></Button>
+          </div>
         </div>
       </div>
 
       {loading ? (
         <div className='flex min-h-72 items-center justify-center'><Spinner label='Loading qBittorrent' /></div>
       ) : visible.length === 0 ? (
-        <div className='flex min-h-72 flex-col items-center justify-center gap-2 text-muted-foreground'>
-          <EmptyMark />
-          {error && items.length === 0 ? <span className='text-destructive'>qBittorrent does not answer: {error}</span> : items.length ? 'Nothing matches' : 'No torrents'}
-        </div>
+        error && items.length === 0
+          ? <LoadFailed message={`qBittorrent does not answer: ${error}`} onRetry={() => void refresh(true)} />
+          : <EmptyList>{items.length ? 'Nothing matches' : 'No torrents'}</EmptyList>
       ) : (
-        <Table variant='plain' size='sm' className='table-fixed' style={{ minWidth: tableWidth }} containerProps={{ className: 'min-h-0 flex-1 overflow-auto border-t border-border', 'data-keep-scroll': 'rows' } as object}>
+        <Table variant='plain' size='sm' className='table-fixed [&_:is(td,th)]:px-[10px]' style={{ minWidth: tableWidth }} containerProps={{ className: 'min-h-0 flex-1 overflow-auto border-t border-border', 'data-keep-scroll': 'rows' } as object}>
           <colgroup>
             <col />
-            {COLUMNS.filter((column) => shown(column.key)).map((column) => <col key={column.key} style={{ width: column.width }} />)}
-            <col style={{ width: 76 }} />
+            {columns.map((column) => <col key={column.key} style={{ width: column.width }} />)}
+            <col style={{ width: ACTIONS_WIDTH }} />
           </colgroup>
           <TableHeader className='sticky top-0 z-10 bg-card'>
             <TableRow>
               <SortHeader label='Name' column='name' sort={sort} onSort={toggleSort} />
-              {COLUMNS.filter((column) => shown(column.key)).map((column) => (
+              {columns.map((column) => (
                 <SortHeader key={column.key} label={column.label} column={column.key} sort={sort} onSort={toggleSort} align={column.key === 'status' ? 'left' : 'right'} />
               ))}
               <TableHead><span className='sr-only'>Actions</span></TableHead>
@@ -400,30 +420,30 @@ export default function QBittorrent() {
                   tabIndex={0}
                   onContextMenu={(event) => showContextMenu(event, item)}
                   onKeyDown={(event) => showKeyboardMenu(event, item)}
-                  className='group/row data-row font-mono focus-visible:bg-lifted focus-visible:outline-none'
+                  className='group/row data-row font-mono focus-inset'
                   // The row fills as it downloads, behind its text, ending in the cut.
-                  style={done || percent < 0.1 ? undefined : { backgroundImage: `linear-gradient(var(--film), var(--film)), linear-gradient(90deg, color-mix(in oklab, var(--film) 6%, transparent), color-mix(in oklab, var(--film) 18%, transparent))`, backgroundSize: `${percent}% 2px, ${percent}% 100%`, backgroundPosition: '0 100%, 0 0', backgroundRepeat: 'no-repeat' }}
+                  style={done || percent < 0.1 ? undefined : { backgroundImage: `linear-gradient(color-mix(in oklab, ${fillOf(status)} var(--progress-line), transparent) 0 0), linear-gradient(90deg, color-mix(in oklab, ${fillOf(status)} var(--progress-from), transparent), color-mix(in oklab, ${fillOf(status)} var(--progress-to), transparent)), linear-gradient(var(--border) 0 0)`, backgroundSize: `${percent}% 2px, ${percent}% 100%, 100% 1px`, backgroundPosition: '0 100%, 0 0, 0 100%', backgroundRepeat: 'no-repeat' }}
                 >
                   <TableCell className='truncate font-medium text-foreground' title={item.name}>
                     {unescaped(item.name)}
                     {phone && (
-                      <span className='flex gap-2.5 text-[12px] font-normal text-muted-foreground'>
+                      <span className='flex gap-2.5 text-12 font-normal text-muted-foreground'>
                         <span className={status.tone}>{status.label}</span>
-                        {!done && <span className='text-foreground'>{percent.toFixed(percent < 10 ? 1 : 0)}%</span>}
+                        {!done && <span className={percent < 0.5 ? undefined : 'text-foreground'}>{percentText(percent, true)}</span>}
                         <span>{formatBytes(item.size_bytes)}</span>
-                        {!done && item.dlspeed > 0 && <span>{formatSpeed(item.dlspeed)}</span>}
+                        {!done && item.dlspeed > 0 && <span>{speedOf(item.dlspeed)}</span>}
                         {!done && item.dlspeed > 0 && <span>{formatEta(item.eta, item.progress)}</span>}
-                        {done && item.upspeed > 0 && <span>↑ {formatSpeed(item.upspeed)}</span>}
+                        {done && item.upspeed > 0 && <span>↑ {speedOf(item.upspeed)}</span>}
                       </span>
                     )}
                   </TableCell>
                   {shown('status') && <TableCell className={status.tone}>{status.label}</TableCell>}
                   {shown('size') && <TableCell numeric>{formatBytes(item.size_bytes)}</TableCell>}
-                  {shown('progress') && <TableCell numeric className={done ? 'text-muted-foreground' : 'font-semibold text-foreground'}>{done ? '100%' : `${percent.toFixed(percent < 10 ? 1 : 0)}%`}</TableCell>}
+                  {shown('progress') && <TableCell numeric className={done || percent < 0.5 ? 'text-muted-foreground' : 'font-semibold text-foreground'}>{percentText(percent, true)}</TableCell>}
                   {shown('seeds') && <TableCell numeric>{item.swarm && item.swarm.state !== 'unchecked' ? <SwarmDot swarm={item.swarm} /> : null}{item.seeds}<span className='text-muted-foreground'> / {item.seeds_total}</span></TableCell>}
                   {shown('peers') && <TableCell numeric>{item.peers}<span className='text-muted-foreground'> / {item.peers_total}</span></TableCell>}
-                  {shown('dlspeed') && <TableCell numeric className={item.dlspeed > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatSpeed(item.dlspeed)}</TableCell>}
-                  {shown('upspeed') && <TableCell numeric className={item.upspeed > 0 ? 'text-foreground' : 'text-muted-foreground'}>{formatSpeed(item.upspeed)}</TableCell>}
+                  {shown('dlspeed') && <TableCell numeric className={item.dlspeed > 0 ? 'text-foreground-soft' : 'text-muted-foreground'}>{speedOf(item.dlspeed)}</TableCell>}
+                  {shown('upspeed') && <TableCell numeric className={item.upspeed > 0 ? 'text-foreground-soft' : 'text-muted-foreground'}>{speedOf(item.upspeed)}</TableCell>}
                   {shown('eta') && <TableCell numeric>{formatEta(item.eta, item.progress)}</TableCell>}
                   {shown('added_on') && <TableCell numeric className='whitespace-nowrap text-muted-foreground'>{formatAdded(item.added_on)}</TableCell>}
                   <TableCell className='py-0'>
@@ -444,16 +464,16 @@ export default function QBittorrent() {
       <Popover open={contextTorrent !== null} onOpenChange={(open) => !open && setContextTorrent(null)}>
         {contextTorrent && (
           <PopoverContent className='w-64 gap-0 p-1' align='start' sideOffset={4} positioner={{ anchor: contextAnchor }}>
-            <p className='truncate px-3 py-1.5 font-mono text-[12px] text-muted-foreground' title={contextTorrent.name}>{contextTorrent.name}</p>
+            <p className='truncate px-2 py-1.5 font-mono text-12 text-muted-foreground' title={contextTorrent.name}>{contextTorrent.name}</p>
             {contextStopped
-              ? <MenuButton icon={<Play data-icon='inline-start' />} disabled={actioning === contextTorrent.hash} onClick={() => void runTorrentAction(contextTorrent, 'start')}>Start</MenuButton>
-              : <MenuButton icon={<Pause data-icon='inline-start' />} disabled={actioning === contextTorrent.hash} onClick={() => void runTorrentAction(contextTorrent, 'stop')}>Stop</MenuButton>}
+              ? <MenuButton icon={<Play />} disabled={actioning === contextTorrent.hash} onClick={() => void runTorrentAction(contextTorrent, 'start')}>Start</MenuButton>
+              : <MenuButton icon={<Pause />} disabled={actioning === contextTorrent.hash} onClick={() => void runTorrentAction(contextTorrent, 'stop')}>Stop</MenuButton>}
             {contextErrored && (
-              <MenuButton icon={<RotateCcw data-icon='inline-start' />} title='Checked on disk again, then started' disabled={actioning === contextTorrent.hash} onClick={() => void retry([contextTorrent])}>Retry</MenuButton>
+              <MenuButton icon={<RotateCcw />} title='Checked on disk again, then started' disabled={actioning === contextTorrent.hash} onClick={() => void retry([contextTorrent])}>Retry</MenuButton>
             )}
             {contextTorrent.progress < 1 && (
               <MenuButton
-                icon={<Radar data-icon='inline-start' />}
+                icon={<Radar />}
                 title='Whether anybody has all of it'
                 onClick={() => {
                   const { hash } = contextTorrent;
@@ -471,8 +491,8 @@ export default function QBittorrent() {
             {[false, true].map((deleteFiles) => (
               <MenuButton
                 key={String(deleteFiles)}
-                icon={<Trash2 data-icon='inline-start' />}
-                className={deleteFiles ? 'text-destructive hover:text-destructive' : undefined}
+                icon={<Trash2 />}
+                className={deleteFiles ? 'text-destructive' : undefined}
                 disabled={actioning === contextTorrent.hash}
                 onClick={() => {
                   setRemoveTarget({ torrent: contextTorrent, deleteFiles });
@@ -497,7 +517,7 @@ export default function QBittorrent() {
         <AlertDialogContent size='default'>
           <AlertDialogHeader>
             <AlertDialogTitle>{removeTarget?.deleteFiles ? 'Remove it and delete its files?' : 'Remove it and keep its files?'}</AlertDialogTitle>
-            <AlertDialogDescription className='break-all font-mono'>{removeTarget?.torrent.name}</AlertDialogDescription>
+            <AlertDialogDescription className='font-mono [overflow-wrap:anywhere]'>{removeTarget?.torrent.name}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button variant='secondary' disabled={actioning !== null} onClick={() => setRemoveTarget(null)}>
@@ -515,5 +535,5 @@ export default function QBittorrent() {
 }
 
 function MenuButton({ icon, children, className, ...props }: { icon: ReactNode; children: ReactNode; className?: string; title?: string; disabled?: boolean; onClick: () => void }) {
-  return <Button variant='ghost' size='sm' className={cn('w-full justify-start', className)} {...props}>{icon} {children}</Button>;
+  return <button type='button' className={cn('menu-row', className)} {...props}>{icon} {children}</button>;
 }

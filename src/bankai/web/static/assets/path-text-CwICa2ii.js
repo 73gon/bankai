@@ -1,0 +1,1 @@
+import{ay as r}from"./ui-ClNXHOXl.js";import{aN as e}from"./icons-CFTFh8vr.js";function m({path:s}){return r.jsx("span",{className:"[overflow-wrap:anywhere]",children:s.split(new RegExp("(?<=[/\\\\])")).map((t,a)=>r.jsxs(e.Fragment,{children:[a>0&&r.jsx("wbr",{}),t]},a))})}export{m as P};

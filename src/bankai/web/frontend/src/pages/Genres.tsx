@@ -13,8 +13,9 @@ import {
   Button, Checkbox, Input, InputGroup, InputGroupAddon, InputGroupInput, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
   Skeleton, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
 } from '@zonsh/ui';
+import { EmptyList } from '@/components/empty-mark';
 
-const CHIP = 'inline-flex h-[22px] items-center gap-1 rounded-item pl-2 pr-0.5 font-mono text-[12.5px]';
+const CHIP = 'inline-flex h-[22px] items-center gap-1 rounded-item pl-2 pr-0.5 font-mono text-13';
 const LANGUAGES: Array<[GenreLanguage, string]> = [['en', 'English'], ['de', 'German']];
 
 /** A genre id from its English name: "Fairy Tales" -> "fairy_tales". */
@@ -33,10 +34,10 @@ function GenrePicker({ rules, value, language, onChange }: { rules: GenreRules; 
       <PopoverTrigger render={<Button size='sm' variant='secondary' className='max-w-72 justify-start' />}>
         <span className='truncate'>{value.length ? value.map((id) => nameOf(rules, id, language)).join(', ') : 'Dropped'}</span>
       </PopoverTrigger>
-      <PopoverContent align='start' className='max-h-80 w-64 overflow-y-auto p-2'>
+      <PopoverContent align='start' className='max-h-80 w-56 overflow-y-auto p-1'>
         <div className='flex flex-col'>
           {rules.vocabulary.map((row) => (
-            <label key={row.id} className='flex cursor-pointer items-center gap-2 rounded-item px-2 py-1 text-sm hover:bg-control-hover'>
+            <label key={row.id} className='menu-row'>
               <Checkbox checked={value.includes(row.id)} onCheckedChange={(next) => onChange(next ? [...value, row.id] : value.filter((id) => id !== row.id))} />
               {row[language]}
             </label>
@@ -75,7 +76,7 @@ function SourceChips({ rules, id, caught, onChange }: {
   }
 
   return (
-    <div className='flex flex-wrap items-center gap-1'>
+    <div className='flex flex-wrap items-center gap-1 pointer-coarse:gap-y-[12px]'>
       {library.map((name) => <StatusTag key={'library:' + name} variant='outline' title={`Every title of the ${name} library`}>{name} library</StatusTag>)}
       {sources.map(({ kind, raw }) => {
         const titles = caught.get((kind === 'genres' ? 'genre' : 'tag') + ':' + raw) ?? [];
@@ -85,7 +86,7 @@ function SourceChips({ rules, id, caught, onChange }: {
             key={kind + ':' + raw}
             className={cn(
               CHIP,
-              titles.length ? 'bg-foreground/10' : 'text-muted-foreground shadow-[inset_0_0_0_1px_var(--field-edge)]',
+              titles.length ? 'bg-lifted' : 'text-muted-foreground shadow-[inset_0_0_0_1px_var(--field-edge)]',
             )}
             title={titles.length ? `${titles.length} titles: ${titles.join(', ')}` : 'No title has it now; kept for one that brings it'}
           >
@@ -94,7 +95,7 @@ function SourceChips({ rules, id, caught, onChange }: {
             <button
               type='button'
               aria-label={`Take ${label} off ${nameOf(rules, id, 'en')}`}
-              className='rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground focus-ring'
+              className='hit relative -m-0.5 rounded-sm p-1 text-muted-foreground hover:bg-control-hover hover:text-foreground focus-ring'
               onClick={() => onChange((draft) => {
                 const rest = (draft[kind][raw] ?? []).filter((gid) => gid !== id);
                 // A raw genre that gives nothing stays, dropped knowingly; a tag that gives nothing goes.
@@ -109,7 +110,7 @@ function SourceChips({ rules, id, caught, onChange }: {
       })}
       <Input
         size='sm'
-        className='h-[24px] min-h-0 w-36 px-2 font-mono text-[12.5px]'
+        className='h-[24px] min-h-0 w-36 pointer-coarse:h-[36px] px-2 pb-0.5 font-mono text-13'
         placeholder='genre or #tag'
         aria-label={`Add a source to ${nameOf(rules, id, 'en')}`}
         value={text}
@@ -125,15 +126,15 @@ function SourceChips({ rules, id, caught, onChange }: {
 function GenreRow({ row, index, count, bare, open, onOpen }: { row: GenreWord; index: number; count: number | undefined; bare: boolean; open: boolean; onOpen: () => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.id });
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn('group flex h-8 items-center border-b border-border text-[13.5px]', open ? 'bg-lifted' : 'hover:bg-card', isDragging && 'relative z-10 bg-lifted shadow-[0_10px_40px_rgb(0_0_0/0.3)]')}>
-      <button type='button' ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move ${row.en}`} className='flex h-full w-6 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 hover:text-foreground focus-ring active:cursor-grabbing'>
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn('group flex h-(--row-h) items-center text-13', open ? 'bg-lifted shadow-[inset_3px_0_0_var(--mark),inset_0_-1px_0_var(--border)]' : 'shadow-line hover:bg-raised', isDragging && 'relative z-10 bg-lifted shadow-overlay')}>
+      <button type='button' ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move ${row.en}`} className='flex h-full w-7 pointer-coarse:w-[36px] shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 hover:text-foreground focus-ring active:cursor-grabbing'>
         <GripVertical className='size-3.5' />
       </button>
       <button type='button' aria-pressed={open} onClick={onOpen} className='flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 pr-3 text-left focus-ring'>
-        <span className={cn('w-5 shrink-0 text-right font-mono text-[12.5px]', open ? 'text-brand' : 'text-muted-foreground')}>{index + 1}</span>
+        <span className={cn('w-5 shrink-0 text-right font-mono text-13', open ? 'text-brand' : 'text-muted-foreground')}>{index + 1}</span>
         <span className='min-w-0 truncate font-medium'>{row.en}</span>
         <span className='min-w-0 truncate text-muted-foreground'>{row.de !== row.en && row.de}</span>
-        <span className={cn('ml-auto shrink-0 font-mono text-[13px]', bare ? 'text-warning' : 'text-muted-foreground')} title={bare ? 'Nothing gives it' : undefined}>{count ?? 0}</span>
+        <span className={cn('ml-auto shrink-0 font-mono text-13', bare ? 'text-warning' : 'text-muted-foreground')} title={bare ? 'Nothing gives it' : undefined}>{count ?? 0}</span>
       </button>
     </li>
   );
@@ -151,10 +152,10 @@ function GenreDetail({ row, index, rules, caught, titles, onChange, onRemove, on
   onTitles: () => void;
 }) {
   return (
-    <div className='flex flex-col gap-5'>
+    <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-end gap-2'>
         {LANGUAGES.map(([language, label]) => (
-          <label key={language} className='flex w-56 flex-col gap-1 text-[12.5px] text-muted-foreground'>
+          <label key={language} className='flex w-56 flex-col gap-1 text-12 text-muted-foreground'>
             {label}
             <Input value={row[language]} onChange={(event) => onChange((draft) => { draft.vocabulary[index][language] = event.target.value; })} />
           </label>
@@ -165,11 +166,11 @@ function GenreDetail({ row, index, rules, caught, titles, onChange, onRemove, on
         <div className='border-t border-border pt-2.5'><SourceChips rules={rules} id={row.id} caught={caught} onChange={onChange} /></div>
       </Section>
       <Section title='Titles' note={titles.length} actions={titles.length > 0 && <Button size='sm' variant='ghost' onClick={onTitles}>Edit</Button>}>
-        <ul className='gap-x-8 border-t border-border pt-1.5 text-[13px] sm:columns-2 2xl:columns-3'>
+        <ul className='gap-x-8 border-t border-border pt-1.5 text-13 sm:columns-2 2xl:columns-3'>
           {titles.map((title) => (
             <li key={title.key + (title.item_id ?? '')} className='flex items-baseline gap-2 py-0.5'>
               <span className='truncate' title={title.name}>{title.name}</span>
-              <span className='font-mono text-[12.5px] text-muted-foreground'>{title.year}</span>
+              <span className='font-mono text-12 text-muted-foreground'>{title.year}</span>
             </li>
           ))}
         </ul>
@@ -226,72 +227,79 @@ function TitleGenres({ title, rules, language, onSaved }: { title: GenreTitle; r
 
   // What the title has not got: neither a genre of it, nor one removed by hand (that one is clicked back).
   const missing = rules.vocabulary.filter((row) => !shown.ids.includes(row.id) && !remove.has(row.id));
-  return (
-    <div className={cn('flex flex-wrap items-center gap-1', busy && 'opacity-60')}>
-      {shown.ids.map((id) => {
-        const reasons = (title.reasons[id] ?? []).join(', ');
-        return (
-          <span
-            key={id}
-            title={kept.has(id) ? "Jellyfin's own genre, kept" : add.has(id) ? 'Added by hand' : reasons}
-            className={cn(
-              CHIP,
-              add.has(id) && !kept.has(id) ? 'bg-info/15 text-info' : 'bg-foreground/10',
-            )}
+  const chips = [
+    ...shown.ids.map((id) => {
+      const reasons = (title.reasons[id] ?? []).join(', ');
+      return (
+        <span
+          key={id}
+          title={kept.has(id) ? "Jellyfin's own genre, kept" : add.has(id) ? 'Added by hand' : reasons}
+          className={cn(
+            CHIP,
+            add.has(id) && !kept.has(id) ? 'bg-info/15 text-info' : 'bg-lifted',
+          )}
+        >
+          {nameOf(rules, id, language)}
+          <button
+            type='button'
+            disabled={busy}
+            aria-label={`Take ${nameOf(rules, id, 'en')} off ${title.name}`}
+            className='hit relative -m-0.5 rounded-sm p-1 text-muted-foreground hover:bg-control-hover hover:text-foreground focus-ring'
+            onClick={() => take(id)}
           >
-            {nameOf(rules, id, language)}
-            <button
-              type='button'
-              disabled={busy}
-              aria-label={`Take ${nameOf(rules, id, 'en')} off ${title.name}`}
-              className='rounded-sm p-0.5 text-muted-foreground hover:bg-control-hover hover:text-foreground focus-ring'
-              onClick={() => take(id)}
-            >
-              <X className='size-3' />
-            </button>
-          </span>
-        );
-      })}
-      {/* Only before bankai's first write: once written, Jellyfin no longer has them, and struck through
-          they read as removed by hand. */}
-      {!title.written && title.jellyfin_only.filter((id) => !shown.ids.includes(id)).map((id) => (
-        <button
-          key={'jellyfin:' + id}
-          type='button'
-          disabled={busy}
-          title="Jellyfin has it now, the source does not give it: it goes when bankai writes. Click to keep it."
-          className='inline-flex h-[22px] cursor-pointer items-center rounded-item px-2 font-mono text-[12.5px] text-warning line-through hover:bg-warning/10 focus-ring'
-          onClick={() => give(id)}
-        >
-          {nameOf(rules, id, language)}
-        </button>
-      ))}
-      {[...remove].map((id) => (
-        <button
-          key={'removed:' + id}
-          type='button'
-          disabled={busy}
-          title='Removed by hand; click to give it back'
-          className='inline-flex h-[22px] cursor-pointer items-center rounded-item px-2 font-mono text-[12.5px] text-warning line-through hover:bg-warning/10 focus-ring'
-          onClick={() => give(id)}
-        >
-          {nameOf(rules, id, language)}
-        </button>
-      ))}
-      <Popover open={picking} onOpenChange={setPicking}>
-        <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label={`Add a genre to ${title.name}`} disabled={busy || missing.length === 0} className='size-[22px]' />}>
-          <Plus className='size-3.5' />
-        </PopoverTrigger>
-        <PopoverContent align='start' className='max-h-80 w-56 overflow-y-auto p-1'>
-          <div className='flex flex-col'>
-            {missing.map((row) => (
-              <button key={row.id} type='button' className='rounded-item px-2 py-1 text-left text-sm hover:bg-control-hover focus-ring' onClick={() => give(row.id)}>
-                {row[language]}
-              </button>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
+            <X className='size-3' />
+          </button>
+        </span>
+      );
+    }),
+    // Only before bankai's first write: once written, Jellyfin no longer has them, and struck through
+    // they read as removed by hand.
+    ...(title.written ? [] : title.jellyfin_only).filter((id) => !shown.ids.includes(id)).map((id) => (
+      <button
+        key={'jellyfin:' + id}
+        type='button'
+        disabled={busy}
+        title="Jellyfin has it now, the source does not give it: it goes when bankai writes. Click to keep it."
+        className='inline-flex h-[22px] cursor-pointer items-center rounded-item px-2 font-mono text-13 text-warning line-through hover:bg-warning/10 focus-ring'
+        onClick={() => give(id)}
+      >
+        {nameOf(rules, id, language)}
+      </button>
+    )),
+    ...[...remove].map((id) => (
+      <button
+        key={'removed:' + id}
+        type='button'
+        disabled={busy}
+        title='Removed by hand; click to give it back'
+        className='inline-flex h-[22px] cursor-pointer items-center rounded-item px-2 font-mono text-13 text-warning line-through hover:bg-warning/10 focus-ring'
+        onClick={() => give(id)}
+      >
+        {nameOf(rules, id, language)}
+      </button>
+      )),
+  ];
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1 pointer-coarse:gap-y-[12px]', busy && 'opacity-60')}>
+      {chips.slice(0, -1)}
+      {/* The plus stays with the last one: alone on a second line it made the row twice as high. */}
+      <span className='inline-flex max-w-full items-center gap-1'>
+        {chips.slice(-1)}
+        <Popover open={picking} onOpenChange={setPicking}>
+          <PopoverTrigger render={<Button size='icon-sm' variant='ghost' aria-label={`Add a genre to ${title.name}`} disabled={busy || missing.length === 0} className='size-[22px]' />}>
+            <Plus className='size-3.5' />
+          </PopoverTrigger>
+          <PopoverContent align='start' className='max-h-80 w-56 overflow-y-auto p-1'>
+            <div className='flex flex-col'>
+              {missing.map((row) => (
+                <button key={row.id} type='button' className='menu-row' onClick={() => give(row.id)}>
+                  {row[language]}
+                </button>
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </span>
     </div>
   );
 }
@@ -422,17 +430,17 @@ export default function Genres() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
+      <div className='control-line flex flex-wrap items-center gap-x-4 gap-y-2'>
         <ToggleGroup aria-label='Part' className='flex-wrap' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as Tab)}>
           {tabs.map(([value, label, count]) => (
-            <ToggleGroupItem key={value} value={value}>{label} {count != null && <span className={cn('font-mono text-[11.5px]', value === 'unmapped' && count ? 'text-warning' : 'text-muted-foreground')}>{count}</span>}</ToggleGroupItem>
+            <ToggleGroupItem key={value} value={value}>{label} {count != null && <span className={cn('font-mono', value === 'unmapped' && count ? 'text-warning' : 'text-muted-foreground')}>{count}</span>}</ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <span className='font-mono text-[12.5px] text-muted-foreground' title={`${plan.summary.jellyfin} films and shows in Jellyfin, ${plan.summary.anime} anime; ${plan.summary.written} written${plan.write.anime ? ', anime through their NFO files' : ''}`}>
+        <span className='font-mono text-12 text-muted-foreground' title={`${plan.summary.jellyfin} films and shows in Jellyfin, ${plan.summary.anime} anime; ${plan.summary.written} written${plan.write.anime ? ', anime through their NFO files' : ''}`}>
           {plan.write.movies || plan.write.anime ? `${plan.summary.changes} differ from Jellyfin` : <span className='text-warning'>not written to Jellyfin</span>}
         </span>
         <div className='ml-auto flex items-center gap-2'>
-          <span className='text-[13px] text-muted-foreground' title='Jellyfin keeps one name a genre for every user and app'>In Jellyfin</span>
+          <span className='text-13 text-muted-foreground' title='Jellyfin keeps one name a genre for every user and app'>In Jellyfin</span>
           <ToggleGroup<GenreLanguage> aria-label='Language of the names in Jellyfin' value={[language]} onValueChange={(values) => values[0] && change((rules) => { rules.language = values[0]; })}>
             {LANGUAGES.map(([value, label]) => <ToggleGroupItem<GenreLanguage> key={value} value={value}>{label}</ToggleGroupItem>)}
           </ToggleGroup>
@@ -478,7 +486,7 @@ export default function Genres() {
 
       {tab === 'titles' && (
         <>
-          <div className='flex flex-wrap items-center gap-2'>
+          <div className='control-line flex flex-wrap items-center gap-2'>
             <InputGroup className='w-56 max-sm:w-full'>
               <InputGroupAddon><Search /></InputGroupAddon>
               <InputGroupInput placeholder='Title' aria-label='Title' value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -489,38 +497,38 @@ export default function Genres() {
               <ToggleGroupItem<'changes' | 'all'> value='all'>All</ToggleGroupItem>
               <ToggleGroupItem<'changes' | 'all'> value='changes'>Differ</ToggleGroupItem>
             </ToggleGroup>
-            <span className='font-mono text-[12.5px] text-muted-foreground'>{titles.length}</span>
+            <span className='font-mono text-12 text-muted-foreground'>{titles.length}</span>
           </div>
-          <Table variant='plain' size='sm'>
+          {titles.length === 0 ? <EmptyList>Nothing matches</EmptyList> : <Table variant='plain' size='sm' className='table-fixed'>
             <TableHeader>
               <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead className='w-3/5'>Genres</TableHead>
-                <TableHead className='max-lg:hidden'>Jellyfin now</TableHead>
+                <TableHead className='w-[27%] max-sm:w-2/5'>Title</TableHead>
+                <TableHead>Genres</TableHead>
+                <TableHead className='w-[21%] max-lg:hidden'>Jellyfin now</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {titles.map((row) => (
                 <TableRow key={row.key + (row.item_id ?? '')}>
-                  <TableCell className='max-w-80 max-sm:max-w-36' title={`${row.library}, ${row.key}\nfrom ${row.raw_source}: ${row.raw.join(', ') || 'none'}`}>
+                  <TableCell title={`${row.library}, ${row.key}\nfrom ${row.raw_source}: ${row.raw.join(', ') || 'none'}`}>
                     <span className='flex items-baseline gap-2'>
-                      <span className='truncate text-[13.5px] font-medium'>{row.name}</span>
-                      <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{row.year}</span>
+                      <span className='row-name md:truncate max-md:line-clamp-2 max-md:whitespace-normal'>{row.name}</span>
+                      <span className='shrink-0 font-mono text-12 text-muted-foreground'>{row.year}</span>
                     </span>
                   </TableCell>
                   <TableCell><TitleGenres title={row} rules={plan.rules} language={plan.language} onSaved={() => void load(false, true)} /></TableCell>
-                  <TableCell className='max-w-80 max-lg:hidden'><p className={cn('truncate text-[13px]', row.changes ? 'text-foreground-soft' : 'text-muted-foreground')} title={row.before.join(', ')}>{row.before.join(', ') || '–'}</p></TableCell>
+                  <TableCell className='max-lg:hidden'><p className={cn('truncate text-13', row.changes ? 'text-foreground-soft' : 'text-muted-foreground')} title={row.before.join(', ')}>{row.before.join(', ') || '–'}</p></TableCell>
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table>}
         </>
       )}
 
       {tab === 'ratings' && <AgeRatingsPanel />}
 
       {tab === 'unmapped' && (
-        <div className='flex flex-col gap-7'>
+        <div className='flex flex-col gap-6'>
           <Section title='No rule' note={plan.unmapped.length || 'none'}>
             {plan.unmapped.length > 0 && (
               <RawTable
@@ -534,14 +542,14 @@ export default function Genres() {
               rows={dropped.map((raw) => { const names = plan.discarded.find((row) => row.raw === raw)?.titles ?? []; return { raw, count: names.length, names }; })}
               pick={(raw) => <GenrePicker rules={draft} value={[]} language={language} onChange={(next) => change((rules) => { rules.genres[raw] = next; })} />}
             />
-            {droppedIdle.length > 0 && <p className='pt-2.5 font-mono text-[12.5px] text-muted-foreground'>On no title now: {droppedIdle.join(', ')}</p>}
+            {droppedIdle.length > 0 && <p className='pt-2.5 font-mono text-12 text-muted-foreground'>On no title now: {droppedIdle.join(', ')}</p>}
           </Section>
         </div>
       )}
 
       {dirty && (
-        <div className='sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-[0_10px_40px_rgb(0_0_0/0.3)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
-          <span className='mr-2 text-[13px] text-foreground-soft'>Genres edited</span>
+        <div className='sticky bottom-4 z-10 mx-auto flex items-center gap-2 rounded-lg bg-lifted py-1.5 pl-4 pr-1.5 shadow-overlay transition-[opacity,translate] duration-150 ease-out starting:translate-y-2 starting:opacity-0'>
+          <span className='mr-2 text-13 text-foreground-soft'>Genres edited</span>
           <Button size='sm' variant='ghost' onClick={() => setDraft(structuredClone(plan.rules))} disabled={saving}><Undo2 data-icon='inline-start' /> Discard</Button>
           <Button size='sm' onClick={() => void save()} disabled={saving}>{saving ? <Spinner /> : <Save data-icon='inline-start' />} Save</Button>
         </div>
@@ -566,7 +574,7 @@ function RawTable({ rows, pick }: { rows: Array<{ raw: string; count: number; na
   return (
     <ul className='border-t border-border'>
       {rows.map((row) => (
-        <li key={row.raw} className='grid min-h-9 grid-cols-[12rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border text-[13px] max-md:grid-cols-[minmax(0,1fr)_2rem_auto]'>
+        <li key={row.raw} className='grid min-h-9 grid-cols-[12rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 text-13 shadow-line max-md:grid-cols-[minmax(0,1fr)_2rem_auto]'>
           <span className='truncate font-medium' title={row.raw}>{row.raw}</span>
           <span className='text-right font-mono'>{row.count}</span>
           <span className='truncate text-muted-foreground max-md:hidden' title={row.names.join(', ')}>{row.names.join(', ')}</span>

@@ -68,6 +68,7 @@ import { toast } from '@/lib/toast';
 import { api, type CollectionGraph as Graph, type CollectionNode, type LinkedManga } from '@/lib/api';
 import { anilistUrl, formatLabel } from '@/lib/anilist';
 import { AnimePoster } from '@/components/AnimePoster';
+import { useTheme } from '@/shell/theme';
 import { cn } from '@zonsh/ui';
 import { Button } from '@zonsh/ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@zonsh/ui';
@@ -78,7 +79,8 @@ import { Spinner } from '@zonsh/ui';
 
 // One entry's card: a poster with its title under it.
 const CARD_W = 208;
-const CARD_H = 400;
+// The cover (309) and the most a card says under it: two lines of title and three more.
+const CARD_H = 452;
 const GAP_X = 80;
 const GAP_Y = 64;
 // Extra room between the main line and the rows above and below it, for their arrows.
@@ -91,17 +93,16 @@ const rowY = (row: number) => row * (CARD_H + GAP_Y) + Math.sign(row) * SIDE_GAP
 
 /** What kind of entry it is, by AniList's format: the badge on its card and its chip. */
 const TYPES: Record<string, { label: string; chip: string }> = {
-  TV: { label: 'TV series', chip: 'bg-info/14 text-info' },
-  MOVIE: { label: 'Movie', chip: 'bg-torrent/14 text-torrent' },
-  OVA: { label: 'OVA', chip: 'bg-transfer/14 text-transfer' },
-  ONA: { label: 'ONA', chip: 'bg-repack/14 text-repack' },
-  SPECIAL: { label: 'Special', chip: 'bg-warning/14 text-warning' },
-  MUSIC: { label: 'Music', chip: 'bg-success/14 text-success' },
+  TV: { label: 'TV series', chip: 'bg-show/14 text-show' },
+  MOVIE: { label: 'Movie', chip: 'bg-film/14 text-film' },
+  OVA: { label: 'OVA', chip: 'bg-foreground/8 text-foreground-soft' },
+  ONA: { label: 'ONA', chip: 'bg-foreground/8 text-foreground-soft' },
+  SPECIAL: { label: 'Special', chip: 'bg-foreground/8 text-foreground-soft' },
+  MUSIC: { label: 'Music', chip: 'bg-foreground/8 text-foreground-soft' },
 };
 const OTHER_TYPE = { label: 'Other', chip: 'bg-foreground/8 text-foreground-soft' };
 
-// Manga and light novels: a hue no format, collection or state in the graph uses.
-const MANGA_TONE = '#e879f9';
+const MANGA_TONE = 'var(--manga)';
 
 function typeOf(node: CollectionNode) {
   const format = (node.type ?? '').toUpperCase();
@@ -489,13 +490,13 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
       {SIDES.map(([id, position]) => (
         <Handle key={id} id={id} type='source' position={position} isConnectable={false} className={hidden} />
       ))}
-      <div className='relative'>
+      <div className='relative shrink-0'>
         <AnimePoster url={node.poster_url} title={node.title} className={cn('w-full rounded-none', !node.in_collection && node.collection_id === null && 'opacity-60')} />
         {/* Where a member is filed on disk: Season 2, Specials. */}
         {node.in_collection && (data.draft || node.season) && (
           <span
             className={cn(
-              'absolute left-0 top-0 px-2 py-1 font-mono text-[12px] font-semibold leading-none',
+              'absolute left-0 top-0 px-2 py-1 font-mono text-12 font-semibold leading-none',
               data.draft ? 'bg-brand text-brand-ink' : 'bg-card/90 text-foreground',
             )}
             title={data.draft ? 'Not saved yet: now ' + (node.season ?? 'unfiled') : undefined}
@@ -505,16 +506,16 @@ function EntryCard({ data }: NodeProps<EntryNode>) {
         )}
       </div>
       <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
-        <span className={'line-clamp-2 text-[14px] font-semibold leading-tight'}>
+        <span className={'line-clamp-2 shrink-0 text-14 font-semibold leading-[18px]'}>
           {node.title_entry && <Star className='mr-1 inline size-3.5 -translate-y-px fill-warning text-warning' aria-label='Title entry' />}
           {node.title}
         </span>
-        <span className='flex items-center gap-1.5'>
-          <span className={cn('shrink-0 rounded-item px-1 font-mono text-[12px]', kind.chip)}>{kind.label}</span>
-          <span className='truncate font-mono text-[12px] text-muted-foreground'>{meta(node)}</span>
+        <span className='flex shrink-0 items-center gap-1.5'>
+          <span className={cn('shrink-0 rounded-item px-1 font-mono text-12', kind.chip)}>{kind.label}</span>
+          <span className='truncate font-mono text-12 text-muted-foreground'>{meta(node)}</span>
         </span>
-        {data.relation && <span className='truncate text-[12.5px] text-foreground-soft'>{data.relation[0].toUpperCase() + data.relation.slice(1)}</span>}
-        <span className='mt-auto flex flex-wrap gap-1'>
+        {data.relation && <span className='shrink-0 truncate text-13 text-foreground-soft'>{data.relation[0].toUpperCase() + data.relation.slice(1)}</span>}
+        <span className='mt-auto flex shrink-0 flex-wrap gap-1'>
           {!node.owned && <Slashed icon={Download} label='Not downloaded' />}
           {!node.in_collection && node.collection_id === null && (
             <Slashed icon={Layers} label={node.alone ? 'In no collection' : 'Not in a collection'} />
@@ -545,7 +546,7 @@ function CollectionFrame({ data }: NodeProps<Node<FrameData, 'frame'>>) {
         background: `color-mix(in oklab, ${data.tone} ${data.own ? 7 : 12}%, transparent)`,
       }}
     >
-      <span className='font-display flex items-center gap-2 truncate px-4 pt-2.5 text-[22px] leading-7'>
+      <span className='font-display flex items-center gap-2 truncate px-4 pt-2.5 text-22 leading-7'>
         <span className='size-3 shrink-0' style={{ background: data.tone }} aria-hidden='true' />
         {data.heading ?? `${data.name}`}
       </span>
@@ -575,18 +576,18 @@ function MangaCard({ data }: NodeProps<MangaNode>) {
       {SIDES.map(([id, position]) => (
         <Handle key={id} id={id} type='source' position={position} isConnectable={false} className={hidden} />
       ))}
-      <AnimePoster url={item.cover} title={item.title} className={cn('w-full rounded-none', !item.on_disk && 'opacity-60')} />
+      <AnimePoster url={item.cover} title={item.title} className={cn('w-full shrink-0 rounded-none', !item.on_disk && 'opacity-60')} />
       <div className='flex min-h-0 flex-1 flex-col gap-1 p-2.5'>
-        <span className='line-clamp-2 text-[14px] font-semibold leading-tight'>{item.title}</span>
-        <span className='flex items-center gap-1.5'>
-          <span className='shrink-0 rounded-item bg-torrent/14 px-1 font-mono text-[12px] text-torrent'>
+        <span className='line-clamp-2 shrink-0 text-14 font-semibold leading-[18px]'>{item.title}</span>
+        <span className='flex shrink-0 items-center gap-1.5'>
+          <span className='shrink-0 rounded-item bg-manga/14 px-1 font-mono text-12 text-manga'>
             {formatLabel(item.format) ?? 'Manga'}
           </span>
-          {item.year && <span className='truncate font-mono text-[12px] text-muted-foreground'>{item.year}</span>}
+          {item.year && <span className='truncate font-mono text-12 text-muted-foreground'>{item.year}</span>}
         </span>
-        <span className={cn('truncate text-[12.5px]', state.tone)}>{state.label}</span>
-        {data.anime && <span className='line-clamp-2 text-[12.5px] leading-snug text-foreground-soft'>{data.item.relation.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} of {data.anime}</span>}
-        <span className='mt-auto flex items-center gap-1 text-[0.7rem] text-fuchsia-200'>
+        <span className={cn('shrink-0 truncate text-13', state.tone)}>{state.label}</span>
+        {data.anime && <span className='shrink-0 truncate text-13 text-foreground-soft'>{data.item.relation.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} of {data.anime}</span>}
+        <span className='mt-auto flex shrink-0 items-center gap-1 text-12 text-manga'>
           <BookOpen className='size-3.5 shrink-0' aria-hidden='true' /> Open in the manga library
         </span>
       </div>
@@ -631,7 +632,7 @@ function GraphControls({ reserve }: { reserve: number }) {
     void flow.fitView({ padding: fitPadding(reserve), maxZoom: 1 });
   }, [width, height, reserve, measured]);
   return (
-    <Panel position='bottom-left' className='!mx-3 !mt-3 flex gap-0.5 rounded-[4px] bg-lifted p-0.5' style={{ marginBottom: reserve + 12 }}>
+    <Panel position='bottom-left' className='!mx-3 !mt-3 flex gap-0.5 rounded-cover bg-lifted p-0.5' style={{ marginBottom: reserve + 12 }}>
       <Button size='icon-sm' variant='ghost' aria-label='Zoom in' title='Zoom in' onClick={() => void flow.zoomIn({ duration: 160 })}><ZoomIn /></Button>
       <Button size='icon-sm' variant='ghost' aria-label='Zoom out' title='Zoom out' onClick={() => void flow.zoomOut({ duration: 160 })}><ZoomOut /></Button>
       <Button size='icon-sm' variant='ghost' aria-label='Fit the graph' title='Fit the graph' onClick={() => void flow.fitView({ padding: fitPadding(reserve), duration: 200 })}><Maximize /></Button>
@@ -662,6 +663,7 @@ function Canvas({
   onClear: () => void;
   onOpenManga: (id: number) => void;
 }) {
+  const theme = useTheme();
   const { positions, spine, frames, parent, relation } = useMemo(() => layout(graph), [graph]);
   const titleOf = useMemo(() => new Map(graph.nodes.map((node) => [node.anilist_id, node.title])), [graph]);
   const mangaAt = useMemo(() => mangaLayout(manga, positions), [manga, positions]);
@@ -791,7 +793,7 @@ function Canvas({
       elementsSelectable={false}
       selectionKeyCode={null}
       multiSelectionKeyCode={null}
-      colorMode='dark'
+      colorMode={theme}
       fitView
       fitViewOptions={{ padding: fitPadding(reserve), maxZoom: 1 }}
       minZoom={0.1}
@@ -911,14 +913,14 @@ function ChipFace({ id, node, floating, menu }: { id: number; node: CollectionNo
     <span
       title={title + ', ' + kind.label}
       className={cn(
-        'inline-flex max-w-full select-none items-center gap-1.5 rounded-item py-0.5 pl-2 pr-0.5 text-[13px]',
+        'inline-flex max-w-full select-none items-center gap-1.5 rounded-item py-0.5 pl-2 pr-0.5 text-13',
         kind.chip,
         node && !node.owned && !floating && 'opacity-70',
         floating ? 'cursor-grabbing bg-lifted shadow-overlay' : 'cursor-grab',
       )}
     >
       <span className='min-w-0 truncate text-foreground'>{title}</span>
-      <span className='shrink-0 font-mono text-[12px]'>{node?.episodes ?? '?'}</span>
+      <span className='shrink-0 font-mono text-12'>{node?.episodes ?? '?'}</span>
       {menu ?? <span className='size-5 shrink-0' />}
     </span>
   );
@@ -968,7 +970,7 @@ function SortableChip({ id, node, disabled, children }: { id: number; node: Coll
               <MoreHorizontal />
             </PopoverTrigger>
             <PopoverContent align='start' className='w-64 gap-2 p-3'>
-              <p className='break-words text-[13px] font-semibold'>{title}</p>
+              <p className='break-words text-13 font-semibold'>{title}</p>
               {children}
             </PopoverContent>
           </Popover>
@@ -996,7 +998,7 @@ function MergeZone({ seasonKey, number }: { seasonKey: string; number: number })
       ref={setNodeRef}
       className={cn(
         // Over the box's right end rather than beside it: appearing, it must not move anything.
-        'absolute inset-y-1 right-1 flex items-center justify-center rounded-item px-3 text-[13px] transition-colors',
+        'absolute inset-y-1 right-1 flex items-center justify-center rounded-item px-3 text-13 transition-colors',
         isOver ? 'bg-brand text-brand-ink' : 'bg-lifted text-foreground-soft',
       )}
     >
@@ -1037,7 +1039,7 @@ function SeasonBox({
       {...attributes}
       {...listeners}
     >
-      <span className='shrink-0 select-none font-mono text-[13px] font-semibold sm:w-16'>Season {number}</span>
+      <span className='shrink-0 select-none whitespace-nowrap font-mono text-13 font-semibold sm:w-[4.5rem]'>Season {number}</span>
       {children}
       {seasonDragged && seasonDragged !== season.key && <MergeZone seasonKey={season.key} number={number} />}
     </div>
@@ -1048,7 +1050,7 @@ function SeasonBox({
 function SeasonFace({ number, ids, byId }: { number: number; ids: number[]; byId: Map<number, CollectionNode> }) {
   return (
     <div className='flex cursor-grabbing flex-wrap items-center gap-1 rounded-item bg-lifted px-1.5 py-1 shadow-overlay'>
-      <span className='font-mono text-[13px] font-semibold sm:w-16'>Season {number}</span>
+      <span className='whitespace-nowrap font-mono text-13 font-semibold sm:w-[4.5rem]'>Season {number}</span>
       {ids.map((id) => (
         <ChipFace key={id} id={id} node={byId.get(id)} />
       ))}
@@ -1063,7 +1065,7 @@ function NewSeasonZone({ number, active }: { number: number; active: boolean }) 
     <div
       ref={setNodeRef}
       className={cn(
-        'flex min-h-7 items-center px-1.5 text-[13px] transition-colors',
+        'flex min-h-7 items-center px-1.5 text-13 transition-colors',
         isOver ? 'bg-brand text-brand-ink' : active ? 'bg-lifted text-foreground' : 'text-muted-foreground',
       )}
     >
@@ -1259,18 +1261,18 @@ function SeasonsPanel({
     );
 
   return (
-    <section ref={panelRef} className={cn('flex flex-col rounded-[4px]', className ?? 'max-h-[40%] shrink-0 bg-card')}>
+    <section ref={panelRef} className={cn('flex flex-col rounded-cover', className ?? 'max-h-[40%] shrink-0 bg-card')}>
       <header className='flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5'>
         <button
           type='button'
           onClick={onToggle}
           aria-expanded={open}
-          className='flex cursor-pointer items-center gap-1.5 text-[14px] font-semibold focus-ring'
+          className='flex cursor-pointer items-center gap-1.5 text-14 font-semibold focus-ring'
         >
           <ChevronDown className={cn('size-4 transition-transform', !open && '-rotate-90')} />
           Seasons
         </button>
-        <span className='font-mono text-[12.5px] text-muted-foreground'>
+        <span className='font-mono text-12 text-muted-foreground'>
           {dirty ? <span className='text-brand'>not saved</span> : custom ? 'by hand' : 'automatic'}
         </span>
         {/* The how-to, on hover rather than taking a line of the panel. */}
@@ -1328,10 +1330,10 @@ function SeasonsPanel({
             </SortableContext>
             <NewSeasonZone number={board.seasons.filter((season) => season.ids.length).length + 1} active={active?.type === 'entry'} />
             <div className='flex flex-col gap-1 px-1.5 py-1 sm:flex-row sm:items-center'>
-              <span className='shrink-0 font-mono text-[13px] font-semibold sm:w-16'>Specials</span>
+              <span className='shrink-0 font-mono text-13 font-semibold sm:w-[4.5rem]'>Specials</span>
               <SortableContext items={board.specials.map(entryId)} strategy={rectSortingStrategy}>
                 <EntryArea id={SPECIALS}>
-                  {board.specials.length === 0 && <span className='text-xs text-muted-foreground'>None</span>}
+                  {board.specials.length === 0 && <span className='text-12 text-muted-foreground'>None</span>}
                   {board.specials.map((id) => (
                     <SortableChip key={id} id={id} node={byId.get(id)} disabled={busy}>
                       {menu(id, null)}
@@ -1527,7 +1529,7 @@ export function CollectionGraph({
 
   function actions() {
     if (members.length > 0 && suggestions.length > 0) {
-      return <p className='text-[13px] text-muted-foreground'>Either entries of this collection or related ones, not both.</p>;
+      return <p className='text-13 text-muted-foreground'>Either entries of this collection or related ones, not both.</p>;
     }
     // One entry in no collection: it can only go into one.
     if (rootAid !== null) {
@@ -1543,7 +1545,7 @@ export function CollectionGraph({
           </Action>
         );
       }
-      return <p className='text-[13px] text-muted-foreground'>Pick an entry of the collection it belongs in.</p>;
+      return <p className='text-13 text-muted-foreground'>Pick an entry of the collection it belongs in.</p>;
     }
     if (members.length > 0) {
       return (
@@ -1570,10 +1572,10 @@ export function CollectionGraph({
             />
           )}
           {members.length === 1 && !members[0].owned && !members[0].title_entry && (
-            <p className='text-[13px] text-muted-foreground'>Not downloaded.</p>
+            <p className='text-13 text-muted-foreground'>Not downloaded.</p>
           )}
           {members.every((node) => !node.owned) && (
-            <p className='text-[13px] text-muted-foreground'>Split off, it is in no collection.</p>
+            <p className='text-13 text-muted-foreground'>Split off, it is in no collection.</p>
           )}
         </div>
       );
@@ -1599,7 +1601,7 @@ export function CollectionGraph({
         </div>
       );
     }
-    return <p className='text-[13px] text-muted-foreground'>One related entry at a time.</p>;
+    return <p className='text-13 text-muted-foreground'>One related entry at a time.</p>;
   }
 
   return (
@@ -1616,11 +1618,11 @@ export function CollectionGraph({
     >
       {/* The graph is the dialog's whole body, edge to edge under the title; the Seasons panel floats over its foot. */}
       <DialogContent className='h-[98dvh] max-h-none w-[98vw] max-w-none shrink-0 gap-0 p-0 sm:p-0'>
-        <DialogHeader className='px-4 py-3'>
+        <DialogHeader className='px-4 pb-3 pt-4 sm:px-5 sm:pt-5'>
           <DialogTitle className='flex items-center gap-2'>{graph?.name ?? 'Collection'}</DialogTitle>
         </DialogHeader>
         <div className='flex min-h-0 flex-1 flex-col'>
-          <div data-slot='graph' className='relative min-h-0 flex-1 overflow-hidden'>
+          <div data-slot='graph' className='relative min-h-0 flex-1 overflow-hidden border-t border-border'>
             {loading && !graph ? (
               <div className='flex h-full items-center justify-center'><Spinner label='Loading the graph' /></div>
             ) : !graph ? (
@@ -1640,10 +1642,8 @@ export function CollectionGraph({
                 onOpenManga={openManga}
               />
             )}
-            {graph && picked.length === 0 && (
-              <p className='pointer-events-none absolute left-4 top-3 font-mono text-[12.5px] text-muted-foreground'>
-                {rootAid !== null ? 'In no collection' : 'Shift+click picks several'}
-              </p>
+            {graph && picked.length === 0 && rootAid !== null && (
+              <p className='pointer-events-none absolute left-4 top-3 font-mono text-12 text-muted-foreground'>In no collection</p>
             )}
             {/* What can be done with the picked entries, over the graph rather than beside it. */}
             {picked.length > 0 && (
@@ -1656,8 +1656,8 @@ export function CollectionGraph({
                     <li key={node.anilist_id} className='flex items-start justify-between gap-2'>
                       <span className='min-w-0'>
                         <span className='block break-words text-foreground'>{node.title}</span>
-                        <span className='block truncate font-mono text-[12px] text-muted-foreground'>{[typeOf(node).label, node.in_collection ? node.season : null, meta(node), node.owned ? null : 'not downloaded'].filter(Boolean).join(', ')}</span>
-                        {!node.in_collection && node.collection_name && <span className='block break-words text-[12.5px] text-info'>In {node.collection_name}</span>}
+                        <span className='block truncate font-mono text-12 text-muted-foreground'>{[typeOf(node).label, node.in_collection ? node.season : null, meta(node), node.owned ? null : 'not downloaded'].filter(Boolean).join(', ')}</span>
+                        {!node.in_collection && node.collection_name && <span className='block break-words text-13 text-info'>In {node.collection_name}</span>}
                       </span>
                       <a href={anilistUrl(node.anilist_id)} target='_blank' rel='noreferrer' className='shrink-0 text-muted-foreground hover:text-foreground' title='Open on AniList' aria-label={'Open ' + node.title + ' on AniList'}>
                         <ExternalLink className='size-3.5' />
@@ -1674,7 +1674,7 @@ export function CollectionGraph({
               </div>
             )}
             {busy && (
-              <div className='absolute right-3 z-20 flex items-center gap-2 rounded-[4px] bg-lifted px-3 py-1.5 text-[13px]' style={{ bottom: reserve + 12 }}>
+              <div className='absolute right-3 z-20 flex items-center gap-2 rounded-cover bg-lifted px-3 py-1.5 text-13' style={{ bottom: reserve + 12 }}>
                 <Spinner label='Saving' /> Saving…
               </div>
             )}

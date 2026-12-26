@@ -23,9 +23,9 @@ export function Attention<K extends string>({ items, value, onChange }: { items:
             aria-pressed={on}
             title={item.title}
             onClick={() => onChange(on ? null : item.value)}
-            className={cn('press flex h-(--control-h-sm) cursor-pointer items-center gap-1.5 rounded-control px-2 text-[13px] focus-ring', on ? 'bg-lifted text-foreground' : 'text-muted-foreground hover:bg-raised hover:text-foreground')}
+            className={cn('press flex h-(--control-h-sm) cursor-pointer items-center gap-1.5 rounded-control px-2 text-13 focus-ring', on ? 'bg-lifted text-foreground' : 'text-muted-foreground hover:bg-raised hover:text-foreground')}
           >
-            {item.label}<span className={cn('font-mono text-[12px]', on ? 'text-brand' : 'text-foreground-soft')}>{item.count}</span>
+            {item.label}<span className='font-mono text-muted-foreground'>{item.count}</span>
           </button>
         );
       })}

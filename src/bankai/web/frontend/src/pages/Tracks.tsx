@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useKept } from '@/lib/kept';
 import { Lock } from '@/icons';
-import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, DialogBody, Skeleton, Spinner, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { BrowserAudio } from '@/components/browser-audio-card';
 import { PassLine, PassNote } from '@/components/pass-line';
 import { Section } from '@/components/section';
@@ -10,19 +10,13 @@ import { api, type TrackLanguage, type TrackRules, type TrackScope, type TrackSc
 import { useEvery } from '@/lib/polling';
 import { ago } from '@/lib/time';
 import { toast } from '@/lib/toast';
+import { languageName, sizeText } from '@/lib/utils';
 
 const SCOPES: Array<{ key: TrackScopeName; label: string }> = [
   { key: 'anime', label: 'Anime' },
   { key: 'shows', label: 'Shows' },
   { key: 'movies', label: 'Films' },
 ];
-
-function formatBytes(value: number) {
-  if (!Number.isFinite(value) || value <= 0) return '–';
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
-  return `${(value / 1024 ** index).toFixed(index > 2 ? 1 : 0)} ${units[index]}`;
-}
 
 function count(value: number) {
   return value.toLocaleString('en-US');
@@ -31,6 +25,9 @@ function count(value: number) {
 function fileName(path: string) {
   return path.split(/[\\/]/).pop() ?? path;
 }
+
+/** The server names the usual languages; the browser knows the rest (enm is Middle English). */
+const named = (rows: TrackLanguage[]) => rows.map((row) => (row.name === row.code ? { ...row, name: languageName(row.code) } : row));
 
 /** One kind of track in a library: each language, how much of it there is, kept or taken out. */
 function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
@@ -44,8 +41,8 @@ function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
   onOpen: (row: TrackLanguage) => void;
 }) {
   return (
-    <Section title={title} note={rows.length} className='[--page-gutter:0px]'>
-      <Table variant='plain' size='sm' className='[&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0'>
+    <Section title={title} note={rows.length} className='[--page-gutter:0px] [--table-edge:0px]'>
+      <Table variant='plain' size='sm'>
         <TableHeader>
           <TableRow>
             <TableHead className='w-full'>Language</TableHead>
@@ -63,17 +60,18 @@ function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
                   <button
                     type='button'
                     onClick={() => onOpen(row)}
-                    className={cn('cursor-pointer text-[13.5px] font-medium hover:text-brand focus-ring', !keep && 'text-muted-foreground line-through', row.code === 'und' && 'text-warning')}
+                    className={cn('hit-touch cursor-pointer text-13 font-medium hover:underline focus-ring', !keep ? 'text-muted-foreground line-through' : row.code === 'und' ? 'text-warning' : 'text-foreground')}
                   >
                     {row.name}
                   </button>
-                  <span className='ml-2 font-mono text-[12.5px] text-muted-foreground'>{row.code}</span>
+                  {row.name !== row.code && <span className='ml-2 font-mono text-12 text-muted-foreground'>{row.code}</span>}
                 </TableCell>
-                <TableCell numeric className='font-mono text-[13px]' title={count(row.tracks) + ' tracks'}>{count(row.files)}</TableCell>
-                <TableCell numeric className='whitespace-nowrap font-mono text-[13px] text-muted-foreground'>{formatBytes(row.bytes)}</TableCell>
+                <TableCell numeric className='font-mono text-13' title={count(row.tracks) + ' tracks'}>{count(row.files)}</TableCell>
+                <TableCell numeric className='whitespace-nowrap font-mono text-13'>{sizeText(row.bytes)}</TableCell>
                 <TableCell numeric>
+                  <span className='flex h-[18px] items-center justify-end'>
                   {locked.includes(row.code) ? (
-                    <Lock className='ml-auto size-3.5 text-muted-foreground' role='img' aria-label={row.name + ' is always kept'} />
+                    <span className='flex w-[32px] justify-center'><Lock className='size-3.5 text-muted-foreground' role='img' aria-label={row.name + ' is always kept'} /></span>
                   ) : (
                     <Switch
                       checked={keep}
@@ -81,6 +79,7 @@ function LanguageTable({ title, rows, off, locked, onToggle, onOpen }: {
                       onCheckedChange={(value) => onToggle(row.code, value)}
                     />
                   )}
+                  </span>
                 </TableCell>
               </TableRow>
             );
@@ -104,6 +103,8 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
   // Shown, never blocking: every switch stays usable while a change is saved.
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const audio = useMemo(() => named(scope.languages.audio), [scope.languages.audio]);
+  const subtitles = useMemo(() => named(scope.languages.subtitles), [scope.languages.subtitles]);
   const [opened, setOpened] = useState<{ kind: 'audio' | 'subtitles'; code: string; name: string } | null>(null);
   const pending = useRef<Partial<TrackRules>>({});
   const timer = useRef<number | undefined>(undefined);
@@ -158,7 +159,7 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
   }
 
   const nameOf = (code: string) =>
-    [...scope.languages.audio, ...scope.languages.subtitles].find((row) => row.code === code)?.name
+    [...audio, ...subtitles].find((row) => row.code === code)?.name
     ?? ({ ger: 'German', eng: 'English', jpn: 'Japanese' } as Record<string, string>)[code] ?? code;
   const waiting = Object.entries(scope.waiting);
 
@@ -170,7 +171,7 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
           title='Each file is written anew without them, losslessly. A file never loses its last audio track; files still seeding or changed in the last hour wait.'
           on={rules.enabled}
           onChange={(value) => { if (value) setConfirming(true); else save({ enabled: false }, 0); }}
-          figure={preview.files ? formatBytes(preview.bytes) : 'Clean'}
+          figure={preview.files ? sizeText(preview.bytes) : 'Clean'}
           failed={scope.failed}
         >
           {saving && <Spinner className='size-3.5' />}
@@ -179,15 +180,15 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
           {scope.current && <PassNote running title={scope.current.path}>{fileName(scope.current.path)}</PassNote>}
           {rules.enabled && waiting.map(([reason, value]) => <PassNote key={reason}>{count(value)} {reason}</PassNote>)}
           {scope.done.files > 0 && (
-            <PassNote title={scope.last ? `Last: ${fileName(scope.last.path)}, ${formatBytes(scope.last.saved)}, ${ago(scope.last.at)}` : undefined}>{formatBytes(scope.done.bytes)} freed from {count(scope.done.files)} files</PassNote>
+            <PassNote title={scope.last ? `Last: ${fileName(scope.last.path)}, ${sizeText(scope.last.saved)}, ${ago(scope.last.at)}` : undefined}>{sizeText(scope.done.bytes)} freed from {count(scope.done.files)} files</PassNote>
           )}
         </PassLine>
         <BrowserAudio scope={library} />
       </div>
 
       <div className='grid gap-x-12 gap-y-6 lg:grid-cols-2'>
-        <LanguageTable title='Audio' rows={scope.languages.audio} off={rules.audio} locked={scope.protected} onToggle={(code, keep) => toggle('audio', code, keep)} onOpen={(row) => setOpened({ kind: 'audio', code: row.code, name: row.name })} />
-        <LanguageTable title='Subtitles' rows={scope.languages.subtitles} off={rules.subtitles} locked={scope.protected} onToggle={(code, keep) => toggle('subtitles', code, keep)} onOpen={(row) => setOpened({ kind: 'subtitles', code: row.code, name: row.name })} />
+        <LanguageTable title='Audio' rows={audio} off={rules.audio} locked={scope.protected} onToggle={(code, keep) => toggle('audio', code, keep)} onOpen={(row) => setOpened({ kind: 'audio', code: row.code, name: row.name })} />
+        <LanguageTable title='Subtitles' rows={subtitles} off={rules.subtitles} locked={scope.protected} onToggle={(code, keep) => toggle('subtitles', code, keep)} onOpen={(row) => setOpened({ kind: 'subtitles', code: row.code, name: row.name })} />
       </div>
       <UnknownTracksDialog
         scope={opened ? library : null}
@@ -197,24 +198,24 @@ function ScopePanel({ library, name, scope, update, held, reload }: {
         onChanged={reload}
       />
 
-      <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-        <DialogContent data-confirm>
-          <DialogHeader>
-            <DialogTitle>Clean up the {name.toLowerCase()} library?</DialogTitle>
-            <DialogDescription>
+      <AlertDialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clean up the {name.toLowerCase()} library?</AlertDialogTitle>
+            <AlertDialogDescription>
               {count(preview.files)} file{preview.files === 1 ? '' : 's'} written anew, one at a time. What is taken out is gone for good.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className='flex flex-col gap-2 text-sm'>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <DialogBody className='flex flex-col gap-2 text-13'>
             <p><span className='text-muted-foreground'>Audio out:</span> {rules.audio.length ? rules.audio.map(nameOf).join(', ') : 'none'}</p>
             <p><span className='text-muted-foreground'>Subtitles out:</span> {rules.subtitles.length ? rules.subtitles.map(nameOf).join(', ') : 'none'}</p>
           </DialogBody>
-          <DialogFooter>
+          <AlertDialogFooter>
             <Button variant='secondary' onClick={() => setConfirming(false)}>Cancel</Button>
             <Button onClick={() => { setConfirming(false); save({ enabled: true }, 0); }}>Start</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -250,7 +251,7 @@ export default function Tracks() {
       <ToggleGroup aria-label='Library' value={[tab]} onValueChange={(value) => value[0] && setTab(value[0] as TrackScopeName)}>
         {SCOPES.map((one) => (
           <ToggleGroupItem key={one.key} value={one.key}>
-            {one.label} {scopes[one.key].rules.enabled && <span className='size-1.5 rounded-full bg-success' role='img' aria-label='on' />}
+            {one.label} {scopes[one.key].rules.enabled && <span className='state-dot bg-success' role='img' aria-label='on' />}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

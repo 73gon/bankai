@@ -163,9 +163,9 @@ function SearchField({ onClose, onGet }: { onClose: () => void; onGet: (item: Di
 
   return (
     <div className='fixed inset-0 z-[100] flex justify-center bg-[oklch(0_0_0/45%)] px-3 pt-[9vh]' onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div role='dialog' aria-modal='true' aria-label='Search' onKeyDown={key} className='flex h-fit max-h-[76vh] w-full max-w-[44rem] flex-col overflow-hidden rounded-sheet border border-field-edge bg-popover shadow-[0_24px_70px_oklch(var(--shade))]'>
-        <div className='flex items-center gap-3 border-b border-border px-4'>
-          {outside.busy ? <Spinner className='size-5 shrink-0' /> : <Search className='size-5 shrink-0 text-muted-foreground' />}
+      <div role='dialog' aria-modal='true' aria-label='Search' onKeyDown={key} className='flex h-fit max-h-[76vh] w-full max-w-[44rem] flex-col overflow-hidden rounded-sheet border border-field-edge bg-popover shadow-overlay'>
+        <div className='flex items-center gap-3 border-b border-border px-4 has-[input:focus]:border-mark'>
+          <span className='flex w-7 shrink-0 justify-center'>{outside.busy ? <Spinner className='size-5' /> : <Search className='size-5 text-muted-foreground' />}</span>
           <input
             autoFocus
             value={text}
@@ -178,7 +178,7 @@ function SearchField({ onClose, onGet }: { onClose: () => void; onGet: (item: Di
             aria-activedescendant={hits[chosen] ? 'hit-' + chosen : undefined}
             autoComplete='off'
             spellCheck={false}
-            className='h-14 w-full bg-transparent text-[18px] outline-none placeholder:text-muted-foreground'
+            className='h-14 w-full bg-transparent text-17 outline-none placeholder:text-muted-foreground'
           />
         </div>
         <div ref={list} id='search-list' role='listbox' className='min-h-0 overflow-y-auto p-1.5'>
@@ -197,12 +197,12 @@ function SearchField({ onClose, onGet }: { onClose: () => void; onGet: (item: Di
                   onClick={() => go(hit)}
                   className={cn('flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left', hit.kind ? 'py-1' : 'py-1.5', index === chosen && 'bg-lifted')}
                 >
-                  {hit.kind && <AnimePoster url={hit.poster} title={hit.name} className='w-7 shrink-0 rounded-[4px]' />}
+                  {hit.kind && <AnimePoster url={hit.poster} title={hit.name} className='w-7 shrink-0 rounded-cover' />}
                   {!hit.kind && Glyph && <span className='flex w-7 shrink-0 justify-center'><Glyph className={cn('size-[18px]', hit.ink ?? 'text-muted-foreground')} /></span>}
                   <span className='min-w-0 truncate'>{hit.name}</span>
-                  {hit.note && <span className='shrink-0 text-[12.5px] text-muted-foreground'>{hit.note}</span>}
-                  <span className='ml-auto flex shrink-0 items-center gap-3 text-[12.5px] text-muted-foreground'>
-                    {hit.kind && Glyph && <span className='flex items-center gap-1.5'><Glyph className={cn('size-4', KIND[hit.kind].ink)} />{KIND[hit.kind].label}</span>}
+                  {hit.note && <span className='shrink-0 text-12 text-muted-foreground'>{hit.note}</span>}
+                  <span className='ml-auto flex shrink-0 items-center gap-3 text-12 text-muted-foreground'>
+                    {hit.kind && Glyph && <span className='flex items-center gap-1.5'><Glyph className={cn('size-4', KIND[hit.kind].ink)} /><span className='w-10'>{KIND[hit.kind].label}</span></span>}
                     {hit.group === 'Add' && <Plus className='size-4 text-foreground' />}
                   </span>
                 </button>

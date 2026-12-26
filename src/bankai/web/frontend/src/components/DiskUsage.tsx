@@ -8,19 +8,19 @@ import { Section } from '@/components/section';
 import { Skeleton } from '@zonsh/ui';
 import { Spinner } from '@zonsh/ui';
 
-/** Each area's colour, fixed by what it is (never by its size or place): a library's is its kind's. */
+/** Each area's colour, fixed by what it is (never by its size or place): a library's is its kind's, what is no library is ink. */
 const SWATCH: Record<string, string> = {
   anime: 'var(--anime)',
   movies: 'var(--film)',
   shows: 'var(--show)',
-  downloads: 'var(--warning)',
-  staging: 'var(--success)',
+  downloads: 'var(--muted-foreground)',
+  staging: 'var(--foreground-soft)',
   recycle: 'var(--muted-foreground)',
-  state: 'var(--info)',
+  state: 'var(--foreground-soft)',
   install: 'var(--foreground-soft)',
-  work: 'var(--show)',
+  work: 'var(--muted-foreground)',
   manga: 'var(--manga)',
-  novels: 'var(--warning)',
+  novels: 'var(--novel)',
 };
 const OTHER = 'color-mix(in oklab, var(--muted-foreground) 55%, transparent)';
 
@@ -64,9 +64,9 @@ function Volume({ volume, areas }: { volume: StorageVolume; areas: StorageArea[]
     <div className='border-b border-border py-2'>
       <button type='button' aria-expanded={whole} onClick={() => setWhole((on) => !on)} className='group flex w-full cursor-pointer flex-col gap-1.5 text-left focus-ring'>
         <span className='flex items-baseline gap-2'>
-          <span className='w-12 shrink-0 truncate text-[15px] font-semibold'>{volumeName(volume)}</span>
-          <span className={cn('font-mono text-[13px]', tight ? 'text-destructive' : 'text-foreground')}>{formatBytes(volume.free)} free</span>
-          <span className='ml-auto min-w-0 truncate font-mono text-[12.5px] text-muted-foreground'>
+          <span className='w-12 shrink-0 truncate text-14 font-semibold [font-kerning:none]'>{volumeName(volume)}</span>
+          <span className={cn('font-mono text-13', tight ? 'text-destructive' : 'text-foreground')}>{formatBytes(volume.free)} free</span>
+          <span className='ml-auto min-w-0 truncate pr-0.5 font-mono text-12 text-muted-foreground'>
             {shown ? <><span className='text-foreground'>{shown.label}</span> {formatBytes(shown.bytes)}, {percent(shown.bytes, volume.total)}</> : `of ${formatBytes(volume.total)}`}
           </span>
           <ChevronRight className={cn('size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-hover:text-foreground', whole && 'rotate-90')} />
@@ -88,7 +88,7 @@ function Volume({ volume, areas }: { volume: StorageVolume; areas: StorageArea[]
         </span>
       </button>
       {/* The layout leaves pictures out below this (anime_layout._IMAGE_RESERVE): said, rather than posters going missing unexplained. */}
-      {areas.some((area) => area.key === 'anime') && volume.free < 2 * 1024 ** 3 && <p className='pt-1.5 text-[12.5px] text-warning'>Under 2 GB: anime artwork is held back until there is room.</p>}
+      {areas.some((area) => area.key === 'anime') && volume.free < 2 * 1024 ** 3 && <p className='pt-1.5 text-13 text-warning'>Under 2 GiB: anime artwork is held back until there is room.</p>}
       {whole && (
         <div className='flex flex-col pt-1.5'>
           {[...areas].sort((a, b) => b.bytes - a.bytes).map((area) => {
@@ -103,18 +103,18 @@ function Volume({ volume, areas }: { volume: StorageVolume; areas: StorageArea[]
                   onMouseEnter={() => setHovered(area.key)}
                   onMouseLeave={() => setHovered(null)}
                   aria-expanded={expandable ? isOpen : undefined}
-                  className='grid grid-cols-[0.6rem_1fr_auto_3.2rem] items-center gap-2 py-0.5 text-left text-[13px] focus-ring enabled:cursor-pointer enabled:hover:bg-raised'
+                  className='grid grid-cols-[0.6rem_1fr_auto_3.2rem] items-center gap-2 py-0.5 text-left text-13 focus-ring enabled:cursor-pointer enabled:hover:bg-raised'
                 >
                   <span className='size-2' style={{ background: swatchOf(area) }} aria-hidden='true' />
-                  <span className='truncate' title={area.path}>{area.label}<span className='ml-2 font-mono text-[12px] text-muted-foreground'>{area.path}</span></span>
+                  <span className='truncate' title={area.path}>{area.label}<span className='ml-2 font-mono text-12 text-muted-foreground'>{area.path}</span></span>
                   <span className='font-mono'>{formatBytes(area.bytes)}</span>
                   <span className='text-right font-mono text-muted-foreground'>{percent(area.bytes, volume.total)}</span>
                 </button>
                 {isOpen && (
-                  <div className='mb-1 flex flex-col gap-0.5 py-1 pl-[1.1rem] font-mono text-[12.5px]'>
+                  <div className='mb-1 flex flex-col gap-0.5 py-1 pl-[1.1rem] font-mono text-13'>
                     {area.parts.map((part) => (
                       <div key={part.label} className='grid grid-cols-[1fr_auto_3.2rem] gap-2'>
-                        <span className='truncate text-muted-foreground'>{part.label}, {part.files.toLocaleString()}</span>
+                        <span className='truncate text-muted-foreground'>{part.label}, {part.files.toLocaleString('en')}</span>
                         <span>{formatBytes(part.bytes)}</span>
                         <span className='text-right text-muted-foreground'>{percent(part.bytes, area.bytes)}</span>
                       </div>

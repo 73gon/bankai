@@ -3,14 +3,10 @@ import { useOnChange } from '@/lib/kept';
 import { Spinner } from '@zonsh/ui';
 import { api, type TitleFacts } from '@/lib/api';
 import { lasting } from '@/lib/time';
+import { languageName } from '@/lib/utils';
 
 type Track = NonNullable<TitleFacts['files']>[number]['tracks'][number];
 
-const languages = new Intl.DisplayNames(['en'], { type: 'language' });
-function language(code: string | null): string {
-  if (!code || code === 'und') return 'Unknown';
-  try { return languages.of(code === 'ger' ? 'de' : code) ?? code; } catch { return code; }
-}
 const CODECS: Record<string, string> = { hdmv_pgs_subtitle: 'PGS', subrip: 'SRT', dvd_subtitle: 'VobSub', mov_text: 'text' };
 const CHANNELS: Record<number, string> = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' };
 
@@ -30,12 +26,12 @@ export function FileTracks({ titleId, path }: { titleId?: string; path: string }
   const subtitles = file?.tracks.filter((track) => track.kind.startsWith('sub')) ?? [];
   const line = (track: Track, index: number) => (
     <span key={index} className='truncate'>
-      {language(track.lang)}{track.forced ? ', forced' : ''}
+      {languageName(track.lang)}{track.forced ? ', forced' : ''}
       <span className='text-muted-foreground'>{[track.codec ? CODECS[track.codec] ?? track.codec.toUpperCase() : null, track.channels ? CHANNELS[track.channels] ?? `${track.channels} channels` : null, track.name].filter(Boolean).map((part) => '  ' + part).join('')}</span>
     </span>
   );
   return (
-    <div className='flex flex-col gap-3 whitespace-pre font-mono text-[12.5px]'>
+    <div className='flex flex-col gap-3 whitespace-pre font-mono text-13'>
       {file ? (
         <div className='grid gap-x-10 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]'>
           <div className='flex flex-col'>

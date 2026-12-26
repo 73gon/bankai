@@ -21,25 +21,85 @@ as typing rests; a film or show opens `TitleDialog` where one is), every page (i
 to the release searches by `?q=`.
 
 **Beside, not instead** (`components/library-split.tsx`). From 64rem an open title stands beside its list, posters or rows;
-the list is the same element open or closed, so it keeps its place. Esc closes, the edge is dragged (`panel.width`, kept for
-every device). The inboxes work the same: list, panel (`components/decide.tsx`), keys (`lib/row-keys.ts`).
+the list is the same element open or closed, and laid out anew (52px rows, two posters to a row) the title clicked stays at
+the height it was at (`components/library/stay-put.ts`). Esc closes, the edge is dragged (`panel.width`, kept for
+every device). The inboxes work the same: list, panel (`components/decide.tsx`), keys (`lib/row-keys.ts`). The panel's
+foot has one order: take, remove, relink, the rest, the rarest as an icon at its end (`RareAct`). Beside a name, a second one
+shows with room for it or not at all (`NameBeside`, `ReleaseCell`), and between 80 and 96rem a list lets go of columns the panel has
+(`roomyColumn`). Toasts stand above that foot.
+
+An open title's head (`TitleHead`; `TitleHeadSkeleton` while it loads) is tall only for a picture. Under it films, shows and anime
+have one row: 28px, edge to edge, tick, number, name, values soft, the size (or a missing episode's search) ending on the gutter.
 
 **Look** (`src/index.css`). A ground (`bg-background`) with one sheet on it, the page (`bg-card`: also a page's own ground,
-`page-ground`); on it `bg-raised` (tiles, rows with a state) and `bg-lifted` (hover, chosen). Dark, or light by the switch at
+`page-ground`); on it `bg-raised` (tiles, a row pointed at) and `bg-lifted` (a tile pointed at, the row or title open or chosen: always
+stronger than the hover). On the window itself, the sidebar: `bg-nav-hover`, `bg-nav-current`. A button's hover is ink over what
+lies under it (`bg-control-hover`, see-through: never the ground of something that must cover). In dialogs, menus and
+`bg-popover` raised and lifted count from that ground by themselves; what floats has `shadow-overlay`, the only shadow. Dark, or light by the switch at
 the sidebar's foot (`shell/theme.ts`): use the tokens, never a fixed colour, and look at both.
 - Neutral: the grounds carry no hue (tried blue, then plum: both fought the posters). The mark's crimson is where one is --
-  the page in the sidebar, the tab, the row or title open, the field typed in (`mark`) -- and nothing else; never progress,
+  the page in the sidebar (scrolled into view in a low window), the tab, the row or title open, the field typed in (`mark`) -- and nothing else; never progress,
   never an error (`destructive` is oranger).
 - Colour only means something: the four kinds (`text-film`, `text-show`, `text-anime`, `text-manga`, each with its icon in
   `KIND`) and the states (`success`, `warning`, `info`, `destructive`). Progress is `Fill`
-  (`components/fill.tsx`), a tint of the kind's colour with a line under it. What is ticked is the ink itself (`brand`).
-  Downloading is `info`, seeding `success`, everywhere.
-- Type: `font-display` is Licht, light, for names and figures from 19px up (section names, titles, counts, percentages);
-  Licht Sans for everything else, its figures tabular; 13-14px, 12-12.5px for facts. `font-mono` is Licht Sans too (it marks
+  (`components/fill.tsx`), a tint of the kind's (or `info`'s) colour with a line under it. What is ticked is the ink itself (`brand`), its row `bg-lifted`.
+  Downloading is `info`, seeding `success`, everywhere, and so is every other step under way (transfer, extract, repack).
+  Waiting is ink, stalled `warning`, failed `destructive`. In light, `bg-success` and `bg-warning` are brighter than their
+  text (`--success-solid`, `--warning-solid`): dots and strips. A dot is `state-dot`; how strong tags and progress are is
+  `--tag-tint` and `--progress-*`, nowhere else. A queue's row fills in its kind's colour, qBittorrent's in
+  its state's. Speeds are `formatSpeed`, percentages `percentText` (`lib/utils.ts`; 100% only once it is there), bitrates
+  "Mbit/s", seeds a dot and the number (`Seeds`, `SwarmSeeds`), a language `languageName`.
+  `info` is pale, not film's blue; the kinds differ a little in lightness too, as red-green blindness leaves nothing of hue
+  alone. A kind's colour is never borrowed for something else (light novels: `novel`; what is no kind and no state is ink).
+  A strip's German is `success` and English `info` in Movies & Shows; the anime strip shows encodes, German dubs there are ink.
+- States: focus (Tab) is one 2px ring in `--control-focus`, never a ground, an underline or `outline-none`: `focus-ring`; what
+  lies edge to edge (rows, tabs, sidebar entries) `focus-inset`; a poster's button `poster-focus` (round the picture; its first child).
+  Pointed at: rows, chips and segments `bg-raised`, buttons `--control-hover` and pressed `--control-pressed` (stronger still), a poster in
+  a `.group` a neutral ring inside its picture, a link of plain ink an underline (`hover:text-brand` on ink does nothing). Disabled 50%.
+- Type is a short scale (`@theme` in `index.css`; whole pixels, each with its line, zon's parts included): `text-12` what stands
+  beside something (year, note, release under a name, column heads, tags), `text-13` what is read or pressed (cells, buttons,
+  fields, sidebar), `row-name` (14/600, full ink) the name a row is about, `text-17` the search line. `font-display` (Licht,
+  light): `text-20` a section, `text-22` a figure or a dialog's title, `text-28` what a page or panel is about. Never
+  `text-[13px]`, `text-sm` or a half pixel. A count in a button or tab has its label's size, muted. Weight 400 text, 500 controls
+  and heads, 600 names and the figure that decides. Licht Sans figures are tabular; `font-mono` is Licht Sans too (it marks
   figures and file names); Licht Mono only in logs (`.ansi-log`).
+- Spacing: Tailwind's steps are whole even pixels (`--spacing-*` in `index.css`: density times the step, rounded; in a page 1 = 4,
+  2 = 8, 3 = 10, 4 = 14, 6 = 20). One left edge: `--page-gutter` (18px, phone 14), tables and lists `--table-edge` (the same; it stays
+  where a list sets the gutter to 0). First controls at `--page-top` (8px) in a line of `--bar-h` (48px), 12px at the foot
+  (`--page-bottom`): use the tokens, never `-mt-3.5` or `top-12`. Sections 20px apart, controls to content 10, covers 8 by 14.
+- Ink: full (`text-foreground`) for names and the figure that decides, soft for values (size, resolution, seeds, speed), muted for
+  what goes with them (year, age, source, release name). An unmatched name is soft.
 - Icons from `@/icons` (`src/icons/index.ts`, by what they mean); `lucide-react`, which zon/ui asks for, is aliased to
   `src/icons/zon.ts`. An icon the set lacks takes the nearest it has.
-- Corners: sheet 14px, tiles 12px, rows and buttons 8px, posters 4-6px. No borders around things that have a ground.
+- Controls: one line, one height. A page's toolbar has the class `control-line` (32px, whatever `size` its parts name; `DecideBar`,
+  `LibraryHeader`, `QueueHeader` and `FindBar` bring it), the filters under a search line `control-line-sm` (28px); rows, section heads
+  and panels 28 (`size='sm'`, `icon-sm`). What is drawn under 24px answers to 24 (`hit`, or `index.css` for ticks and column heads).
+- **Under a finger** (`pointer: coarse`, index.css) controls, filters, row buttons and one-line rows (`--row-h`, 28 with a mouse) are
+  36px, `--bar-h` 52; a word or icon alone in a line gets `.hit-touch` (answers 36 by 36). Give such a row `min-h-(--row-h)`, not `h-8`.
+  A phone's check needs a touch context (`has_touch`), not only a 390px window. `FindBar fields`: filters two to a line there.
+- Rows are a whole even height (28, 38, 40, 44) with their hairline inside: tables have it by themselves, other rows `shadow-line`,
+  not `border-b` (which put every icon in the row on half pixels).
+- What floats: a dropdown in a line of controls is `Pick` (`components/pick.tsx`, never `NativeSelect`), an entry of any menu, select or list in a
+  popover 28px (`menu-row` where it is made by hand), deleting `variant='destructive'`. A question is an `AlertDialog` (416px; `size='default'`, 512, with
+  a list or a file's name), one verb in menu, title and button. A dialog's search is `DialogSearch` with `TitleAnswer` rows. Toasts carry no colour but
+  their icon's.
+- Nothing there: `EmptyList` ("Nothing matches" for a filter, no full stop). A first load that failed: `LoadFailed` where the spinner stood
+  (`usePolled(…, quiet)` gives the message fourth), no toast. Dates are `dateText`, paths `PathText`.
+- Settings (`components/settings-form.tsx`): every line 40px, a field with words `FIELD`, a number `NumberField`; empty reads "not set". What
+  cannot be saved (`numberFault`) is said in the bar, its field `invalid`, Save off. A group's lines stand in the order the page's table of
+  names has them. What waits over a page's foot (edits, ticked rows) is one `FloatingBar`, 14px over the foot however short the page.
+- Finding: a file or release name one row is about is 13/500 in full ink, a `–` muted, a codec `codecName` (x265, HEVC). Placeholders have the
+  shape of what comes (`FindSkeleton`). In dialogs a row chosen carries `Mark` (one of these) or `Tick` (any of these), both in
+  `components/find/mark.tsx`, never the other's shape; a list that scrolls is a `dialog-list`, which puts a hairline over the foot.
+  Tags on covers and on Artwork's pictures: `StatusTag` with `CORNER_TAG`, 6px from both edges, never a strip across. A row's button that shows only
+  when pointed at takes no width before (it cut the names short). A line scrolling sideways without a bar is `no-bar fade-end`.
+- Bars under each other end together: `Gauge`'s figure has a column of one width (9.5rem), any amount above 0 shows at least a dot.
+  A year or an age stands 8px after what it belongs to, not across the card. A season or episode beside a name takes at most 45%.
+- Corners: sheet 14px, tiles 12px, everything pressed 8px (`rounded-control`: buttons, icon buttons, segments, fields), what lies
+  inside a menu or the sidebar 6px (`rounded-item`), covers 4px (`rounded-cover`). No borders around things that have a ground.
+- Pictures: every cover carries `poster-edge` (a hairline over it: white covers dissolved on the light sheet), a title's logo
+  `--logo-shadow`; a white or pale grey one (`data-pale`, read from its pixels in `title-head.tsx`) is written in ink in the light theme. Text over a picture is soft ink, never muted. What is
+  dark in both themes (the review studio's plots and video) has the class `dark` on its box, so what lies on it follows.
 
 **Nothing is lost** (the user, Dec 25 2026: moving between pages must keep state and scroll). Pages stay built
 (`shell/kept-pages.tsx`; Films and Shows are two, `pageKey`), and a plain link comes back to the address left, open title and
@@ -57,7 +117,7 @@ undoes HTML escapes in torrent names), Working (encoding, filing, the passes at 
 Schedule (the passes, at the foot).
 
 **Words.** No page titles, no descriptions, no hints saying what a thing does. A label names; a `title` may say the rest.
-Facts stand apart by space, not "·" chains. Sentence case. Times are short (`lib/time.ts`). Empty: `EmptyMark` and one line.
+Sizes are KiB, MiB, GiB (`sizeText`, a change `sizeChange`, in `lib/utils.ts`); figure columns have fixed widths. Facts stand apart by space, not "·" chains. Sentence case. Times are short (`lib/time.ts`). Empty: `EmptyList` and one line.
 
 **Parts.** `components/section.tsx` (`Section`, `Gauge`), `components/title-head.tsx` (`TitleHead`; pictures by
 `useTitleArt()` from `/api/title-art`, `web/title_art.py`), `StatusTag`, `library-page.tsx`, `library-rows.tsx`,
@@ -119,15 +179,15 @@ cards another design. A new library uses these.
 **One queue, twice** (Nov 2026): the anime queue and the Movies & Shows queue (`pages/Library.tsx`'s table) are
 built from `components/queue/queue-page.tsx` -- `QueueHeader` (Show completed, Refresh), `QueueFilters` (title
 search, status chips with counts in the order work flows, `useQueueChips`), `QueueBody`, `QueueTick` /
-`useQueuePicks`, `QueueProgress`, `QueueSelectionBar` + `QueueDeleteDialog`, `QueuePager`. The anime queue's design
+`useQueuePicks`, `QueueSelectionBar` (the shared `SelectionBar` with Retry and Delete) + `QueueDeleteDialog`, `QueuePager`. The anime queue's design
 is the model; Movies & Shows took it over (one tick per job row -- library rows are files, deleted by their own
 button; done and deleted hidden until Show completed).
 
 **Library titles open by their address** (Oct 30 2026). The anime, Movies & Shows and manga libraries read the open title from
 the address -- `/a/library?show=<key>`, `/mas/library?movie=<key>` / `?show=<key>`, `/m/library?series=<id>` -- and show it
 beside the list, or under 64rem as a page of its own ("← Library"; opened from the list, Back closes it). The height of list
-and title is what the scrolling area shows below their top (`useFillHeight`, `spaceBelow`), so each scrolls on its own. The anime and Movies & Shows lists are `components/library/library-rows.tsx`
-(`LibraryRows`: only the rows in view exist, a column that does not fit stands under the title); zon's fitting table laid
+and title is what the scrolling area shows below their top (`useFillHeight`, `spaceBelow`), so each scrolls on its own. All four libraries' lists are `components/library/library-rows.tsx`
+(`LibraryRows`: only the rows in view exist, a column that does not fit stands under the title; a cell's tags in a `data-tags` span show whole or not at all); zon's fitting table laid
 out all 430 films at once, 20-30 s of a blocked page on a busy machine (Dec 2026). Never give such a list a parent without
 a height, not even before it is measured (`library-split.tsx`): it draws every row. Episode columns are one `EpisodeBar`
 (`components/episode-bar.tsx`): a show's episodes end to end, season after season (`strip`, from

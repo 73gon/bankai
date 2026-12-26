@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
-import { ExternalLink, Plus, Search } from '@/icons';
-import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Skeleton, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
+import { ExternalLink, Plus } from '@/icons';
+import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Spinner, Switch, ToggleGroup, ToggleGroupItem, cn } from '@zonsh/ui';
 import { AnimePoster } from '@/components/AnimePoster';
 import { GermanRelease } from '@/components/GermanRelease';
-import { FindBar, FindGrid, FindPager, Quiet, useAskedQuery } from '@/components/find/find-bar';
+import { FindBar, FindGrid, FindPager, FindSkeleton, Quiet, useAskedQuery } from '@/components/find/find-bar';
+import { Mark } from '@/components/find/mark';
 import { FoundPoster } from '@/components/poster-card';
 import { api, type DiscoverItem, type FilmpalastDetails, type FilmpalastFeed, type RecentRelease, type RecentReleasePage } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { DialogSearch, TitleAnswer, titleAnswer } from '@/components/find/dialog-search';
+import { EmptyList } from '@/components/empty-mark';
 
 const FILMPALAST_HIDE_DOWNLOADED_KEY = 'bankai:filmpalast-hide-downloaded';
 const pageCache = new Map<string, RecentReleasePage>();
@@ -29,6 +32,11 @@ function episodeIdentity(item: RecentRelease) {
     season: Number(match[1]),
     episode: Number(match[2]),
   };
+}
+
+/** "S01E06": what tells six posters of one show apart, and what its name was cut before. */
+function episodeCode(item: RecentRelease) {
+  return item.kind === 'episode' ? item.title.match(/\bS\d{1,2}E\d{1,3}\b/i)?.[0].toUpperCase() ?? null : null;
 }
 
 const FEEDS: Array<[FilmpalastFeed, string]> = [['new', 'New'], ['movies', 'Films'], ['shows', 'Shows'], ['top', 'Top']];
@@ -286,31 +294,32 @@ export default function Recent() {
             <ToggleGroupItem value='episode'>Episodes</ToggleGroupItem>
           </ToggleGroup>
         )}
-        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-[13px] text-foreground-soft'>
+        <label className='flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 text-13 text-foreground-soft'>
           <Switch checked={hideDownloaded} onCheckedChange={(checked) => setHideDownloaded(checked)} aria-label='Leave out what the library has' />
           Only new to the library
         </label>
-        {(searchResults || data) && <span className='ml-auto font-mono text-[12.5px] text-muted-foreground'>{visibleItems.length} {searchResults ? 'found' : 'releases'}</span>}
+        {(searchResults || data) && <span className='ml-auto font-mono text-12 text-muted-foreground'>{visibleItems.length} {searchResults ? 'found' : 'releases'}</span>}
       </FindBar>
 
       {(loading && !data && !searchResults) || searching ? (
-        <FindGrid>{Array.from({ length: 24 }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
+        <FindSkeleton count={24} />
       ) : visibleItems.length === 0 ? (
-        <Quiet>{hideDownloaded && kindItems.length > 0 ? `All ${kindItems.length} are in the library.` : 'Nothing found.'}</Quiet>
+        <Quiet>{hideDownloaded && kindItems.length > 0 ? `All ${kindItems.length} are in the library.` : 'Nothing found'}</Quiet>
       ) : (
         <FindGrid>
           {visibleItems.map((item, index) => (
             <FoundPoster
               key={item.url}
               title={item.title}
+              caption={item.kind === 'episode' ? item.title.replace(/\s*S\d{1,2}E\d{1,3}.*$/i, '') || item.title : item.title}
               poster={item.poster_url}
               kind={item.kind}
               have={item.in_library}
               eager={index < 12}
-              facts={<>{item.year ?? (item.kind === 'movie' ? 'Film' : 'Episode')}{item.runtime_minutes ? <span className='ml-2'>{item.runtime_minutes} min</span> : null}</>}
+              facts={episodeCode(item) ? <span className='flex justify-between gap-2'><span className='text-foreground-soft'>{episodeCode(item)}</span>{item.year && <span>{item.year}</span>}</span> : <>{item.year ?? (item.kind === 'movie' ? 'Film' : 'Episode')}{item.runtime_minutes ? <span className='ml-2'>{item.runtime_minutes} min</span> : null}</>}
               onClick={() => { setViewed(item); void openDetails(item); }}
               actions={(
-                <button type='button' onClick={() => void findTitle(item)} aria-label={`Add ${item.title}`} title='Add' className='press absolute right-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-[4px] bg-card/90 outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'>
+                <button type='button' onClick={() => void findTitle(item)} aria-label={`Add ${item.title}`} title='Add' className='press hit-touch absolute right-1.5 top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-cover bg-card/90 focus-ring hover:bg-foreground hover:text-background [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'>
                   <Plus className='size-4' />
                 </button>
               )}
@@ -327,20 +336,24 @@ export default function Recent() {
           setActiveMirror(null);
         }
       }}>
-        <DialogContent size='xl' className='h-[88dvh] max-w-[84rem]'>
+        <DialogContent size='xl' className='min-h-0 max-h-[88dvh] max-w-[84rem]'>
           <DialogHeader><DialogTitle className='truncate pr-8'>{details?.title ?? viewed?.title}</DialogTitle></DialogHeader>
           {detailLoading || !details ? (
-            <p className='flex items-center gap-2 py-6 text-[13px] text-muted-foreground'><Spinner className='size-4' /> Reading the mirrors</p>
+            // As the player will stand, so the dialog does not jump when the mirrors arrive.
+            <div className='grid gap-x-6 lg:grid-cols-[15rem_minmax(0,1fr)]'>
+              <span className='max-lg:hidden' />
+              <div className='flex flex-col gap-3'><span className='h-8' /><div className='flex aspect-video items-center justify-center bg-raised'><Spinner label='Reading the mirrors' /></div></div>
+            </div>
           ) : (
             <DialogBody className='grid min-h-0 flex-1 content-start gap-x-6 gap-y-4 overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)]'>
               <div className='flex flex-col gap-3 max-lg:order-last'>
-                <AnimePoster url={viewed?.poster_url ?? details.poster_url} title={details.title} className='w-full rounded-[4px] max-lg:hidden' />
-                <p className='flex gap-3 font-mono text-[13px] text-foreground-soft'>
+                <AnimePoster url={viewed?.poster_url ?? details.poster_url} title={details.title} className='w-full rounded-cover max-lg:hidden' />
+                <p className='flex gap-3 font-mono text-13 text-foreground-soft'>
                   <span>{details.kind === 'movie' ? 'Film' : 'Show'}</span>
                   {details.year && <span>{details.year}</span>}
                   {details.runtime_minutes && <span>{details.runtime_minutes} min</span>}
                 </p>
-                {details.release_name && <p className='break-all font-mono text-[12.5px] text-muted-foreground'>{details.release_name}</p>}
+                {details.release_name && <p className='font-mono text-12 [overflow-wrap:anywhere] text-muted-foreground'>{details.release_name}</p>}
                 {viewed && <Button onClick={() => { setDetailOpen(false); void findTitle(viewed); }}><Plus data-icon='inline-start' /> Add</Button>}
               </div>
               <div className='flex min-w-0 flex-col gap-3'>
@@ -374,7 +387,7 @@ export default function Recent() {
                   <ul className='grid gap-x-6 border-t border-border sm:grid-cols-2'>
                     {details.episodes.map((episode) => (
                       <li key={`${episode.season}-${episode.episode}-${episode.url}`} className='border-b border-border'>
-                        <button type='button' className='flex w-full cursor-pointer gap-3 py-1.5 text-left text-[13px] hover:text-brand focus-ring' onClick={() => {
+                        <button type='button' className='flex w-full cursor-pointer gap-3 py-1.5 text-left text-13 hover:bg-raised focus-ring' onClick={() => {
                           const title = episode.title ?? `${details.title} S${two(episode.season)}E${two(episode.episode)}`;
                           setViewed({ site: 'filmpalast', title: /S\d{1,2}E\d{1,3}/i.test(title) ? title : `${details.title} S${two(episode.season)}E${two(episode.episode)}`, url: episode.url, kind: 'episode', year: details.year, poster_url: details.poster_url, release_name: null, runtime_minutes: null, in_library: false });
                           void openDetails({ url: episode.url, title });
@@ -404,34 +417,27 @@ export default function Recent() {
               <GermanRelease value={selected.release_name} />
             </div>
           )}
-          <form className='flex items-center gap-2.5 border-b border-border' onSubmit={(event) => { event.preventDefault(); if (selected && titleQuery.trim()) void findTitle(selected, titleQuery.trim()); }}>
-            {matching ? <Spinner className='size-4' /> : <Search className='size-4 text-muted-foreground' aria-hidden='true' />}
-            <input value={titleQuery} onChange={(event) => setTitleQuery(event.target.value)} aria-label='Title on TMDB' className='h-10 min-w-0 flex-1 bg-transparent outline-none' />
-            <Button type='submit' size='sm' variant='ghost' disabled={!titleQuery.trim() || matching}>Search</Button>
-          </form>
-          <DialogBody className='min-h-0 flex-1 overflow-y-auto py-0'>
-            {!matching && matches.length === 0 && <Quiet>TMDB knows none of that name.</Quiet>}
-            <div role='radiogroup' aria-label='Title'>
-              {matches.map((one) => {
-                const on = one.tmdb_id === match?.tmdb_id;
-                return (
-                  <button key={one.tmdb_id} type='button' role='radio' aria-checked={on} onClick={() => setMatch(one)} className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', on ? 'bg-raised' : 'hover:bg-raised/60')}>
-                    <span aria-hidden='true' className={cn('size-3.5 shrink-0 rounded-full border', on ? 'border-[4px] border-brand' : 'border-foreground/30')} />
-                    <AnimePoster url={one.poster_url} title={one.name} className='w-8 shrink-0 rounded-[4px]' />
-                    <span className='min-w-0 flex-1'>
-                      <span className='flex items-baseline gap-2'><span className='truncate font-semibold'>{one.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{one.year}</span></span>
-                      {one.overview && <span className='block truncate text-[12.5px] text-muted-foreground'>{one.overview}</span>}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button disabled={!match || queueing || (selected?.kind === 'episode' && !identity)} onClick={() => void queueSelection()}>
-              {queueing ? <Spinner /> : <Plus data-icon='inline-start' />} Queue{identity ? ` S${two(identity.season)}E${two(identity.episode)}` : ''}
-            </Button>
-          </DialogFooter>
+          <div className='flex min-h-0 flex-1 flex-col'>
+            <DialogSearch label='Title on TMDB' placeholder='Title' value={titleQuery} onChange={setTitleQuery} busy={matching} onSearch={() => { if (selected && titleQuery.trim()) void findTitle(selected, titleQuery.trim()); }} />
+            <DialogBody className='dialog-list min-h-0 flex-1 overflow-y-auto py-0'>
+              {!matching && matches.length === 0 && <EmptyList>Nothing by that name</EmptyList>}
+              <div role='radiogroup' aria-label='Title'>
+                {matches.map((one) => {
+                  const on = one.tmdb_id === match?.tmdb_id;
+                  return (
+                    <button key={one.tmdb_id} type='button' role='radio' aria-checked={on} onClick={() => setMatch(one)} className={cn(titleAnswer, on ? 'bg-lifted' : 'hover:bg-raised')}>
+                      <TitleAnswer lead={<Mark on={on} />} poster={one.poster_url} name={one.name} year={one.year} overview={one.overview} />
+                    </button>
+                  );
+                })}
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button disabled={!match || queueing || (selected?.kind === 'episode' && !identity)} onClick={() => void queueSelection()}>
+                {queueing ? <Spinner /> : <Plus data-icon='inline-start' />} Queue{identity ? ` S${two(identity.season)}E${two(identity.episode)}` : ''}
+              </Button>
+            </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

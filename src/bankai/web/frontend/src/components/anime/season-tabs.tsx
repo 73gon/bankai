@@ -32,7 +32,7 @@ export function SeasonTabs({ seasons, value, onChange, tiers }: {
     event.currentTarget.querySelector<HTMLElement>(`[data-value="${next.value}"]`)?.focus();
   }
   return (
-    <div role='tablist' aria-label='Seasons' onKeyDown={key} className='grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-px sm:grid-cols-[repeat(auto-fill,minmax(9rem,13rem))]'>
+    <div role='tablist' aria-label='Seasons' onKeyDown={key} className='grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-0.5 sm:grid-cols-[repeat(auto-fill,minmax(9rem,13rem))]'>
       {seasons.map((season) => {
         const on = season.value === value;
         const aired = season.episodes.filter((episode) => !episode.tba);
@@ -47,11 +47,11 @@ export function SeasonTabs({ seasons, value, onChange, tiers }: {
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(season.value)}
             title={season.label}
-            className={cn('flex min-w-0 cursor-pointer flex-col gap-1.5 px-3 pb-2.5 pt-2 text-left outline-none focus-visible:bg-lifted', on ? 'bg-raised' : 'bg-card/60 text-muted-foreground hover:bg-raised hover:text-foreground')}
+            className={cn('flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-control px-3 pb-2.5 pt-2 text-left focus-inset', on ? 'bg-lifted' : 'bg-card/60 text-muted-foreground hover:bg-raised hover:text-foreground')}
           >
             <span className='flex w-full items-baseline gap-2'>
-              <span className={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-semibold')}>{season.label}</span>
-              <span className={cn('shrink-0 font-mono text-[12px]', on && 'text-brand')}>{have === aired.length ? have : `${have}/${aired.length}`}</span>
+              <span className={cn('min-w-0 flex-1 truncate text-13', on && 'font-semibold')}>{season.label}</span>
+              <span className='shrink-0 font-mono text-13 text-muted-foreground'>{have === aired.length ? have : `${have}/${aired.length}`}</span>
             </span>
             <EpisodeBar className='h-1 w-full' strip={[{ label: season.label, states: season.episodes.map(letter).join('') }]} tiers={tiers} />
           </button>

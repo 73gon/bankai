@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import { Link } from 'react-router-dom';
-import { Skeleton, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
-import { FindGrid, FindPager, Quiet } from '@/components/find/find-bar';
+import { ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { FindGrid, FindPager, FindSkeleton, Quiet } from '@/components/find/find-bar';
 import { PageSize } from '@/components/find/page-size';
 import { TitleDialog } from '@/components/find/title-dialog';
 import { PosterCard } from '@/components/poster-card';
@@ -147,13 +147,13 @@ export default function Discover() {
           <ToggleGroupItem value='movie'>Films</ToggleGroupItem>
           <ToggleGroupItem value='show'>Shows</ToggleGroupItem>
         </ToggleGroup>
-        {hidden > 0 && <span className='font-mono text-[12.5px] text-muted-foreground'>{hidden} in the library left out</span>}
+        {hidden > 0 && <span className='font-mono text-12 text-muted-foreground'>{hidden} in the library left out</span>}
       </div>
 
       {!configured ? (
         <Quiet>No TMDB key. <Link to='/settings' className='text-foreground underline underline-offset-4'>Settings</Link></Quiet>
       ) : loading ? (
-        <FindGrid>{Array.from({ length: Math.min(pageSize, 30) }, (_, index) => <Skeleton key={index} shape='item' className='aspect-[2/3]' />)}</FindGrid>
+        <FindSkeleton count={Math.min(pageSize, 30)} />
       ) : visibleItems.length === 0 ? (
         <Quiet>Nothing here that the library does not have.</Quiet>
       ) : (

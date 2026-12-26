@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Check, Download, ExternalLink, Magnet, Search } from '@/icons';
+import { Download, ExternalLink, Magnet } from '@/icons';
 import {
-  Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, NativeSelect, NativeSelectOption, Spinner,
+  Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem, cn,
 } from '@zonsh/ui';
-import { AnimePoster } from '@/components/AnimePoster';
 import { FindBar, Quiet, Seeds, useAskedQuery } from '@/components/find/find-bar';
 import { TorrentLinkField } from '@/components/torrent-link-field';
+import { Mark } from '@/components/find/mark';
 import { api, type DirectKind, type DirectRelease, type DirectSearch, type DirectTarget, type DiscoverItem } from '@/lib/api';
 import { ago } from '@/lib/time';
 import { toast } from '@/lib/toast';
-import { formatBytes } from '@/lib/utils';
+import { codecName, formatBytes } from '@/lib/utils';
+import { Pick } from '@/components/pick';
+import { PathText } from '@/components/path-text';
+import { DialogSearch, TitleAnswer, titleAnswer } from '@/components/find/dialog-search';
+import { EmptyList } from '@/components/empty-mark';
 
 type View = {
   query: string;
@@ -163,98 +167,96 @@ function DownloadDialog({ release, kind, targets, onClose }: {
   }
 
   const path = preview(target, asKind, name, yearText, season);
+  const kinds = (
+    <ToggleGroup<DirectKind>
+      aria-label='Film or show'
+      value={[asKind]}
+      onValueChange={(values) => {
+        const next = values[0];
+        if (!next || next === asKind) return;
+        setAsKind(next);
+        setTmdb(null);
+        void search(query, next, release?.guess.year ?? null, true);
+      }}
+    >
+      <ToggleGroupItem<DirectKind> value='movie'>Film</ToggleGroupItem>
+      <ToggleGroupItem<DirectKind> value='show'>Show</ToggleGroupItem>
+    </ToggleGroup>
+  );
   return (
     <Dialog open={release !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size='lg' className='max-w-5xl'>
         <DialogHeader>
-          <DialogTitle className='pr-8'><span className='block break-words font-mono text-[14px] font-semibold leading-snug'>{release?.title}</span></DialogTitle>
+          <DialogTitle className='pr-8'><span className='block break-words font-mono text-14 font-semibold'>{release?.title}</span></DialogTitle>
         </DialogHeader>
-        <DialogBody className='grid min-h-0 flex-1 content-start gap-x-8 gap-y-4 overflow-y-auto md:grid-cols-[minmax(0,1fr)_19rem]'>
-          <div className='flex min-w-0 flex-col'>
-            <div className='flex items-center gap-2 border-b border-border'>
+        <div className='flex min-h-0 flex-1 flex-col'>
+          <DialogBody className='dialog-list grid min-h-0 flex-1 content-start gap-x-8 gap-y-4 overflow-y-auto md:grid-cols-[minmax(0,1fr)_19rem]'>
+            <div className='flex min-w-0 flex-col'>
               {byHand ? (
-                <>
+                <div className='control-line-sm flex min-h-10 items-center gap-2 border-b border-border'>
                   <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder='Title' aria-label='Title' autoFocus className='my-1 min-w-0 flex-1' />
                   <Input type='number' min='1900' max='2100' value={year} onChange={(event) => setYear(event.target.value)} placeholder='Year' aria-label='Year' className='w-24' />
-                </>
+                  {kinds}
+                </div>
               ) : (
-                <form className='flex min-w-0 flex-1 items-center gap-2.5' onSubmit={(event) => { event.preventDefault(); void search(query, asKind, null, false); }}>
-                  {matches === null ? <Spinner className='size-4 shrink-0' /> : <Search className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />}
-                  <input aria-label='Title on TMDB' value={query} onChange={(event) => setQuery(event.target.value)} className='h-10 min-w-0 flex-1 bg-transparent outline-none' />
-                </form>
+                <DialogSearch label='Title on TMDB' placeholder='Title' value={query} onChange={setQuery} busy={matches === null} onSearch={() => void search(query, asKind, null, false)}>{kinds}</DialogSearch>
               )}
-              <ToggleGroup<DirectKind>
-                aria-label='Film or show'
-                value={[asKind]}
-                onValueChange={(values) => {
-                  const next = values[0];
-                  if (!next || next === asKind) return;
-                  setAsKind(next);
-                  setTmdb(null);
-                  void search(query, next, release?.guess.year ?? null, true);
-                }}
-              >
-                <ToggleGroupItem<DirectKind> value='movie'>Film</ToggleGroupItem>
-                <ToggleGroupItem<DirectKind> value='show'>Show</ToggleGroupItem>
-              </ToggleGroup>
+              {!byHand && matches?.length === 0 && <EmptyList>Nothing by that name</EmptyList>}
+              {!byHand && (
+                <div role='radiogroup' aria-label='Title'>
+                  {(matches ?? []).map((item) => {
+                    const chosen = tmdb?.tmdb_id === item.tmdb_id;
+                    return (
+                      <button
+                        key={item.tmdb_id}
+                        type='button'
+                        role='radio'
+                        aria-checked={chosen}
+                        onClick={() => setTmdb(item)}
+                        className={cn(titleAnswer, chosen ? 'bg-lifted' : 'hover:bg-raised')}
+                      >
+                        <TitleAnswer lead={<Mark on={chosen} />} poster={item.poster_url} name={item.name} year={item.year} overview={item.overview} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <Button size='sm' variant='ghost' className='mt-1 self-start' onClick={() => { if (!byHand && tmdb) { setTitle(tmdb.name); setYear(tmdb.year ? String(tmdb.year) : ''); } setByHand(!byHand); }}>
+                {byHand ? 'Pick it on TMDB' : 'Name it by hand'}
+              </Button>
             </div>
-            {!byHand && matches?.length === 0 && <Quiet>TMDB knows no {asKind === 'movie' ? 'film' : 'show'} of that name.</Quiet>}
-            {!byHand && (
-              <div role='radiogroup' aria-label='Title'>
-                {(matches ?? []).map((item) => {
-                  const chosen = tmdb?.tmdb_id === item.tmdb_id;
+
+            <div className='flex min-w-0 flex-col gap-3'>
+              <div role='radiogroup' aria-label='Folder' className='border-t border-border'>
+                {choices.map((row) => {
+                  const chosen = row.root === root;
                   return (
-                    <button
-                      key={item.tmdb_id}
-                      type='button'
-                      role='radio'
-                      aria-checked={chosen}
-                      onClick={() => setTmdb(item)}
-                      className={cn('flex w-full cursor-pointer items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-ring', chosen ? 'bg-raised' : 'hover:bg-raised/60')}
-                    >
-                      <AnimePoster url={item.poster_url} title={item.name} className='w-8 shrink-0 rounded-[4px]' />
-                      <span className='min-w-0 flex-1'>
-                        <span className='flex items-baseline gap-2'><span className='truncate font-semibold'>{item.name}</span><span className='font-mono text-[12.5px] text-muted-foreground'>{item.year ?? ''}</span></span>
-                        {item.overview && <span className='block truncate text-[12.5px] text-muted-foreground'>{item.overview}</span>}
+                    <button key={row.root} type='button' role='radio' aria-checked={chosen} disabled={!row.exists} onClick={() => setRoot(row.root)} className={cn('flex w-full items-center gap-3 border-b border-border px-2 py-1.5 text-left focus-inset enabled:cursor-pointer disabled:opacity-50', chosen ? 'bg-lifted' : 'enabled:hover:bg-raised')}>
+                      <Mark on={chosen} />
+                      <span className='flex min-w-0 flex-col'>
+                        <span className='font-semibold'>{row.label.replace(' · ', ', ')}</span>
+                        <span className='truncate font-mono text-12 text-muted-foreground'>{row.root}</span>
                       </span>
-                      {chosen && <Check className='size-4 shrink-0 text-brand' aria-hidden='true' />}
                     </button>
                   );
                 })}
               </div>
-            )}
-            <Button size='sm' variant='ghost' className='mt-1 self-start' onClick={() => { if (!byHand && tmdb) { setTitle(tmdb.name); setYear(tmdb.year ? String(tmdb.year) : ''); } setByHand(!byHand); }}>
-              {byHand ? 'Pick it on TMDB' : 'Name it by hand'}
-            </Button>
-          </div>
-
-          <div className='flex min-w-0 flex-col gap-3'>
-            <div role='radiogroup' aria-label='Folder' className='border-t border-border'>
-              {choices.map((row) => {
-                const chosen = row.root === root;
-                return (
-                  <button key={row.root} type='button' role='radio' aria-checked={chosen} disabled={!row.exists} onClick={() => setRoot(row.root)} className={cn('flex w-full flex-col border-b border-border px-2 py-1.5 text-left focus-ring enabled:cursor-pointer disabled:opacity-45', chosen ? 'bg-raised' : 'enabled:hover:bg-raised/60')}>
-                    <span className='flex items-center justify-between gap-2 font-semibold'>{row.label.replace(' · ', ', ')}{chosen && <Check className='size-4 text-brand' aria-hidden='true' />}</span>
-                    <span className='truncate font-mono text-[12px] text-muted-foreground'>{row.root}</span>
-                  </button>
-                );
-              })}
+              {asKind === 'show' && (
+                <label className='flex items-center justify-between gap-3 text-13' title='Only for files that name an episode alone'>
+                  Season
+                  <Input type='number' min='0' value={season} onChange={(event) => setSeason(event.target.value)} placeholder='From names' className='w-32' />
+                </label>
+              )}
+              {path && <p className='font-mono text-13 text-foreground-soft'><PathText path={path} /></p>}
             </div>
-            {asKind === 'show' && (
-              <label className='flex items-center justify-between gap-3 text-[13px]' title='Only for files that name an episode alone'>
-                Season
-                <Input type='number' min='0' value={season} onChange={(event) => setSeason(event.target.value)} placeholder='From names' className='w-32' />
-              </label>
-            )}
-            {path && <p className='break-all font-mono text-[12.5px] text-foreground-soft'>{path}</p>}
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          {problem && <span className='mr-auto text-[13px] text-warning'>{problem}</span>}
-          <Button disabled={Boolean(problem) || busy} onClick={() => void start()}>
-            {busy ? <Spinner /> : <Download data-icon='inline-start' />} Download
-          </Button>
-        </DialogFooter>
+          </DialogBody>
+          <DialogFooter>
+            {problem && <span className='mr-auto text-13 text-warning'>{problem}</span>}
+            <Button disabled={Boolean(problem) || busy} onClick={() => void start()}>
+              {busy ? <Spinner /> : <Download data-icon='inline-start' />} Download
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -284,7 +286,7 @@ function FromMagnetDialog({ open, onClose, onRelease }: { open: boolean; onClose
         <DialogHeader><DialogTitle>Magnet or .torrent</DialogTitle></DialogHeader>
         <DialogBody>
           <TorrentLinkField multiline autoFocus value={magnet} onChange={setMagnet} disabled={busy} />
-          {magnet.trim() && !valid && <p className='mt-2 text-[13px] text-warning'>Not a magnet link</p>}
+          {magnet.trim() && !valid && <p className='mt-2 text-13 text-warning'>Not a magnet link</p>}
         </DialogBody>
         <DialogFooter>
           <Button onClick={() => void next()} disabled={!valid || busy}>{busy && <Spinner />} Next</Button>
@@ -408,22 +410,21 @@ export default function Torrents() {
             <ToggleGroupItem<DirectKind> value='show'>Shows</ToggleGroupItem>
           </ToggleGroup>
         )}
+        fields
       >
-        <NativeSelect size='sm' wrapperClassName='w-fit shrink-0' value={draft.quality} onChange={(event) => set('quality', event.target.value)} aria-label='Quality'>
-          {QUALITIES.map((value) => <NativeSelectOption key={value} value={value}>{value === 'all' ? 'Any quality' : value}</NativeSelectOption>)}
-        </NativeSelect>
-        <Input size='sm' className='w-40 max-sm:min-w-36 max-sm:flex-1' value={draft.include} onChange={(event) => set('include', event.target.value)} {...enter} placeholder='With x265, BluRay' aria-label='Name has one of' title='One of these in its name, commas between' />
-        <Input size='sm' className='w-40 max-sm:min-w-36 max-sm:flex-1' value={draft.exclude} onChange={(event) => set('exclude', event.target.value)} {...enter} placeholder='Without CAM, TS' aria-label='Name has none of' title='None of these in its name, commas between' />
-        <label className='flex items-center gap-1.5 text-[13px] text-muted-foreground'>Seeds from
-          <Input size='sm' className='w-16' type='number' min='0' value={draft.minSeeders} onChange={(event) => set('minSeeders', event.target.value)} {...enter} />
+        <Pick<string> label='Quality' value={draft.quality} items={QUALITIES.map((value) => [value, value === 'all' ? 'Any quality' : value] as const)} onChange={(quality) => set('quality', quality)} />
+        <Input size='sm' className='w-40' value={draft.include} onChange={(event) => set('include', event.target.value)} {...enter} placeholder='With x265, BluRay' aria-label='Name has one of' title='One of these in its name, commas between' />
+        <Input size='sm' className='w-40' value={draft.exclude} onChange={(event) => set('exclude', event.target.value)} {...enter} placeholder='Without CAM, TS' aria-label='Name has none of' title='None of these in its name, commas between' />
+        <label className='flex items-center gap-1.5 text-13 text-muted-foreground'>Seeds from
+          <Input size='sm' className='w-16 max-sm:flex-1' type='number' min='0' value={draft.minSeeders} onChange={(event) => set('minSeeders', event.target.value)} {...enter} />
         </label>
-        {result && <span className='ml-2 font-mono text-[12.5px] text-muted-foreground'><span className='text-foreground'>{result.items.length}</span> of {result.found}</span>}
-        <Button size='sm' variant='ghost' className='ml-auto' onClick={() => setFromMagnet(true)}><Magnet data-icon='inline-start' /> Magnet or .torrent</Button>
+        {result && <span className='ml-auto font-mono text-12 text-muted-foreground'><span className='text-foreground'>{result.items.length}</span> of {result.found.toLocaleString('en')}</span>}
+        <Button size='sm' variant='ghost' className={result ? undefined : 'ml-auto'} onClick={() => setFromMagnet(true)}><Magnet data-icon='inline-start' /> Magnet or .torrent</Button>
       </FindBar>
 
       {loading && !result && <Quiet>Asking every indexer; a slow one takes up to a minute.</Quiet>}
-      {!loading && failed && <p className='flex items-center gap-3 py-4 text-[13px] text-destructive'>{failed} <Button size='sm' variant='secondary' onClick={search}>Again</Button></p>}
-      {result && result.items.length === 0 && <Quiet>{result.problem ?? (result.found ? `None of ${result.found} passes the filters.` : 'Nothing found.')}</Quiet>}
+      {!loading && failed && <p className='flex items-center gap-3 py-4 text-13 text-destructive'>{failed} <Button size='sm' variant='secondary' onClick={search}>Again</Button></p>}
+      {result && result.items.length === 0 && <Quiet>{result.problem ?? (result.found ? `None of ${result.found} passes the filters.` : 'Nothing found')}</Quiet>}
       {result && result.items.length > 0 && (
         <Table variant='plain' size='sm'>
           <TableHeader>
@@ -440,20 +441,20 @@ export default function Torrents() {
           </TableHeader>
           <TableBody>
             {result.items.map((row) => {
-              const picture = [row.resolution, row.source, row.codec?.toUpperCase()].filter(Boolean).join(' ');
+              const picture = [row.resolution, row.source, codecName(row.codec)].filter(Boolean).join(' ');
               return (
                 <TableRow key={row.id} className='data-row'>
                   <TableCell className='max-w-0 py-1.5'>
-                    <span className='block truncate' title={row.title}>{row.title}</span>
-                    <span className='block truncate font-mono text-[12.5px] text-muted-foreground md:hidden'>{[picture, formatBytes(row.size_bytes), row.languages.join(' ')].filter(Boolean).join(', ')}</span>
+                    <span className='block truncate font-medium text-foreground' title={row.title}>{row.title}</span>
+                    <span className='block truncate font-mono text-12 text-muted-foreground md:hidden'>{[picture, formatBytes(row.size_bytes), row.languages.join(' ')].filter(Boolean).join(', ')}</span>
                   </TableCell>
-                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] max-md:hidden'>{picture || '–'}</TableCell>
-                  <TableCell className='whitespace-nowrap py-1.5 text-[12.5px] max-md:hidden'>
-                    {row.languages.length === 0 ? '–' : row.languages.map((language) => <span key={language} className={cn('mr-1.5', language === 'German' ? 'font-semibold text-success' : 'text-muted-foreground')}>{language}</span>)}
+                  <TableCell className='whitespace-nowrap py-1.5 font-mono text-13 max-md:hidden'>{picture || <span className='text-muted-foreground'>–</span>}</TableCell>
+                  <TableCell className='whitespace-nowrap py-1.5 text-13 max-md:hidden'>
+                    {row.languages.length === 0 ? <span className='text-muted-foreground'>–</span> : row.languages.map((language) => <span key={language} className={cn('mr-1.5', language === 'German' && 'font-semibold text-success')}>{language}</span>)}
                   </TableCell>
-                  <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
+                  <TableCell numeric className='whitespace-nowrap py-1.5 max-sm:hidden'>{formatBytes(row.size_bytes)}</TableCell>
                   <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>
-                  <TableCell className='whitespace-nowrap py-1.5 text-[12.5px] text-muted-foreground max-lg:hidden'>{row.indexer}</TableCell>
+                  <TableCell className='whitespace-nowrap py-1.5 text-13 text-muted-foreground max-lg:hidden'>{row.indexer}</TableCell>
                   <TableCell numeric className='py-1.5 text-muted-foreground max-lg:hidden'>{published(row.published)}</TableCell>
                   <TableCell className='py-1'>
                     <div className='flex justify-end gap-0.5'>

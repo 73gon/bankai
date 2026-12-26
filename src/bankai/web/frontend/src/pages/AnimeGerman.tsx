@@ -2,7 +2,7 @@ import { memo, useMemo, useState, type MouseEvent } from 'react';
 import { useKept } from '@/lib/kept';
 import { Ban, Download, Link2, Radar, RefreshCw, Replace, Search, X } from '@/icons';
 import { api, type MagnetAssignment, type MagnetMissingEpisode, type AnimeGermanRelease, type AnimeGermanReview as Review, type AnimeGermanTitle } from '@/lib/api';
-import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, ReleaseChoice, ReleaseList, RowButton, Versus, rowActions, rowClass } from '@/components/decide';
+import { Act, DecideBar, DecideEmpty, DecidePanel, DecideSplit, NameBeside, RareAct, ReleaseCell, ReleaseChoice, ReleaseList, roomyColumn, rowActions, RowButton, rowClass, Versus } from '@/components/decide';
 import { SortHeader, nextSort, type SortDir, type SortState } from '@/components/sort-header';
 import { formatLabel } from '@/lib/anilist';
 import { inBackground, toast } from '@/lib/toast';
@@ -19,7 +19,7 @@ import { rowId, useRowKeys, useStable } from '@/lib/row-keys';
 import { inBatches, useRowPicks } from '@/lib/row-picks';
 import { ago } from '@/lib/time';
 import { useTitleArt } from '@/lib/title-art';
-import { cn } from '@/lib/utils';
+import { cn, dateText } from '@/lib/utils';
 import { SelectionBar } from '@/components/selection-bar';
 import { GermanBatchDialog, type BatchPlan, type BatchRelease } from '@/components/GermanBatchDialog';
 import { QueueTick } from '@/components/queue/queue-page';
@@ -107,7 +107,7 @@ export default function AnimeGerman() {
       loading: 'Queuing ' + release.title + '…',
       success: (result) =>
         result.library === 'movies'
-          ? 'Queued, into Films & Shows'
+          ? 'Queued, into Films & shows'
           : result.library === 'review'
           ? 'Queued; then it waits in Decide, Anime: a film, or part of a show?'
           : 'Queued',
@@ -293,7 +293,7 @@ export default function AnimeGerman() {
       <DecideBar>
         <ToggleGroup aria-label='What the library has' className='no-bar max-w-full overflow-x-auto' value={[show]} onValueChange={(values) => values[0] && setShow(values[0] as Show)}>
           {([['all', 'All'], ['missing', 'Not in library'], ['no_german', 'Without German'], ['queued', 'Queued']] as const).map(([value, label]) => (
-            <ToggleGroupItem key={value} value={value}>{label} <span className='font-mono text-[11.5px] text-muted-foreground'>{counts[value]}</span></ToggleGroupItem>
+            <ToggleGroupItem key={value} value={value}>{label} <span className='font-mono text-muted-foreground'>{counts[value]}</span></ToggleGroupItem>
           ))}
         </ToggleGroup>
         <ToggleGroup aria-label='Batches or episodes' value={[size]} onValueChange={(values) => values[0] && setSize(values[0] as Size)}>
@@ -301,7 +301,7 @@ export default function AnimeGerman() {
           <ToggleGroupItem value='batch'>Batches</ToggleGroupItem>
           <ToggleGroupItem value='single'>Episodes</ToggleGroupItem>
         </ToggleGroup>
-        <InputGroup className='w-52 max-sm:w-auto max-sm:min-w-32 max-sm:flex-1'>
+        <InputGroup className='w-52 max-sm:order-last max-sm:w-auto max-sm:basis-full'>
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput placeholder='Anime or release' value={query} onChange={(event) => setQuery(event.target.value)} aria-label='Filter releases' />
         </InputGroup>
@@ -309,7 +309,7 @@ export default function AnimeGerman() {
           {deadCount > 0 && (
             <Button size='sm' variant={showDead ? 'secondary' : 'ghost'} aria-pressed={showDead} onClick={() => setShowDead((now) => !now)}
               title='Releases no seed answered for in several checks'>
-              Dead <span className='font-mono text-[12px] text-muted-foreground'>{deadCount}</span>
+              Dead <span className='font-mono text-muted-foreground'>{deadCount}</span>
             </Button>
           )}
           <Button size='icon-sm' variant='ghost' onClick={() => void lookNow()} disabled={looking} aria-label='Look for releases now' title='Look for releases now'>
@@ -328,7 +328,7 @@ export default function AnimeGerman() {
           onClose={() => setSheet(false)}
           list={(
             <Table variant='plain' size='sm' containerProps={{ className: 'overflow-visible' }}>
-              <TableHeader className='bg-card xl:sticky xl:top-12 xl:z-10'>
+              <TableHeader className='bg-card xl:sticky xl:top-(--bar-h) xl:z-10'>
                 <TableRow>
                   <TableHead className='w-10 pr-1.5'>
                     <QueueTick
@@ -341,7 +341,7 @@ export default function AnimeGerman() {
                   <TableHead className='w-8 px-1'><span className='sr-only'>Cover</span></TableHead>
                   <SortHeader label='Anime' column='name' sort={sort} onSort={toggleSort} />
                   <SortHeader label='Release' column='release' sort={sort} onSort={toggleSort} className='max-md:hidden' />
-                  <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} className='max-md:hidden' />
+                  <SortHeader label='Res' column='resolution' sort={sort} onSort={toggleSort} className={roomyColumn} />
                   <SortHeader label='Size' column='size' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
                   <SortHeader label='Seeds' column='seeders' sort={sort} onSort={toggleSort} align='right' className='max-md:hidden' />
                   <SortHeader label='Peers' column='leechers' sort={sort} onSort={toggleSort} align='right' className='hidden min-[1900px]:table-cell' />
@@ -529,15 +529,16 @@ function AnimePanel({ row, backdrop, releases, onChoose, onDownload, onRemove, o
               {replaces ? <Replace data-icon='inline-start' /> : <Download data-icon='inline-start' />} {replaces ? `Replace ${replaces}` : 'Download'}
             </Act>
           )}
-          <Act variant={anime ? 'secondary' : 'primary'} hint='M' onClick={onLink}><Link2 data-icon='inline-start' /> {anime ? 'Relink' : 'Link'}</Act>
+          {!anime && <Act variant='primary' hint='M' onClick={onLink}><Link2 data-icon='inline-start' /> Link</Act>}
           <Act hint='X' onClick={onRemove}><X data-icon='inline-start' /> Remove</Act>
+          {anime && <Act variant='ghost' hint='M' onClick={onLink}><Link2 data-icon='inline-start' /> Relink</Act>}
           {anime && <Act variant='ghost' hint='N' onClick={onReject} title='Nor are later releases of this name'><Ban data-icon='inline-start' /> Not this</Act>}
-          <Act variant='ghost' hint='S' onClick={onSeeds} title='Ask its peers now'><Radar data-icon='inline-start' /> Seeds</Act>
+          <RareAct label='Seeds' hint='S' title='Ask its peers now' icon={<Radar />} onClick={onSeeds} />
         </>
       )}
     >
-      {row.failed && row.status !== 'queued' && <p className='text-[13px] text-destructive'>Download failed: {row.failed}</p>}
-      {anime && (anime.state === 'missing' ? <p className='text-[13px] text-muted-foreground'>Not in the library</p> : (
+      {row.failed && row.status !== 'queued' && <p className='text-13 text-destructive'>Download failed: {row.failed}</p>}
+      {anime && (anime.state === 'missing' ? <p className='text-13 text-muted-foreground'>Not in the library</p> : (
         <Versus
           rows={[
             ['Episodes', `${anime.owned}${anime.episodes ? ` of ${anime.episodes}` : ''}`, span(row)],
@@ -589,7 +590,7 @@ interface RowActs {
 const ReleaseRow = memo(function ReleaseRow({ row, picked, focused, on }: { row: Row; picked: boolean; focused: boolean; on: RowActs }) {
   const { anime } = row;
   const replace = (row.replaces?.length ?? 0) > 0;
-  const cell = 'max-md:hidden font-mono text-[12.5px]';
+  const cell = 'max-md:hidden font-mono text-13';
   return (
     <TableRow id={rowId(row.id)} className={rowClass} data-selected={picked ? '' : undefined} data-focused={focused ? '' : undefined}
       onClick={(event) => on.click(row.id, event)} onMouseDown={on.press}>
@@ -597,37 +598,28 @@ const ReleaseRow = memo(function ReleaseRow({ row, picked, focused, on }: { row:
         <QueueTick label={'Select ' + row.title} checked={picked} onChange={(checked) => on.tick(row.id, checked)} />
       </TableCell>
       <TableCell className='w-8 px-1'>
-        <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-6 rounded-[4px] max-md:w-9' />
+        <AnimePoster url={anime?.cover ?? null} title={row.name} className='w-6 rounded-cover max-md:w-9' />
       </TableCell>
-      <TableCell className='w-1/2 max-w-0 max-md:w-full'>
-        <div className='flex min-w-0 items-center gap-2'>
-          {anime ? (
-            <>
-              <span className='min-w-16 truncate text-[13.5px] font-semibold' title={row.name}>{row.name}</span>
-              {anime.year && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{anime.year}</span>}
-              {anime.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
-              {/* Gives way before the name does. */}
-              <span className='min-w-0 shrink-[9999] truncate font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{libraryState(anime)}</span>
-            </>
-          ) : <StatusTag variant='warning' title='No AniList entry answered for its name'>Unmatched</StatusTag>}
-        </div>
+      <TableCell className='w-[55%] max-w-0 max-md:w-full max-md:pr-0'>
+        <NameBeside beside={anime && libraryState(anime)} className='font-mono'>
+          <span className={cn('truncate row-name', !anime && 'text-foreground-soft')} title={row.name}>{row.name}</span>
+          {anime?.year && <span className='shrink-0 font-mono text-12 text-muted-foreground xl:max-2xl:hidden'>{anime.year}</span>}
+          {anime?.blacklisted && <StatusTag variant='destructive'>Blacklisted</StatusTag>}
+          {!anime && <StatusTag variant='warning' className='max-sm:hidden xl:max-2xl:hidden' title='No AniList entry answered for its name'>Unmatched</StatusTag>}
+        </NameBeside>
         <ReleaseLine title={row.title} facts={[span(row), row.resolution, formatSize(row.size_bytes), seedFact(row.swarm, row.seeders ?? 0), ago(row.found_at)]} />
         <div className='mt-1 flex flex-wrap gap-1 empty:hidden md:hidden'><EffectTags plain release={row} owned={(anime?.owned ?? 0) > 0} /></div>
       </TableCell>
-      <TableCell className={cn(cell, 'w-1/2 max-w-0')}>
-        <span className='flex min-w-0 items-center gap-2'>
-          {span(row) && <span className='shrink-0 font-semibold text-foreground-soft'>{span(row)}</span>}
-          <span className='min-w-0 truncate text-muted-foreground' title={row.title}>{row.title}</span>
-          <span className='ml-auto flex shrink-0 gap-1 pl-1 empty:hidden'><EffectTags plain release={row} owned={(anime?.owned ?? 0) > 0} /></span>
-        </span>
+      <TableCell className={cn(cell, 'w-[45%] max-w-0')}>
+        <ReleaseCell holds={span(row)} title={row.title} tags={<EffectTags plain release={row} owned={(anime?.owned ?? 0) > 0} />} />
       </TableCell>
-      <TableCell className={cell}>{row.resolution ?? '–'}</TableCell>
+      <TableCell className={cn(cell, roomyColumn)}>{row.resolution ?? '–'}</TableCell>
       <TableCell numeric className={cn(cell, 'whitespace-nowrap')}>{formatSize(row.size_bytes)}</TableCell>
       <TableCell numeric className={cell}><SwarmSeeds swarm={row.swarm} seeders={row.seeders} /></TableCell>
-      <TableCell numeric className='hidden font-mono text-[12.5px] min-[1900px]:table-cell'>{row.leechers}</TableCell>
-      <TableCell className='hidden whitespace-nowrap font-mono text-[12.5px] text-muted-foreground min-[1900px]:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
-      <TableCell numeric className={cn(cell, 'text-muted-foreground')} title={new Date(row.found_at * 1000).toLocaleString()}>{ago(row.found_at)}</TableCell>
-      <TableCell className='w-16'>
+      <TableCell numeric className='hidden font-mono text-13 min-[1900px]:table-cell'>{row.leechers}</TableCell>
+      <TableCell className='hidden whitespace-nowrap font-mono text-13 text-muted-foreground min-[1900px]:table-cell' title={row.source_label}>{row.indexer ?? row.source_label}</TableCell>
+      <TableCell numeric className={cn(cell, 'text-muted-foreground')} title={dateText(row.found_at, true)}>{ago(row.found_at)}</TableCell>
+      <TableCell className='w-16 max-md:pl-1'>
         {row.status === 'queued' ? <StatusTag variant='transfer'>Queued</StatusTag> : (
           <div className={rowActions}>
             {anime && !anime.blacklisted && (

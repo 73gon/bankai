@@ -12,7 +12,7 @@ export function AnimePoster({ url, title, className }: { url?: string | null; ti
   const sizedFailed = failed?.url === url;
   const gone = sizedFailed && Boolean(failed?.plain);
   return (
-    <div className={cn('aspect-[2/3] overflow-hidden rounded-md bg-muted', className)}>
+    <div className={cn('poster-edge aspect-[2/3] overflow-hidden rounded-cover bg-muted', className)}>
       {url && !gone ? (
         // Its size picked by the browser from how big it is drawn (lib/posters), decoded off the main path.
         <img

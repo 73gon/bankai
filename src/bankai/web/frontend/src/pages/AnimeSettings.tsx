@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Play, RefreshCw, Shuffle } from '@/icons';
 import { Button, Input, Spinner, Switch, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
-import { Fact, Facts, LinesField, NumberField, SecretField, Setting, SettingsForm, TextField, type SettingsPart } from '@/components/settings-form';
+import { Fact, Facts, LinesField, NumberField, numberFault, SecretField, Setting, SettingsForm, TextField, type SettingsPart } from '@/components/settings-form';
 import { api, type AnimeAutomationStatus, type SettingRow } from '@/lib/api';
 import { ago } from '@/lib/time';
 import { toast } from '@/lib/toast';
@@ -104,6 +104,7 @@ const OWN_KEYS = new Set([
   'anime.artwork_tmdb', 'metadata.tmdb_api_key',
 ]);
 const THUMB_KEYS = ['anime.thumb_mode', 'anime.thumb_percent', 'anime.thumb_time_seconds', 'anime.thumb_width'];
+const LIMITS: Record<string, [number, number]> = { 'anime.thumb_percent': [1, 99], 'anime.thumb_width': [320, 3840], 'anime.max_hevc_upgrades_per_cycle': [0, 500] };
 const PLACED = new Set(SECTIONS.flatMap((section) => section.keys));
 
 /** Seconds as m:ss. */
@@ -190,7 +191,8 @@ export default function AnimeSettings() {
     const row = rows.find((item) => item.key === key);
     setEdits((old) => {
       const { [key]: _was, ...rest } = old;
-      return row && next === (row.value ?? '') ? rest : { ...rest, [key]: next };
+      const was = Array.isArray(row?.value) ? row.value.join('\n') : row?.value ?? '';
+      return row && next === was ? rest : { ...rest, [key]: next };
     });
   }
 
@@ -225,6 +227,13 @@ export default function AnimeSettings() {
     }
   }
 
+  /** What is wrong with an edited number; the first one is said in the bar. */
+  function faultOf(key: string) {
+    if (typeof rows.find((row) => row.key === key)?.value !== 'number') return null;
+    return numberFault(META[key]?.label ?? (key === 'anime.thumb_width' ? 'Width' : 'Share'), edits[key], ...(LIMITS[key] ?? []));
+  }
+  const faulty = dirty.find(faultOf);
+
   /** A plain setting's line: a switch, a number with its unit, or a (secret) text. */
   function line(key: string) {
     const row = rows.find((item) => item.key === key);
@@ -235,16 +244,19 @@ export default function AnimeSettings() {
     return (
       <Setting key={key} label={meta.label} unit={meta.suffix} title={[meta.hint, meta.more].filter(Boolean).join('\n\n') || undefined} edited={key in edits}>
         {typeof row.value === 'boolean' ? <Switch checked={Boolean(current)} onCheckedChange={set} aria-label={meta.label} />
-          : typeof row.value === 'number' ? <NumberField label={meta.label} value={current} onChange={set} />
-          : row.secret ? <SecretField label={meta.label} value={edits[key]} isSet={row.is_set} onChange={set} />
+          : typeof row.value === 'number' ? <NumberField label={meta.label} value={current} invalid={key === faulty} onChange={set} />
+          : row.secret ? <SecretField label={meta.label} value={current} isSet={row.is_set} onChange={set} />
           : <TextField label={meta.label} value={current} onChange={set} />}
       </Setting>
     );
   }
 
   const thumbMode: string = setting('anime.thumb_mode') ?? 'percent';
+  const timed = thumbMode === 'time';
   const thumbSeconds = Number(setting('anime.thumb_time_seconds') ?? 600);
   const tmdbKey = rows.find((row) => row.key === 'metadata.tmdb_api_key');
+
+  const share = <NumberField label='Share of the episode' value={setting('anime.thumb_percent')} min={1} max={99} invalid={faulty === 'anime.thumb_percent'} onChange={(next) => edit('anime.thumb_percent', next)} />;
 
   const has = (key: string) => rows.some((row) => row.key === key);
   const touched = (...keys: string[]) => keys.some((key) => key in edits);
@@ -260,7 +272,7 @@ export default function AnimeSettings() {
           </Setting>
           {tmdbKey && (
             <Setting label='TMDB API key' title='v3 key or v4 read token, from themoviedb.org under Settings, API.' edited={touched(tmdbKey.key)}>
-              <SecretField label='TMDB API key' value={edits[tmdbKey.key]} isSet={tmdbKey.is_set} onChange={(next) => edit(tmdbKey.key, next)} />
+              <SecretField label='TMDB API key' value={value(tmdbKey)} isSet={tmdbKey.is_set} onChange={(next) => edit(tmdbKey.key, next)} />
             </Setting>
           )}
         </>
@@ -291,24 +303,22 @@ export default function AnimeSettings() {
           <Setting label='Take pictures' title="Each episode's picture in Jellyfin, from the video itself, written as <episode>-thumb.jpg. Off: no new ones; those there stay." edited={touched('anime.thumbs_enabled')}>
             <Switch checked={Boolean(setting('anime.thumbs_enabled'))} onCheckedChange={(next) => edit('anime.thumbs_enabled', next)} aria-label='Take episode pictures' />
           </Setting>
-          <Setting label='Position' unit='%' title='A new position or width takes every picture again, about 20 a minute. With a fixed time, shorter episodes take the share.' edited={touched('anime.thumb_mode', 'anime.thumb_percent', 'anime.thumb_time_seconds')}>
-            <span className='flex flex-wrap items-center justify-end gap-2'>
-              <ToggleGroup aria-label='Position' value={[thumbMode]} onValueChange={(values) => { if (values[0]) edit('anime.thumb_mode', values[0]); }}>
-                <ToggleGroupItem value='percent'>Share</ToggleGroupItem>
-                <ToggleGroupItem value='time'>Time</ToggleGroupItem>
-              </ToggleGroup>
-              {thumbMode === 'time' && (
-                <span className='flex items-center gap-1 font-mono text-[12.5px] text-muted-foreground'>
-                  <Input className='w-14 text-right' type='number' min={0} aria-label='Minutes in' value={String(Math.floor(thumbSeconds / 60))} onChange={(event) => edit('anime.thumb_time_seconds', Math.max(0, Number(event.target.value)) * 60 + (thumbSeconds % 60))} />
-                  :
-                  <Input className='w-14 text-right' type='number' min={0} max={59} aria-label='Seconds in' value={String(thumbSeconds % 60)} onChange={(event) => edit('anime.thumb_time_seconds', Math.floor(thumbSeconds / 60) * 60 + Math.min(59, Math.max(0, Number(event.target.value))))} />
-                </span>
-              )}
-              <Input className='w-16 text-right' type='number' min={1} max={99} aria-label='Share of the episode' value={String(setting('anime.thumb_percent') ?? '')} onChange={(event) => edit('anime.thumb_percent', Number(event.target.value))} />
-            </span>
+          <Setting label='Position' unit={timed ? 'min : s' : '%'} title='A new position or width takes every picture again, about 20 a minute.' edited={touched('anime.thumb_mode', timed ? 'anime.thumb_time_seconds' : 'anime.thumb_percent')}>
+            <ToggleGroup aria-label='Position' value={[thumbMode]} onValueChange={(values) => { if (values[0]) edit('anime.thumb_mode', values[0]); }}>
+              <ToggleGroupItem value='percent'>Share</ToggleGroupItem>
+              <ToggleGroupItem value='time'>Time</ToggleGroupItem>
+            </ToggleGroup>
+            {timed ? (
+              <span className='flex items-center gap-1 font-mono text-12 text-muted-foreground'>
+                <Input className='w-14 text-right' type='number' min={0} aria-label='Minutes in' value={String(Math.floor(thumbSeconds / 60))} onChange={(event) => edit('anime.thumb_time_seconds', Math.max(0, Number(event.target.value)) * 60 + (thumbSeconds % 60))} />
+                :
+                <Input className='w-14 text-right' type='number' min={0} max={59} aria-label='Seconds in' value={String(thumbSeconds % 60).padStart(2, '0')} onChange={(event) => edit('anime.thumb_time_seconds', Math.floor(thumbSeconds / 60) * 60 + Math.min(59, Math.max(0, Number(event.target.value))))} />
+              </span>
+            ) : share}
           </Setting>
+          {timed && <Setting label='Shorter episodes' unit='%' title='The share taken from an episode that ends before this time.' edited={touched('anime.thumb_percent')}>{share}</Setting>}
           <Setting label='Width' unit='px' title='The height follows the video; 960 is plenty.' edited={touched('anime.thumb_width')}>
-            <NumberField label='Width' value={setting('anime.thumb_width')} min={320} max={3840} onChange={(next) => edit('anime.thumb_width', next)} />
+            <NumberField label='Width' value={setting('anime.thumb_width')} min={320} max={3840} invalid={faulty === 'anime.thumb_width'} onChange={(next) => edit('anime.thumb_width', next)} />
           </Setting>
           {/* The frame an episode would get with these values; nothing is written. */}
           <div className='flex items-end gap-3 py-2.5 max-sm:flex-col max-sm:items-stretch'>
@@ -317,7 +327,7 @@ export default function AnimeSettings() {
               {previewing && <span className='absolute inset-0 flex items-center justify-center bg-card/40'><Spinner label='Taking the frame' /></span>}
             </div>}
             <div className='flex min-w-0 flex-1 flex-col gap-2'>
-              {preview && <span className='truncate font-mono text-[12.5px] text-muted-foreground' title={preview.episode}><span className='text-foreground'>{clock(preview.position)}</span> {preview.episode}</span>}
+              {preview && <span className='truncate font-mono text-12 text-muted-foreground' title={preview.episode}><span className='text-foreground'>{clock(preview.position)}</span> {preview.episode}</span>}
               <span className='flex gap-1.5'>
                 <Button variant='secondary' size='sm' onClick={() => void showPreview()} disabled={previewing}><Image data-icon='inline-start' /> Preview</Button>
                 <Button variant='ghost' size='icon-sm' onClick={() => void showPreview(sample + 1)} disabled={previewing} aria-label='Another episode' title='Another episode'><Shuffle /></Button>
@@ -335,6 +345,7 @@ export default function AnimeSettings() {
       loading={loading}
       edited={dirty.length}
       saving={busy}
+      error={faulty ? faultOf(faulty) : null}
       onSave={() => void save()}
       onDiscard={() => setEdits({})}
       parts={parts}
@@ -343,7 +354,7 @@ export default function AnimeSettings() {
           <Button size='sm' variant='secondary' onClick={() => void runNow()} disabled={busy || !status.enabled || status.running}>
             {status.running ? <Spinner /> : <Play data-icon='inline-start' />} {status.running ? 'Running' : 'Run now'}
           </Button>
-          {status.paused ? <span className='text-[13px] text-warning'>Paused: {status.pause_reason}</span> : !status.enabled && <span className='text-[13px] text-muted-foreground'>Off</span>}
+          {status.paused ? <span className='text-13 text-warning'>Paused: {status.pause_reason}</span> : !status.enabled && <span className='text-13 text-muted-foreground'>Off</span>}
           <Facts>
             <Fact label='Last run'>{ago(status.last_success)}</Fact>
             <Fact label='Queued'>{status.last_enqueued}</Fact>
@@ -352,11 +363,11 @@ export default function AnimeSettings() {
             <Fact label='Reserve'>{status.min_free_space_gib} GiB</Fact>
             <Fact label='Feed'>{status.feed_source}</Fact>
             <Fact label='Backfill' tone={status.backfill.error ? 'text-warning' : status.backfill.complete ? 'text-success' : undefined}>{status.backfill.phase}</Fact>
-            <Fact label='Searches'>{status.backfill.queries_completed.toLocaleString()}</Fact>
-            <Fact label='1080p+'>{status.backfill.found_1080.toLocaleString()}</Fact>
-            <Fact label='720p'>{status.backfill.fallback_720.toLocaleString()}</Fact>
+            <Fact label='Searches'>{status.backfill.queries_completed.toLocaleString('en')}</Fact>
+            <Fact label='1080p+'>{status.backfill.found_1080.toLocaleString('en')}</Fact>
+            <Fact label='720p'>{status.backfill.fallback_720.toLocaleString('en')}</Fact>
           </Facts>
-          {status.backfill.error && <span className='text-[13px] text-warning'>{status.backfill.error}</span>}
+          {status.backfill.error && <span className='text-13 text-warning'>{status.backfill.error}</span>}
         </div>
       )}
     />

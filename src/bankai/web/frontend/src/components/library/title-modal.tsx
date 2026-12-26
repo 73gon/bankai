@@ -50,7 +50,7 @@ export function TitleModal({ href, title, onClose }: { href: string | null; titl
             <ExternalLink data-icon='inline-start' /> In the library
           </Button>
         )}
-        <DialogBody className='page-ground m-0 flex min-h-0 flex-1 flex-col px-(--page-gutter) py-3.5 sm:mx-0 sm:px-(--page-gutter)'>
+        <DialogBody className='page-ground m-0 flex min-h-0 flex-1 flex-col px-(--page-gutter) pb-(--page-bottom) pt-(--page-top) sm:mx-0 sm:px-(--page-gutter)'>
           {Library && (
             <LibraryAddressContext.Provider value={override}>
               <Suspense fallback={<div className='flex min-h-40 items-center justify-center'><Spinner /></div>}>

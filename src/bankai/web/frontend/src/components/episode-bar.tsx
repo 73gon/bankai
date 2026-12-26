@@ -7,7 +7,7 @@ export type Strip = Array<{ label: string; states: string }>;
 // Letters every strip shares; a show's own `tiers` name the rest.
 const MISSING: StripTier = { label: 'missing', className: 'bg-track' };
 const NOT_AIRED: StripTier = { label: 'not aired yet', className: 'bg-track opacity-40' };
-const STAGED: StripTier = { label: 'in staging', className: 'bg-info/45' };
+const STAGED: StripTier = { label: 'in staging', className: 'bg-info/60' };
 // Season breaks only while there are few enough of them to leave the bar readable.
 const MAX_BREAKS = 8;
 

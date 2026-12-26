@@ -18,7 +18,7 @@ import {
   type FollowState,
   type MovieReleases,
 } from '@/lib/api';
-import { formatBytes, timeAgo } from '@/lib/utils';
+import { codecName, formatBytes, timeAgo } from '@/lib/utils';
 import { StatusTag, type StatusVariant } from '@/components/status-tag';
 import { Button } from '@zonsh/ui';
 import { Checkbox } from '@zonsh/ui';
@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Spinner } from '@zonsh/ui';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@zonsh/ui';
 import { Tabs, TabsList, TabsPanel, TabsTab, ToggleGroup, ToggleGroupItem } from '@zonsh/ui';
+import { DialogSearch } from '@/components/find/dialog-search';
 
 const QUALITIES: FollowQuality[] = ['2160p', '1080p', '720p', '480p'];
 const QUALITY_ITEMS = QUALITIES.map((value) => ({ value, label: value }));
@@ -56,14 +57,14 @@ const code = (season: number, episode?: number | null) =>
 function FolderSelect({ label, value, targets, onChange }: { label: string; value: string | undefined; targets: DirectTarget[]; onChange: (root: string) => void }) {
   const items = targets.map((row) => ({ value: row.root, label: row.label.replace(' · ', ', ') }));
   return (
-    <label className='flex min-w-0 flex-col gap-1 text-[13px] text-muted-foreground'>
+    <label className='flex min-w-0 flex-col gap-1 text-13 text-muted-foreground'>
       {label}
       <Select items={items} value={value ?? ''} onValueChange={(next) => next && onChange(next)}>
         <SelectTrigger className='w-full min-w-0' aria-label={label}><SelectValue placeholder='Pick a folder' /></SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {targets.map((row) => (
-              <SelectItem key={row.root} value={row.root} disabled={!row.exists}>{row.label.replace(' · ', ', ')} <span className='font-mono text-[12px] text-muted-foreground'>{row.root}</span></SelectItem>
+              <SelectItem key={row.root} value={row.root} disabled={!row.exists}>{row.label.replace(' · ', ', ')} <span className='font-mono text-12 text-muted-foreground'>{row.root}</span></SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
@@ -74,7 +75,7 @@ function FolderSelect({ label, value, targets, onChange }: { label: string; valu
 
 function QualitySelect({ value, onChange }: { value: FollowQuality; onChange: (value: FollowQuality) => void }) {
   return (
-    <label className='flex flex-col gap-1 text-[13px] text-muted-foreground'>
+    <label className='flex flex-col gap-1 text-13 text-muted-foreground'>
       Quality
       <Select items={QUALITY_ITEMS} value={value} onValueChange={(next) => next && onChange(next as FollowQuality)}>
         <SelectTrigger className='w-28' aria-label='Quality'><SelectValue /></SelectTrigger>
@@ -150,10 +151,10 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
 
   if (loading && !preview) {
     return (
-      <p className='flex items-center gap-2 py-6 text-[13px] text-muted-foreground'><Spinner className='size-4' /> Counting episodes and releases</p>
+      <p className='flex items-center gap-2 py-6 text-13 text-muted-foreground'><Spinner className='size-4' /> Counting episodes and releases</p>
     );
   }
-  if (!preview) return <p className='flex items-center gap-2 text-[13px] text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>;
+  if (!preview) return <p className='flex items-center gap-2 text-13 text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>;
   const { counts, estimate } = preview;
   const toGet = counts.missing;
   const stored = preview.followed;
@@ -161,13 +162,14 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
 
   const held = counts.german + counts.english;
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-4'>
+    // As tall as what it holds, so its dialog scrolls and not the table in it, and the foot stays in view.
+    <div className='flex flex-1 flex-col gap-4'>
       <div className='flex flex-wrap items-end gap-x-10 gap-y-3'>
         <Figure value={toGet} of='to download' note={`≈ ${formatBytes(estimate.bytes)}, ${formatBytes(estimate.per_episode)} each`} title={estimate.basis === 'releases' ? `From ${estimate.samples} ${quality} releases` : 'From the running time: too few releases to go by'} strong />
         <Figure value={held} of={`of ${counts.aired} held`} note={`${counts.german} German, ${counts.english} English${counts.downloading ? `, ${counts.downloading} coming` : ''}`} />
         <Figure value={preview.seasons.length} of={preview.seasons.length === 1 ? 'season' : 'seasons'} note={`${counts.episodes} episodes${preview.status ? `, ${preview.status.toLowerCase()}` : ''}`} />
       </div>
-      {preview.problem && <p className='text-[13px] text-warning'>{preview.problem}</p>}
+      {preview.problem && <p className='text-13 text-warning'>{preview.problem}</p>}
 
       <div className='grid gap-3 sm:grid-cols-[auto_1fr_1fr]'>
         <QualitySelect value={quality} onChange={setQuality} />
@@ -175,7 +177,7 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
         <FolderSelect label='English only goes to' value={roots.English} targets={byLanguage('English')} onChange={(root) => setRoots((old) => ({ ...old, English: root }))} />
       </div>
 
-      <Table variant='plain' size='sm' containerProps={{ className: 'mx-0 w-full' }}>
+      <Table variant='plain' size='sm' className='max-sm:[&_:is(th,td):not(:first-child)]:pl-1.5 max-sm:[&_:is(th,td):not(:last-child)]:pr-1.5' containerProps={{ className: 'mx-0 w-full shrink-0' }}>
         <TableHeader>
           <TableRow>
             <TableHead className='w-full'>Season</TableHead>
@@ -198,10 +200,10 @@ export function FollowPanel({ tmdbId, onChange }: { tmdbId: number; onChange?: (
         </TableBody>
       </Table>
 
-      <div className='sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 bg-card py-2'>
+      <div className='sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border bg-popover pt-3'>
         {stored ? (
           <>
-            <span className='mr-auto flex items-center gap-1.5 text-[13px] text-success'><Check className='size-3.5' /> Followed</span>
+            <span className='mr-auto flex items-center gap-1.5 text-13 text-success'><Check className='size-3.5' /> Followed</span>
             <Button variant='ghost' onClick={stop} disabled={busy} title='The files stay'><Trash2 data-icon='inline-start' /> Unfollow</Button>
             {changed && <Button variant='secondary' onClick={save} disabled={busy || loading || !roots.German || !roots.English}>{busy && <Spinner />} Save</Button>}
             <Button onClick={() => navigate(`/mas/library?follow=${tmdbId}`)}><HardDrive data-icon='inline-start' /> Open in library</Button>
@@ -221,10 +223,10 @@ function Figure({ value, of, note, title, strong = false }: { value: number; of:
   return (
     <div className='flex flex-col' title={title}>
       <span className='flex items-baseline gap-2'>
-        <span className={cn('font-display text-[30px] leading-none tabular-nums', strong && value > 0 && 'text-brand')}>{value.toLocaleString('en')}</span>
-        <span className='text-[13px]'>{of}</span>
+        <span className={cn('font-display text-28 leading-none tabular-nums', strong && value > 0 && 'text-brand')}>{value.toLocaleString('en')}</span>
+        <span className='text-13'>{of}</span>
       </span>
-      <span className='mt-1 font-mono text-[12.5px] text-muted-foreground'>{note}</span>
+      <span className='mt-1 font-mono text-12 text-muted-foreground'>{note}</span>
     </div>
   );
 }
@@ -275,18 +277,20 @@ export function MovieTorrentPanel({ tmdbId }: { tmdbId: number }) {
         </ToggleGroup>
         {loading && <Spinner className='size-4' />}
         {held.map(([language, path]) => (
-          <span key={path} className='flex min-w-0 items-center gap-2 text-[13px]' title={path}>
+          <span key={path} className='flex min-w-0 items-center gap-2 text-13' title={path}>
             Have it in <StatusTag variant={language === 'German' ? 'success' : 'info'}>{language}</StatusTag>
           </span>
         ))}
       </div>
-      {loading && !answer ? <p className='text-[13px] text-muted-foreground'>Asking every indexer</p>
-        : !answer ? <p className='flex items-center gap-2 text-[13px] text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>
-        : answer.items.length === 0 ? <p className='py-4 text-[13px] text-muted-foreground'>{answer.problem ?? `None of ${answer.found} releases is this film.`}</p>
+      {loading && !answer ? <p className='text-13 text-muted-foreground'>Asking every indexer</p>
+        : !answer ? <p className='flex items-center gap-2 text-13 text-destructive'>The indexers did not answer. <Button size='sm' variant='secondary' onClick={() => setTries((n) => n + 1)}>Again</Button></p>
+        : answer.items.length === 0 ? <p className='py-4 text-13 text-muted-foreground'>{answer.problem ?? `None of ${answer.found} releases is this film.`}</p>
           : <ReleaseTable rows={rows} best={answer.best ?? null} busy={busy} onDownload={download} />}
     </div>
   );
 }
+
+const picture = (row: DirectRelease) => [row.resolution, row.source, codecName(row.codec)].filter(Boolean).join(' ');
 
 /** Releases to take one of; the best is lit and has the filled button. German audio goes into the German folder, English into the other. */
 function ReleaseTable({ rows, best, busy, onDownload }: { rows: (DirectRelease & { german?: boolean; fits?: boolean })[]; best: string | null; busy: string | null; onDownload: (row: DirectRelease) => void }) {
@@ -296,7 +300,7 @@ function ReleaseTable({ rows, best, busy, onDownload }: { rows: (DirectRelease &
         <TableRow>
           <TableHead className='w-full'>Release</TableHead>
           <TableHead className='max-md:hidden'>Picture</TableHead>
-          <TableHead numeric>Size</TableHead>
+          <TableHead numeric className='max-md:hidden'>Size</TableHead>
           <TableHead numeric>Seeds</TableHead>
           <TableHead className='max-lg:hidden'>Indexer</TableHead>
           <TableHead><span className='sr-only'>Actions</span></TableHead>
@@ -307,20 +311,23 @@ function ReleaseTable({ rows, best, busy, onDownload }: { rows: (DirectRelease &
           <TableRow key={row.id} className={cn('data-row', row.id === best && 'bg-raised', row.fits === false && 'opacity-55')}>
             <TableCell className='max-w-0 py-1.5'>
               <span className='flex items-center gap-2'>
-                <span className='truncate' title={row.title}>{row.title}</span>
-                {row.languages.includes('German') && <StatusTag variant='success'>German</StatusTag>}
+                <span className='truncate font-medium text-foreground' title={row.title}>{row.title}</span>
+                {row.languages.includes('German') && <StatusTag variant='success' className='max-md:hidden'>German</StatusTag>}
+              </span>
+              <span className='block truncate font-mono text-12 text-muted-foreground md:hidden'>
+                {row.languages.includes('German') && <span className='mr-1.5 font-semibold text-success'>German</span>}{[picture(row), formatBytes(row.size_bytes)].filter(Boolean).join(', ')}
               </span>
             </TableCell>
-            <TableCell className='whitespace-nowrap py-1.5 font-mono text-[12.5px] text-muted-foreground max-md:hidden'>{[row.resolution, row.source, row.codec?.toUpperCase()].filter(Boolean).join(' ') || '–'}</TableCell>
-            <TableCell numeric className='whitespace-nowrap py-1.5 text-muted-foreground'>{formatBytes(row.size_bytes)}</TableCell>
+            <TableCell className='whitespace-nowrap py-1.5 font-mono text-13 max-md:hidden'>{picture(row) || <span className='text-muted-foreground'>–</span>}</TableCell>
+            <TableCell numeric className='whitespace-nowrap py-1.5 max-md:hidden'>{formatBytes(row.size_bytes)}</TableCell>
             <TableCell numeric className='py-1.5'><Seeds count={row.seeders} /></TableCell>
-            <TableCell className='whitespace-nowrap py-1.5 text-[12.5px] text-muted-foreground max-lg:hidden'>{row.indexer}</TableCell>
+            <TableCell className='whitespace-nowrap py-1.5 text-13 text-muted-foreground max-lg:hidden'>{row.indexer}</TableCell>
             <TableCell className='py-1'>
               <div className='flex items-center justify-end gap-0.5'>
                 {row.id === best
-                  ? <Button size='sm' onClick={() => onDownload(row)} disabled={busy !== null}>{busy === row.id ? <Spinner /> : <Download data-icon='inline-start' />} Download</Button>
+                  ? <Button size='sm' className='max-sm:w-(--control-h-sm) max-sm:px-0' aria-label={'Download ' + row.title} onClick={() => onDownload(row)} disabled={busy !== null}>{busy === row.id ? <Spinner /> : <Download />} <span className='max-sm:hidden'>Download</span></Button>
                   : <Button size='icon-sm' variant='ghost' aria-label={'Download ' + row.title} title='Download' onClick={() => onDownload(row)} disabled={busy !== null}>{busy === row.id ? <Spinner /> : <Download />}</Button>}
-                <Button size='icon-sm' variant='ghost' aria-label='On the indexer' title='On the indexer' disabled={!row.info_url} nativeButton={false} render={<a href={row.info_url ?? undefined} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
+                <Button size='icon-sm' variant='ghost' className='max-sm:hidden' aria-label='On the indexer' title='On the indexer' disabled={!row.info_url} nativeButton={false} render={<a href={row.info_url ?? undefined} target='_blank' rel='noreferrer' />}><ExternalLink /></Button>
               </div>
             </TableCell>
           </TableRow>
@@ -387,13 +394,9 @@ export function TorrentPickerDialog({ open, onClose, query, download, title }: {
       <DialogContent size='lg' className='max-w-6xl'>
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
         <DialogBody className='flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto'>
-          <form className='flex items-center gap-2.5 border-b border-border' onSubmit={(event) => { event.preventDefault(); void search(draft); }}>
-            {loading ? <Spinner className='size-4 shrink-0' /> : <Search className='size-4 shrink-0 text-muted-foreground' aria-hidden='true' />}
-            <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label='Search torrents' className='h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none' />
-            <Button type='submit' size='sm' variant='ghost' disabled={loading}>Search</Button>
-          </form>
-          {loading && !result ? <p className='py-4 text-[13px] text-muted-foreground'>Asking every indexer</p>
-            : result && rows.length === 0 ? <p className='py-4 text-[13px] text-muted-foreground'>{result.problem ?? 'Nothing found.'}</p>
+          <DialogSearch label='Search torrents' value={draft} onChange={setDraft} busy={loading} onSearch={() => void search(draft)} />
+          {loading && !result ? <p className='py-4 text-13 text-muted-foreground'>Asking every indexer</p>
+            : result && rows.length === 0 ? <p className='py-4 text-13 text-muted-foreground'>{result.problem ?? 'Nothing found'}</p>
               : <ReleaseTable rows={rows.slice(0, 40)} best={rows[0]?.id ?? null} busy={busy} onDownload={pick} />}
         </DialogBody>
       </DialogContent>
@@ -496,7 +499,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         actions,
       )}
       {detail.active.length > 0 && (
-        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-[12.5px]'>
+        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-13'>
           {detail.active.map((job) => (
             <li key={job.id} className='flex items-center gap-2'>
               <StatusTag variant='torrent'>{job.status}</StatusTag>
@@ -506,7 +509,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         </ul>
       )}
       {detail.failed.length > 0 && (
-        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-[12.5px]'>
+        <ul className='flex flex-col gap-1 border-t border-border pt-2 font-mono text-13'>
           {detail.failed.map((job) => (
             <li key={job.id} className='flex items-center gap-2'>
               <StatusTag variant='destructive'>failed</StatusTag>
@@ -517,7 +520,7 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
         </ul>
       )}
       {seasons.length === 0 ? (
-        <p className='text-sm text-muted-foreground'>TMDB lists no episodes.</p>
+        <p className='text-13 text-muted-foreground'>TMDB lists no episodes.</p>
       ) : (
         <Tabs key={tmdbId} value={String(current)} onValueChange={(value) => setTab(String(value))} className='flex min-h-0 flex-1 flex-col gap-3'>
           <TabsList className='h-auto max-w-full flex-wrap'>
@@ -531,9 +534,9 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
             return (
               <TabsPanel key={season} value={String(season)} className='flex min-h-0 flex-1 flex-col gap-2'>
                 {tick && files.length > 0 && (
-                  <label className='flex items-center gap-2 text-[13px] text-muted-foreground'>{tick(files, 'Select every file of this season')} All</label>
+                  <label className='flex items-center gap-2 text-13 text-muted-foreground'>{tick(files, 'Select every file of this season')} All</label>
                 )}
-                <table className='w-full border-collapse text-[13px]'>
+                <table className='w-full border-collapse text-13'>
                   <tbody>
                     {rows.map((row) => (
                       <EpisodeRow
@@ -599,17 +602,17 @@ export function FollowedShowView({ tmdbId, onChanged, actions, cardKey }: { tmdb
 function EpisodeRow({ row, onSearch, tick }: { row: FollowEpisode; onSearch: () => void; tick?: React.ReactNode }) {
   const file = row.paths[0]?.split('/').pop();
   return (
-    <tr className='border-b border-border'>
-      <td className='w-7 py-1.5 pr-1'>{tick}</td>
-      <td className='w-8 py-1.5 pr-2 font-mono text-muted-foreground'>{row.episode}</td>
-      <td className='max-w-0 py-1.5 pr-3' title={row.paths[0]}>
+    <tr className='h-8 shadow-line hover:bg-raised'>
+      <td className='w-7 pr-1'>{tick}</td>
+      <td className='w-8 pr-2.5 text-right font-mono text-foreground-soft'>{row.episode}</td>
+      <td className='max-w-0 pr-3' title={row.paths[0]}>
         <span className='flex items-baseline gap-3'>
           <span className={cn('truncate', row.state === 'upcoming' && 'text-muted-foreground')}>{row.name || file || 'Episode ' + row.episode}</span>
-          {!file && row.aired && <span className='shrink-0 font-mono text-[12.5px] text-muted-foreground'>{row.aired}</span>}
+          {!file && row.aired && <span className='shrink-0 font-mono text-12 text-muted-foreground'>{row.aired}</span>}
         </span>
       </td>
-      <td className='w-16 py-1.5 pl-3 text-right font-mono text-[12.5px] text-muted-foreground'>{row.quality ?? ''}</td>
-      <td className='w-40 py-1.5 pl-3 text-right'>
+      <td className='w-16 pl-3 text-right font-mono text-13 text-foreground-soft'>{row.quality ?? ''}</td>
+      <td className='w-40 pl-3 text-right'>
         <span className='inline-flex items-center gap-1.5'>
           {row.state === 'english' && row.english_subs === false && (
             <StatusTag variant='warning' title='English audio without English subtitles: a release that has them is looked for'>No subtitles</StatusTag>
@@ -617,7 +620,7 @@ function EpisodeRow({ row, onSearch, tick }: { row: FollowEpisode; onSearch: () 
           <StatusTag variant={STATE_VARIANT[row.state]}>{STATE_LABEL[row.state]}</StatusTag>
         </span>
       </td>
-      <td className='w-9 py-0.5 pl-1 text-right'>
+      <td className='w-9 pl-1 text-right'>
         {(row.state === 'missing' || row.state === 'english') && row.season > 0 && (
           <Button size='icon-sm' variant='ghost' aria-label={row.state === 'english' ? 'Search for a German release' : 'Search for this episode'} title={row.state === 'english' ? 'Search for a German release' : 'Search for this episode'} onClick={onSearch}>
             <Search />

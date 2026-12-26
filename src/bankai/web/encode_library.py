@@ -261,7 +261,7 @@ def assess(path: str, entry: dict) -> tuple[dict[str, Any] | None, str | None]:
     if codec not in _SOURCES:
         return None, None
     if int(entry.get("size") or 0) < _MIN_SIZE:
-        return None, "under 800 MB"
+        return None, "under 800 MiB"
     width = int(video.get("width") or 0)
     if codec != "hevc":
         return _to_hevc(entry, video, width)

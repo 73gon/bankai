@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from '@/icons';
 import { Button, Switch, cn } from '@zonsh/ui';
-import { Fact, Facts, NumberField, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
+import { Fact, Facts, NumberField, numberFault, SecretField, Setting, SettingsForm, TextField } from '@/components/settings-form';
 import { api, type MangaStatus, type SettingRow } from '@/lib/api';
 import { ago } from '@/lib/time';
 import { toast } from '@/lib/toast';
@@ -96,6 +96,8 @@ export default function MangaSettings() {
   }
 
   const looking = Boolean(status?.progress?.step);
+  const faultOf = (key: string) => (typeof rows.find((row) => row.key === key)?.value === 'number' ? numberFault(LABELS[key].label, edits[key]) : null);
+  const faulty = dirty.find(faultOf);
   const counts = Object.entries(status?.counts ?? {}).filter(([, count]) => count > 0);
 
   function line(key: string) {
@@ -110,7 +112,7 @@ export default function MangaSettings() {
     return (
       <Setting key={key} label={label} unit={suffix} title={description} edited={key in edits}>
         {typeof row.value === 'boolean' ? <Switch checked={Boolean(value)} onCheckedChange={set} aria-label={label} />
-          : typeof row.value === 'number' ? <NumberField label={label} value={value} onChange={set} />
+          : typeof row.value === 'number' ? <NumberField label={label} value={value} invalid={key === faulty} onChange={set} />
           : row.secret ? <SecretField label={label} value={value} isSet={row.is_set} onChange={set} />
           : <TextField label={label} value={value} onChange={set} />}
       </Setting>
@@ -122,6 +124,7 @@ export default function MangaSettings() {
       loading={loading}
       edited={dirty.length}
       saving={busy}
+      error={faulty ? faultOf(faulty) : null}
       onSave={() => void save()}
       onDiscard={() => setEdits({})}
       top={status && (
@@ -129,13 +132,13 @@ export default function MangaSettings() {
           <Button size='sm' variant='secondary' onClick={() => void lookNow()} disabled={busy || !status.enabled || looking}>
             <RefreshCw data-icon='inline-start' className={cn(looking && 'animate-spin')} /> Look now
           </Button>
-          {status.last_error ? <span className='text-[13px] text-warning'>nyaa: {status.last_error}</span>
-            : looking && <span className='text-[13px] text-foreground-soft'>{status.progress.step === 'search' ? 'Searching ' + status.progress.series : 'Looking'}</span>}
+          {status.last_error ? <span className='text-13 text-warning'>nyaa: {status.last_error}</span>
+            : looking && <span className='text-13 text-foreground-soft'>{status.progress.step === 'search' ? 'Searching ' + status.progress.series : 'Looking'}</span>}
           <Facts>
             <Fact label='Followed'>{status.followed}</Fact>
             <Fact label='Searched'>{status.searched}</Fact>
             <Fact label='Looked'>{ago(status.last_poll)}</Fact>
-            {counts.map(([key, count]) => <Fact key={key} label={STATUS_WORDS[key] ?? key} tone={key === 'failed' ? 'text-destructive' : key === 'review' ? 'text-brand' : undefined}>{count}</Fact>)}
+            {counts.map(([key, count]) => <Fact key={key} label={STATUS_WORDS[key] ?? key} tone={key === 'failed' ? 'text-destructive' : key === 'review' ? 'text-brand' : undefined}>{count.toLocaleString('en')}</Fact>)}
             {!status.openpanel && <Fact label='OpenPanel' tone='text-warning'>not set up</Fact>}
           </Facts>
         </div>

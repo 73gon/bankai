@@ -94,14 +94,14 @@ function TrackGroup({ group, kind, current, onDone, onBackground }: {
       <div className='flex flex-wrap items-center gap-2'>
         <button type='button' className='flex min-w-0 items-center gap-1.5 text-left focus-ring' onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? <ChevronDown className='size-4 shrink-0' /> : <ChevronRight className='size-4 shrink-0' />}
-          <span className='text-[13.5px] font-semibold'>{kind === 'audio' ? 'Audio' : 'Subtitle'} track {group.position}</span>
-          <span className='truncate font-mono text-[12.5px] text-muted-foreground' title={group.name ?? undefined}>
+          <span className='text-14 font-semibold'>{kind === 'audio' ? 'Audio' : 'Subtitle'} track {group.position}</span>
+          <span className='truncate font-mono text-12 text-muted-foreground' title={group.name ?? undefined}>
             {group.name ? `“${group.name}”` : 'no name'}
           </span>
         </button>
         {group.codec && <StatusTag variant='muted'>{group.codec}</StatusTag>}
         {group.forced && <StatusTag variant='warning'>forced</StatusTag>}
-        <span className='font-mono text-[12.5px] text-muted-foreground'>{group.files.length} file{group.files.length === 1 ? '' : 's'}</span>
+        <span className='font-mono text-12 text-muted-foreground'>{group.files.length} file{group.files.length === 1 ? '' : 's'}</span>
         <span className='ml-auto flex items-center gap-2'>
           <Select items={LANGUAGE_ITEMS} value={language} onValueChange={(value) => value !== null && setLanguage(String(value))}>
             <SelectTrigger size='sm' aria-label='Language' className='w-44'><SelectValue /></SelectTrigger>
@@ -123,7 +123,7 @@ function TrackGroup({ group, kind, current, onDone, onBackground }: {
         </span>
       </div>
       {removing && (
-        <div className='flex flex-wrap items-center gap-2 bg-destructive/12 px-3 py-1.5 text-[13px]'>
+        <div className='flex flex-wrap items-center gap-2 bg-destructive/12 px-3 py-1.5 text-13'>
           <span className='min-w-0 flex-1'>
             Take {kind === 'audio' ? 'audio' : 'subtitle'} track {group.position} out of {group.files.length === 1 ? 'this file' : `these ${group.files.length} files`}?
           </span>
@@ -136,7 +136,7 @@ function TrackGroup({ group, kind, current, onDone, onBackground }: {
           {group.files.map((file) => {
             const track = file.tracks.find((row) => row.position === group.position);
             return (
-              <li key={file.path} className='flex items-center gap-2 font-mono text-[12.5px] text-muted-foreground'>
+              <li key={file.path} className='flex items-center gap-2 font-mono text-12 text-muted-foreground'>
                 <span className='min-w-0 flex-1 truncate' title={file.path}>{file.relative}</span>
                 {track?.default && <span>default</span>}
                 {size(track?.bytes ?? null) && <span>{size(track?.bytes ?? null)}</span>}
@@ -225,7 +225,7 @@ export function UnknownTracksDialog({ scope, kind, language = { code: 'und', nam
         </DialogHeader>
         <DialogBody className='flex flex-col gap-3'>
           {writing && (
-            <p className='flex items-center gap-2 py-1 text-[13px]'>
+            <p className='flex items-center gap-2 py-1 text-13'>
               <Spinner /> Writing the files <span className='font-mono tabular-nums'>{writing.done} of {writing.total}</span>
             </p>
           )}
@@ -244,11 +244,11 @@ export function UnknownTracksDialog({ scope, kind, language = { code: 'und', nam
                       <button
                         type='button'
                         onClick={() => { setTitle(row.title); void loadFiles(row.title); }}
-                        className='flex w-full items-center gap-3 cursor-pointer border-b border-border px-1 py-1 text-left text-[13.5px] hover:bg-raised focus-ring'
+                        className='flex w-full items-center gap-3 cursor-pointer border-b border-border px-1 py-1 text-left text-13 hover:bg-raised focus-ring'
                       >
                         <span className='min-w-0 flex-1 truncate'>{row.title}</span>
-                        {row.names.length > 0 && <span className='hidden max-w-96 truncate font-mono text-[12.5px] text-muted-foreground sm:inline'>{row.names.map((name) => `“${name}”`).join(', ')}</span>}
-                        <span className='w-14 text-right font-mono text-[12.5px]'>{row.files}</span>
+                        {row.names.length > 0 && <span className='hidden max-w-96 truncate font-mono text-12 text-muted-foreground sm:inline'>{row.names.map((name) => `“${name}”`).join(', ')}</span>}
+                        <span className='w-14 text-right font-mono text-13'>{row.files}</span>
                       </button>
                     </li>
                   ))}

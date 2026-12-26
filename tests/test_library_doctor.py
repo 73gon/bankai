@@ -32,7 +32,7 @@ def test_problems_are_gathered_per_title_worst_first():
     assert [issue["kind"] for issue in clone["issues"]] == ["unreadable", "twice"]
     film = out["titles"][2]
     assert {issue["kind"] for issue in film["issues"]} == {"duplicate", "unmatched"}
-    assert "4.0 GB to free" in next(i["text"] for i in film["issues"] if i["kind"] == "duplicate")
+    assert "3.7 GiB to free" in next(i["text"] for i in film["issues"] if i["kind"] == "duplicate")
     assert film["link"] == "/mas/library?movie=Film (2001)"
     ranma = out["titles"][3]
     assert {issue["kind"] for issue in ranma["issues"]} == {"missing", "unknown_audio"}
